@@ -20,7 +20,7 @@ fn anchored<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.strip_prefix(key))
 }
 
-/// Rest of the first line that starts with `key` after optional leading whitespace (the former `(?m)^\\s*key`).
+/// Rest of the first line that starts with `key` after optional leading whitespace (the former `(?m)^\s*key`).
 fn indented<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.trim_start().strip_prefix(key))
 }
@@ -30,12 +30,12 @@ fn leading_digits(s: &str) -> Option<&str> {
     (end > 0).then(|| &s[..end])
 }
 
-/// Unsigned integer after optional whitespace (the former `\\s*(\\d+)`).
+/// Unsigned integer after optional whitespace (the former `\s*(\d+)`).
 fn int_value(rest: &str) -> Option<i64> {
     leading_digits(rest.trim_start())?.parse().ok()
 }
 
-/// Optionally negative integer after optional whitespace (the former `\\s*(-?\\d+)`).
+/// Optionally negative integer after optional whitespace (the former `\s*(-?\d+)`).
 fn signed_value(rest: &str) -> Option<f64> {
     let t = rest.trim_start();
     let body = t.strip_prefix('-').unwrap_or(t);
@@ -49,18 +49,18 @@ fn number_prefix(s: &str) -> Option<f64> {
     s[..end].parse().ok()
 }
 
-/// First whitespace-delimited token after optional whitespace (the former `\\s*(\\S+)`).
+/// First whitespace-delimited token after optional whitespace (the former `\s*(\S+)`).
 fn token(rest: &str) -> Option<String> {
     rest.split_whitespace().next().map(str::to_string)
 }
 
-/// Trimmed remainder, `None` when empty (the former `\\s*(.+?)\\s*$`).
+/// Trimmed remainder, `None` when empty (the former `\s*(.+?)\s*$`).
 fn trimmed(rest: &str) -> Option<String> {
     let t = rest.trim();
     (!t.is_empty()).then(|| t.to_string())
 }
 
-/// First occurrence of `key` that starts on a word boundary (the former `\\bkey`): its index and the text after it.
+/// First occurrence of `key` that starts on a word boundary (the former `\bkey`): its index and the text after it.
 fn find_word<'a>(line: &'a str, key: &str) -> Option<(usize, &'a str)> {
     line.match_indices(key)
         .find(|(i, _)| line[..*i].chars().next_back().is_none_or(|c| !is_word(c)))
@@ -136,7 +136,7 @@ pub fn displayed_ms(log: &str, component: &str) -> Option<f64> {
     last
 }
 
-/// `\\s*\\+(?:(\\d+)s)?(\\d+)ms` at the start of `s`.
+/// `\s*\+(?:(\d+)s)?(\d+)ms` at the start of `s`.
 fn parse_displayed(s: &str) -> Option<f64> {
     let t = s.trim_start().strip_prefix('+')?;
     let first = leading_digits(t)?;
@@ -165,7 +165,7 @@ pub struct Meminfo {
     pub error: Option<String>,
 }
 
-/// `\\d[\\d,]*` at the start of `s`: the number (commas removed) and the text after it.
+/// `\d[\d,]*` at the start of `s`: the number (commas removed) and the text after it.
 fn digits_with_commas(s: &str) -> Option<(i64, &str)> {
     if !s.starts_with(|c: char| c.is_ascii_digit()) {
         return None;

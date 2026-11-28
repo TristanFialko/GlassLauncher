@@ -121,10 +121,10 @@ const GFX11: &str = "Applications Graphics Acceleration Info:\nUptime: 1234567 R
 Janky frames: 2090 (99.52%)\n50th percentile: 61ms\n90th percentile: 73ms\n95th percentile: 77ms\n\
 99th percentile: 89ms\nNumber Missed Vsync: 310\nNumber High input latency: 45\nNumber Slow UI thread: 520\n\
 Number Slow bitmap uploads: 3\nNumber Slow issue draw commands: 1950\n\
-HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=5 11ms=5 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 \\
-20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 26ms=0 27ms=0 28ms=0 29ms=0 30ms=0 31ms=0 32ms=0 34ms=0 36ms=0 38ms=0 \\
-40ms=0 42ms=0 44ms=0 46ms=0 48ms=0 53ms=200 57ms=800 61ms=300 65ms=300 69ms=200 73ms=200 77ms=70 81ms=10 85ms=5 \\
-89ms=5 93ms=0 4950ms=0\\n";
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=5 11ms=5 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 \
+20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 26ms=0 27ms=0 28ms=0 29ms=0 30ms=0 31ms=0 32ms=0 34ms=0 36ms=0 38ms=0 \
+40ms=0 42ms=0 44ms=0 46ms=0 48ms=0 53ms=200 57ms=800 61ms=300 65ms=300 69ms=200 73ms=200 77ms=70 81ms=10 85ms=5 \
+89ms=5 93ms=0 4950ms=0\n";
 
 #[test]
 fn gfxinfo_and_histogram() {
@@ -153,7 +153,7 @@ fn gfxinfo_and_histogram() {
     assert_eq!(h50.over(3), Some(1090));
 
     let g13 = parse_gfxinfo(
-        "Total frames rendered: 10\nJanky frames: 2 (20.00%)\nJanky frames (legacy): 3 (30.00%)\n\\
+        "Total frames rendered: 10\nJanky frames: 2 (20.00%)\nJanky frames (legacy): 3 (30.00%)\n\
          Number Frame deadline missed: 2\n50th percentile: 9ms",
     );
     assert_eq!(g13.janky_legacy, Some(3));
@@ -165,19 +165,19 @@ fn gfxinfo_and_histogram() {
 
 #[test]
 fn framestats() {
-    let fs = "---PROFILEDATA---\n\\
-Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,AnimationStart,PerformTraversalsStart,DrawStart,SyncQueued,SyncStart,IssueDrawCommandsStart,SwapBuffers,FrameCompleted,DequeueBufferDuration,QueueBufferDuration,GpuCompleted,\n\\
-0,1000000000,1000000000,0,0,0,0,0,0,0,0,0,0,1060000000,0,0,0,\n\\
-0,1050000000,1050000000,0,0,0,0,0,0,0,0,0,0,1112000000,0,0,0,\n\\
-1,1100000000,1100000000,0,0,0,0,0,0,0,0,0,0,1500000000,0,0,0,\n\\
-0,1116666666,1116666666,0,0,0,0,0,0,0,0,0,0,1180000000,0,0,0,\n\\
+    let fs = "---PROFILEDATA---\n\
+Flags,IntendedVsync,Vsync,OldestInputEvent,NewestInputEvent,HandleInputStart,AnimationStart,PerformTraversalsStart,DrawStart,SyncQueued,SyncStart,IssueDrawCommandsStart,SwapBuffers,FrameCompleted,DequeueBufferDuration,QueueBufferDuration,GpuCompleted,\n\
+0,1000000000,1000000000,0,0,0,0,0,0,0,0,0,0,1060000000,0,0,0,\n\
+0,1050000000,1050000000,0,0,0,0,0,0,0,0,0,0,1112000000,0,0,0,\n\
+1,1100000000,1100000000,0,0,0,0,0,0,0,0,0,0,1500000000,0,0,0,\n\
+0,1116666666,1116666666,0,0,0,0,0,0,0,0,0,0,1180000000,0,0,0,\n\
 ---PROFILEDATA---\n";
     let f = parse_framestats(fs);
     assert_eq!(f.frames, 3);
     assert_eq!(f.skipped_flagged, 1);
     assert_eq!(f.duration_ms.as_ref().unwrap().median, 62.0);
     assert_eq!(f.min_vsync_gap_ms, Some(50.0));
-    let fs13 = "---PROFILEDATA---\nFlags,FrameTimelineVsyncId,IntendedVsync,Vsync,FrameCompleted,\n\\
+    let fs13 = "---PROFILEDATA---\nFlags,FrameTimelineVsyncId,IntendedVsync,Vsync,FrameCompleted,\n\
                 0,77,1000000000,1000000000,1016000000,\n---PROFILEDATA---\n";
     assert_eq!(parse_framestats(fs13).duration_ms.unwrap().median, 16.0, "extra column");
 }
