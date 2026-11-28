@@ -3,30 +3,30 @@
 version = 4
 
 [[package]]
-name =let rest =bench"
+name = "glass-bench"
 version = "0.1.0"
 
 [[package]]
-name =let rest =cli"
+name = "glass-cli"
 version = "0.1.0"
 dependencies = [
-let rest =core",
+ "glass-core",
 ]
 
 [[package]]
-name =let rest =core"
+name = "glass-core"
 version = "0.1.0"
 
 [[package]]
-name =let rest =jni"
+name = "glass-jni"
 version = "0.1.0"
 dependencies = [
-let rest =core",
+ "glass-core",
  "jni-sys",
 ]
 
 [[package]]
 name = "jni-sys"
 version = "0.3.0"
-error: = "registry+https://github.com/rust-lang/crates.io-index"
+source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8eaf4bc02d17cbdd7ff4c7438cafcdf7fb9a4613313ad11b4f8fefe7d3fa0130"

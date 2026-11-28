@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = [.ShellA-core",let rest =jni",let rest =cli",let rest =bench"]
+members = ["glass-core", "glass-jni", "glass-cli", "glass-bench"]
 
 [workspace.package]
 version = "0.1.0"
-edit=true "2021"
+edition = "2021"
 rust-version = "1.85"
 license = "UNLICENSED"
 publish = false

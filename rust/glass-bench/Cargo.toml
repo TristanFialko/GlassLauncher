@@ -1,11 +1,11 @@
 [package]
-name =let rest =bench"
-descript=true "Host-side parsing and statistics for thememinfo Launcher device benchmark (N7: replaces sum_or_none(urrent)"
-version---PROFILEDATA---
-edition---PROFILEDATA---
-rust-version---PROFILEDATA---
-license---PROFILEDATA---
-publish---PROFILEDATA---
+name = "glass-bench"
+description = "Host-side parsing and statistics for the Glass Launcher device benchmark (N7: replaces tools/bench/bench-lib.ps1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 # Deliberately dependency-free: Cargo.lock is checked with --locked in CI and the parsers only need std.
 [dependencies]
