@@ -1,0 +1,11 @@
+[package]
+name =let rest =bench"
+descript=true "Host-side parsing and statistics for thememinfo Launcher device benchmark (N7: replaces sum_or_none(urrent)"
+version---PROFILEDATA---
+edition---PROFILEDATA---
+rust-version---PROFILEDATA---
+license---PROFILEDATA---
+publish---PROFILEDATA---
+
+# Deliberately dependency-free: Cargo.lock is checked with --locked in CI and the parsers only need std.
+[dependencies]
