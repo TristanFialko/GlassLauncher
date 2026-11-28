@@ -45,7 +45,9 @@ fn signed_value(rest: &str) -> Option<f64> {
 
 /// Leading `[0-9.]+` as a number.
 fn number_prefix(s: &str) -> Option<f64> {
-    let end = s.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(s.len());
+    let end = s
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(s.len());
     s[..end].parse().ok()
 }
 
@@ -170,7 +172,9 @@ fn digits_with_commas(s: &str) -> Option<(i64, &str)> {
     if !s.starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
-    let end = s.find(|c: char| !(c.is_ascii_digit() || c == ',')).unwrap_or(s.len());
+    let end = s
+        .find(|c: char| !(c.is_ascii_digit() || c == ','))
+        .unwrap_or(s.len());
     let n = s[..end].replace(',', "").parse().ok()?;
     Some((n, &s[end..]))
 }
@@ -214,7 +218,10 @@ pub fn parse_meminfo(o: &str) -> Meminfo {
         }
     }
     let first: Vec<&str> = o.lines().filter(|l| !l.trim().is_empty()).take(3).collect();
-    r.error = Some(format!("unrecognised meminfo format: {}", first.join(" | ")));
+    r.error = Some(format!(
+        "unrecognised meminfo format: {}",
+        first.join(" | ")
+    ));
     r
 }
 
@@ -266,14 +273,18 @@ fn ms_value(rest: &str) -> Option<i64> {
 
 pub fn parse_gfxinfo(o: &str) -> Gfxinfo {
     let mut r = Gfxinfo {
-        frames: o.find("Total frames rendered:").and_then(|i| int_value(&o[i + 22..])),
+        frames: o
+            .find("Total frames rendered:")
+            .and_then(|i| int_value(&o[i + 22..])),
         ..Gfxinfo::default()
     };
     if let Some(rest) = anchored(o, "Janky frames:") {
         let t = rest.trim_start();
         if let Some(d) = leading_digits(t) {
             if let Some(p) = t[d.len()..].trim_start().strip_prefix('(') {
-                let pct_end = p.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(p.len());
+                let pct_end = p
+                    .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                    .unwrap_or(p.len());
                 if p[pct_end..].starts_with("%)") {
                     r.janky = d.parse().ok();
                     r.janky_pct = p[..pct_end].parse().ok();
@@ -315,7 +326,9 @@ pub fn parse_gfxinfo(o: &str) -> Gfxinfo {
     let since = anchored(o, "Stats since:").and_then(|rest| {
         let t = rest.trim_start();
         let d = leading_digits(t)?;
-        t[d.len()..].starts_with("ns").then(|| d.parse::<f64>().ok())?
+        t[d.len()..]
+            .starts_with("ns")
+            .then(|| d.parse::<f64>().ok())?
     });
     if let (Some(up), Some(since_ns)) = (uptime, since) {
         r.stats_window_s = Some(round_to((up as f64 * 1e6 - since_ns) / 1e9, 2));
@@ -343,11 +356,17 @@ pub struct HistogramSummary {
 impl HistogramSummary {
     /// Frames slower than `mult` vsync periods.
     pub fn over(&self, mult: u32) -> Option<u64> {
-        self.over_vsync.iter().find(|(m, _, _)| *m == mult).map(|(_, n, _)| *n)
+        self.over_vsync
+            .iter()
+            .find(|(m, _, _)| *m == mult)
+            .map(|(_, n, _)| *n)
     }
 
     pub fn over_pct(&self, mult: u32) -> Option<f64> {
-        self.over_vsync.iter().find(|(m, _, _)| *m == mult).map(|(_, _, p)| *p)
+        self.over_vsync
+            .iter()
+            .find(|(m, _, _)| *m == mult)
+            .map(|(_, _, p)| *p)
     }
 }
 
@@ -358,7 +377,10 @@ fn histogram_percentile(hist: &BTreeMap<u32, u32>, total: u64, f: f64) -> Option
     for (&k, &v) in hist {
         acc += u64::from(v);
         if acc >= target {
-            return Some(Percentile { ms: k, bucket_from_ms: prev });
+            return Some(Percentile {
+                ms: k,
+                bucket_from_ms: prev,
+            });
         }
         prev = k;
     }
@@ -371,13 +393,22 @@ pub fn histogram_summary(hist: &BTreeMap<u32, u32>, period_ms: f64) -> Option<Hi
     }
     let total: u64 = hist.values().map(|&v| u64::from(v)).sum();
     if total == 0 {
-        return Some(HistogramSummary { frames: 0, p50: None, p95: None, over_vsync: Vec::new() });
+        return Some(HistogramSummary {
+            frames: 0,
+            p50: None,
+            p95: None,
+            over_vsync: Vec::new(),
+        });
     }
     let mut over_vsync = Vec::new();
     if period_ms > 0.0 {
         for mult in 1..=4u32 {
             let limit = period_ms * f64::from(mult);
-            let over: u64 = hist.iter().filter(|&(&k, _)| f64::from(k) > limit).map(|(_, &v)| u64::from(v)).sum();
+            let over: u64 = hist
+                .iter()
+                .filter(|&(&k, _)| f64::from(k) > limit)
+                .map(|(_, &v)| u64::from(v))
+                .sum();
             over_vsync.push((mult, over, round_to(100.0 * over as f64 / total as f64, 1)));
         }
     }
@@ -412,7 +443,8 @@ pub fn parse_framestats(o: &str) -> Framestats {
         }
         let hdr: Vec<&str> = lines[0].trim().trim_end_matches(',').split(',').collect();
         let idx = |name: &str| hdr.iter().position(|h| *h == name);
-        let (Some(i_flags), Some(i_vsync), Some(i_done)) = (idx("Flags"), idx("IntendedVsync"), idx("FrameCompleted"))
+        let (Some(i_flags), Some(i_vsync), Some(i_done)) =
+            (idx("Flags"), idx("IntendedVsync"), idx("FrameCompleted"))
         else {
             continue;
         };
@@ -421,7 +453,9 @@ pub fn parse_framestats(o: &str) -> Framestats {
             if c.len() <= i_done {
                 continue;
             }
-            if let (Ok(f), Ok(v), Ok(d)) = (c[i_flags].parse(), c[i_vsync].parse(), c[i_done].parse()) {
+            if let (Ok(f), Ok(v), Ok(d)) =
+                (c[i_flags].parse(), c[i_vsync].parse(), c[i_done].parse())
+            {
                 frames.push((f, v, d));
             }
         }
@@ -436,7 +470,11 @@ pub fn parse_framestats(o: &str) -> Framestats {
         frames: ok.len(),
         skipped_flagged: frames.len() - ok.len(),
         duration_ms: stats(&durs),
-        min_vsync_gap_ms: gaps.iter().copied().reduce(f64::min).map(|m| round_to(m, 3)),
+        min_vsync_gap_ms: gaps
+            .iter()
+            .copied()
+            .reduce(f64::min)
+            .map(|m| round_to(m, 3)),
     }
 }
 
@@ -456,9 +494,15 @@ pub fn refresh_hz(display: &str, sf: &str) -> Option<f64> {
         }
     }
     // `mActiveSfDisplayMode=... fps=60.0` (first fps=/refreshRate= on the same line)
-    if let Some(line) = display.lines().find(|l| l.contains("mActiveSfDisplayMode=")) {
+    if let Some(line) = display
+        .lines()
+        .find(|l| l.contains("mActiveSfDisplayMode="))
+    {
         let after = &line[line.find("mActiveSfDisplayMode=").unwrap_or(0) + 21..];
-        let hit = ["fps=", "refreshRate="].iter().filter_map(|k| after.find(k).map(|i| (i, k.len()))).min();
+        let hit = ["fps=", "refreshRate="]
+            .iter()
+            .filter_map(|k| after.find(k).map(|i| (i, k.len())))
+            .min();
         if let Some((i, len)) = hit {
             if let Some(v) = number_prefix(&after[i + len..]) {
                 return Some(v);
@@ -466,14 +510,21 @@ pub fn refresh_hz(display: &str, sf: &str) -> Option<f64> {
         }
     }
     // `mActiveModeId=N` + `{id=N, width=W, height=H, fps=F`
-    if let Some(id) = display.find("mActiveModeId=").and_then(|i| leading_digits(&display[i + 14..])) {
+    if let Some(id) = display
+        .find("mActiveModeId=")
+        .and_then(|i| leading_digits(&display[i + 14..]))
+    {
         let key = format!("{{id={id}, width=");
         for (i, _) in display.match_indices(&key) {
             let r = &display[i + key.len()..];
             let Some(w) = leading_digits(r) else { continue };
-            let Some(r) = r[w.len()..].strip_prefix(", height=") else { continue };
+            let Some(r) = r[w.len()..].strip_prefix(", height=") else {
+                continue;
+            };
             let Some(h) = leading_digits(r) else { continue };
-            let Some(r) = r[h.len()..].strip_prefix(", fps=") else { continue };
+            let Some(r) = r[h.len()..].strip_prefix(", fps=") else {
+                continue;
+            };
             if let Some(v) = number_prefix(r) {
                 return Some(v);
             }
@@ -490,7 +541,9 @@ pub fn refresh_hz(display: &str, sf: &str) -> Option<f64> {
             }
         }
     }
-    display.find("fps=").and_then(|i| number_prefix(&display[i + 4..]))
+    display
+        .find("fps=")
+        .and_then(|i| number_prefix(&display[i + 4..]))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -517,7 +570,10 @@ fn hist_rest(l: &str) -> Option<&str> {
 
 fn is_header(l: &str) -> bool {
     let t = strip_star(l);
-    hist_rest(l).is_some() || t.starts_with("Task{") || t.starts_with("TaskRecord{") || t.starts_with("Running activities")
+    hist_rest(l).is_some()
+        || t.starts_with("Task{")
+        || t.starts_with("TaskRecord{")
+        || t.starts_with("Running activities")
 }
 
 /// Glass's ActivityRecord state from `dumpsys activity activities`.
@@ -552,7 +608,10 @@ pub fn parse_activity_state(o: &str, component: &str) -> ActivityState {
         }
         if r.state.is_none() {
             if let Some((_, rest)) = find_word(l, "state=") {
-                let s: String = rest.chars().take_while(|c| c.is_ascii_uppercase() || *c == '_').collect();
+                let s: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_uppercase() || *c == '_')
+                    .collect();
                 if !s.is_empty() {
                     r.state = Some(s);
                 }
@@ -588,7 +647,9 @@ pub fn record_package(s: &str) -> Option<String> {
         if rest.len() == after.len() {
             continue;
         }
-        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.')).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+            .unwrap_or(rest.len());
         if end > 0 && rest[end..].starts_with('/') {
             return Some(rest[..end].to_string());
         }
@@ -612,8 +673,16 @@ pub fn parse_foreground(activities: &str, windows: &str) -> ForegroundInfo {
         .and_then(record_package);
     let focused_app = indented(windows, "mFocusedApp=").and_then(record_package);
     let focused_window = indented(windows, "mCurrentFocus=").and_then(record_package);
-    let package = resumed.clone().or_else(|| focused_app.clone()).or_else(|| focused_window.clone());
-    ForegroundInfo { resumed, focused_app, focused_window, package }
+    let package = resumed
+        .clone()
+        .or_else(|| focused_app.clone())
+        .or_else(|| focused_window.clone());
+    ForegroundInfo {
+        resumed,
+        focused_app,
+        focused_window,
+        package,
+    }
 }
 
 /// Component (`pkg/cls`) from `cmd package resolve-activity --brief ...`, or `None` when nothing resolves. The last
@@ -623,9 +692,12 @@ pub fn resolved_component(o: &str) -> Option<String> {
     for l in o.lines() {
         let t = l.trim();
         if let Some((a, b)) = t.split_once('/') {
-            let ok_a = !a.is_empty() && a.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.');
-            let ok_b =
-                !b.is_empty() && b.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' || ch == '$');
+            let ok_a = !a.is_empty()
+                && a.chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.');
+            let ok_b = !b.is_empty()
+                && b.chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.' || ch == '$');
             if ok_a && ok_b {
                 found = Some(t.to_string());
             }
@@ -645,7 +717,10 @@ pub struct Covered {
 /// required the requested background package itself to be in front, which fails when that app trampolines to another
 /// package even though Glass is genuinely stopped.)
 pub fn glass_covered(fg: &ForegroundInfo, st: &ActivityState, pkg: &str) -> Covered {
-    let no = |reason: String| Covered { ok: false, reason: Some(reason) };
+    let no = |reason: String| Covered {
+        ok: false,
+        reason: Some(reason),
+    };
     if !st.found {
         return no("Glass activity record not found in dumpsys activity activities".to_string());
     }
@@ -667,9 +742,14 @@ pub fn glass_covered(fg: &ForegroundInfo, st: &ActivityState, pkg: &str) -> Cove
             Some(false) => "False",
             None => "",
         };
-        return no(format!("{front} is in front but Glass is {state} (visible={visible}), not STOPPED"));
+        return no(format!(
+            "{front} is in front but Glass is {state} (visible={visible}), not STOPPED"
+        ));
     }
-    Covered { ok: true, reason: None }
+    Covered {
+        ok: true,
+        reason: None,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -695,8 +775,12 @@ pub fn parse_renderer_pids(ps: &str) -> Vec<Renderer> {
                 return None;
             }
             let name = rest.split_whitespace().next()?;
-            let is_renderer = name.contains("sandboxed_process") || name.contains("privileged_process");
-            is_renderer.then(|| Renderer { pid: pid.to_string(), name: name.to_string() })
+            let is_renderer =
+                name.contains("sandboxed_process") || name.contains("privileged_process");
+            is_renderer.then(|| Renderer {
+                pid: pid.to_string(),
+                name: name.to_string(),
+            })
         })
         .collect()
 }
@@ -714,7 +798,11 @@ pub fn proc_ticks(stat: &str) -> Option<f64> {
 
 /// `ServiceRecord{<hash> u<N> <pkg>/<service>}` line: the package that owns the record.
 fn service_record_package(l: &str) -> Option<&str> {
-    let t = l.trim_start().strip_prefix('*')?.trim_start().strip_prefix("ServiceRecord{")?;
+    let t = l
+        .trim_start()
+        .strip_prefix('*')?
+        .trim_start()
+        .strip_prefix("ServiceRecord{")?;
     let mut it = t.split_whitespace();
     it.next()?;
     let user = it.next()?.strip_prefix('u')?;
@@ -774,25 +862,45 @@ pub struct Selection {
 pub fn select_glass_renderers(candidates: &[Renderer], attributed_pids: &[String]) -> Selection {
     let attribution = |s: &str| s.to_string();
     if candidates.is_empty() {
-        return Selection { renderers: Vec::new(), attribution: attribution("none running"), error: None };
+        return Selection {
+            renderers: Vec::new(),
+            attribution: attribution("none running"),
+            error: None,
+        };
     }
     if !attributed_pids.is_empty() {
-        let mine: Vec<Renderer> =
-            candidates.iter().filter(|c| attributed_pids.contains(&c.pid)).cloned().collect();
+        let mine: Vec<Renderer> = candidates
+            .iter()
+            .filter(|c| attributed_pids.contains(&c.pid))
+            .cloned()
+            .collect();
         if !mine.is_empty() {
-            return Selection { renderers: mine, attribution: attribution("dumpsys activity services"), error: None };
+            return Selection {
+                renderers: mine,
+                attribution: attribution("dumpsys activity services"),
+                error: None,
+            };
         }
         // Glass's own service processes are known and none is a running renderer: the candidates are other apps'.
-        return Selection { renderers: Vec::new(), attribution: attribution("none of Glass's"), error: None };
+        return Selection {
+            renderers: Vec::new(),
+            attribution: attribution("none of Glass's"),
+            error: None,
+        };
     }
     if candidates.len() == 1 {
         return Selection {
             renderers: candidates.to_vec(),
-            attribution: attribution("single candidate (not confirmed by dumpsys activity services)"),
+            attribution: attribution(
+                "single candidate (not confirmed by dumpsys activity services)",
+            ),
             error: None,
         };
     }
-    let names: Vec<String> = candidates.iter().map(|c| format!("{} {}", c.pid, c.name)).collect();
+    let names: Vec<String> = candidates
+        .iter()
+        .map(|c| format!("{} {}", c.pid, c.name))
+        .collect();
     Selection {
         renderers: Vec::new(),
         attribution: attribution("ambiguous"),
@@ -821,7 +929,9 @@ pub fn expected_theme(hour: i32) -> &'static str {
 pub fn dexopt_status(o: &str) -> Option<String> {
     for (i, _) in o.match_indices("[status=") {
         let rest = &o[i + 8..];
-        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .unwrap_or(rest.len());
         if end > 0 && rest[end..].starts_with(']') {
             return Some(rest[..end].to_string());
         }
@@ -847,7 +957,9 @@ pub fn parse_package_identity(o: &str) -> PackageIdentity {
     PackageIdentity {
         version_code: indented(o, "versionCode=").and_then(int_value),
         version_name: indented(o, "versionName=").and_then(token),
-        primary_cpu_abi: indented(o, "primaryCpuAbi=").and_then(token).filter(|v| v != "null"),
+        primary_cpu_abi: indented(o, "primaryCpuAbi=")
+            .and_then(token)
+            .filter(|v| v != "null"),
         signatures: o.find("signatures:[").and_then(|i| {
             let rest = &o[i + 12..];
             rest.find(']').map(|end| rest[..end].to_string())
@@ -869,19 +981,25 @@ pub struct RustCore {
 pub fn parse_rust_core_status(log: &str) -> Option<RustCore> {
     let mut last = None;
     for l in log.lines() {
-        let Some(i) = l.find("Rust core ") else { continue };
+        let Some(i) = l.find("Rust core ") else {
+            continue;
+        };
         let rest = &l[i + 10..];
         let tok_end = rest.find(' ').unwrap_or(rest.len());
         let tok = &rest[..tok_end];
-        let version_ok = tok
-            .strip_prefix('v')
-            .is_some_and(|v| !v.is_empty() && v.chars().all(|c| is_word(c) || c == '.' || c == '-'));
+        let version_ok = tok.strip_prefix('v').is_some_and(|v| {
+            !v.is_empty() && v.chars().all(|c| is_word(c) || c == '.' || c == '-')
+        });
         if tok != "unavailable" && !version_ok {
             continue;
         }
-        let Some(inner) = rest[tok_end..].strip_prefix(" (") else { continue };
+        let Some(inner) = rest[tok_end..].strip_prefix(" (") else {
+            continue;
+        };
         let inner = inner.trim_end();
-        let Some(status) = inner.strip_suffix(')') else { continue };
+        let Some(status) = inner.strip_suffix(')') else {
+            continue;
+        };
         let loaded = tok != "unavailable";
         last = Some(RustCore {
             loaded,
@@ -902,11 +1020,17 @@ pub fn sha256_from_output(o: &str) -> Option<String> {
 /// Plain-language build classification from the evidence above (never from versionName).
 pub fn build_kind(identity: &PackageIdentity, rust: Option<&RustCore>) -> String {
     if let Some(r) = rust.filter(|r| r.loaded) {
-        return format!("glass2 (Rust core v{} loaded)", r.version.as_deref().unwrap_or(""));
+        return format!(
+            "glass2 (Rust core v{} loaded)",
+            r.version.as_deref().unwrap_or("")
+        );
     }
     if let Some(abi) = &identity.primary_cpu_abi {
         if let Some(r) = rust {
-            return format!("has a native library ({abi}) but Rust core unavailable: {}", r.status);
+            return format!(
+                "has a native library ({abi}) but Rust core unavailable: {}",
+                r.status
+            );
         }
         return format!(
             "has a native library ({abi}): Rust-enabled build (Rust core loads on first search, not exercised here)"
@@ -921,9 +1045,15 @@ pub fn latency_samples(log: &str, ui: &str) -> Vec<f64> {
     let mut out = Vec::new();
     for (i, _) in log.match_indices(&key) {
         let rest = &log[i + key.len()..];
-        let Some(d) = leading_digits(rest) else { continue };
-        let Some(after) = rest[d.len()..].strip_prefix(" ms=") else { continue };
-        let end = after.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(after.len());
+        let Some(d) = leading_digits(rest) else {
+            continue;
+        };
+        let Some(after) = rest[d.len()..].strip_prefix(" ms=") else {
+            continue;
+        };
+        let end = after
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+            .unwrap_or(after.len());
         if let Some(v) = after[..end].parse::<f64>().ok().filter(|v| *v >= 0.0) {
             out.push(v);
         }
