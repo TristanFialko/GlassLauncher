@@ -677,7 +677,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         invalidate()
     }
 
-    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else 0); aCc = anim(aCc, ccMix, 1f, 420, EASE, setCc) }
+    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); aCc = anim(aCc, ccMix, 1f, 420, EASE, setCc) }
     fun closeControlCentre() { cc.isOpen = false; aCc = anim(aCc, ccMix, 0f, 420, EASE, setCc); host.playNav() }
 
     // Search overlay (NativeSearchView sits above this view): body.searchopen dims the home like body.ccopen.
