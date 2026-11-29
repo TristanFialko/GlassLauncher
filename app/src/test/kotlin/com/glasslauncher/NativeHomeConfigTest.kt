@@ -40,17 +40,16 @@ class NativeHomeConfigTest {
 
     @Test fun parsesShippedHomeJson() {
         val cfg = NativeHomeConfig.parse(File("src/main/assets/nativeui/home.json").readText())
-        assertEquals(3, cfg.rows.size)
-        assertEquals(listOf(6, 5, 5), cfg.rows.map { it.cards.size })
+        assertEquals(2, cfg.rows.size)
+        assertEquals(listOf(6, 6), cfg.rows.map { it.cards.size })
         assertEquals("Nuvio", cfg.rows[0].cards[0].name)
         assertEquals("com.nuvio.app", cfg.rows[0].cards[0].id)
         assertEquals("icons/nuvio.png", cfg.rows[0].cards[0].icon)
         assertEquals("darkicons/darknuvio.png", cfg.rows[0].cards[0].dark)
         assertEquals("com.limelight.noir", cfg.rows[1].cards[0].id)
-        assertEquals("folder", cfg.rows[2].cards[2].action)
-        assertEquals(listOf("com.cybercat.adbappcontrol.tv", "moe.haruue.wadb", "org.liskovsoft.androidtv.rukeyboard"), cfg.rows[2].cards[2].ids)
-        assertEquals("all_apps", cfg.rows[2].cards[3].action)
-        assertNull(NativeHomeConfig.resolveForLaunch(cfg.rows[2].cards[3], emptyMap()))
+        assertEquals("store", cfg.rows[1].cards[4].action)
+        assertEquals("all_apps", cfg.rows[1].cards[5].action)
+        assertNull(NativeHomeConfig.resolveForLaunch(cfg.rows[1].cards[5], emptyMap()))
     }
 
     @Test fun defaultsWhenOptionalKeysAbsent() {
