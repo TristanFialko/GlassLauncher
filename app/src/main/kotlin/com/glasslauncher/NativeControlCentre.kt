@@ -210,14 +210,9 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawCircle(pillCx, hy, 26f, fill)
         NativeIcons.sliders(c, pillCx, hy, 15f, 0xFF171B24.toInt(), mix)
 
-        val homeCx = pillCx - 60f
-        fill.color = Color.argb((54 * mix).toInt(), 255, 255, 255)
-        c.drawCircle(homeCx, hy, 24f, fill)
-        NativeIcons.home(c, homeCx, hy, 14f, Color.WHITE, mix)
-
         text.textAlign = Paint.Align.RIGHT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
         text.textSize = 40f
-        c.drawText(home.ccTime, homeCx - 54f, hy + 13f, text)
+        c.drawText(home.ccTime, pillCx - 50f, hy + 13f, text)
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),

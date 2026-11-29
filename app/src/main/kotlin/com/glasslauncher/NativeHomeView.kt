@@ -334,10 +334,20 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 return true
             }
             if (cc.isOpen) {
-                if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { closeControlCentre(); return true }
+                if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                    if (event.repeatCount == 0) closeControlCentre()
+                    return true
+                }
                 return cc.onKey(code, event) || super.onKeyDown(keyCode, event)
             }
-            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_BUTTON_R1) { openControlCentre(); return true }
+            if (code == KeyEvent.KEYCODE_BUTTON_THUMBR && event.repeatCount == 0 && zone == 0) {
+                if (!editMode) enterEdit() else cancelEdit()
+                return true
+            }
+            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_BUTTON_R1) {
+                if (event.repeatCount == 0) openControlCentre()
+                return true
+            }
             if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_L1) { host.openSearch(); return true }
             if (zone == 1) return sidebarKey(code)
             if (zone == 2) {
@@ -1007,12 +1017,13 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     private fun drawCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, f: Float) {
-        val s = 1f + .08f * f
+        val grabbed = editMode && ri == editSourceRow && ci == editSourceCol
+        val s = 1f + (if (grabbed) .16f else .11f) * f
         c.save()
         if (f > 0f) {
             c.translate(x + TILE_W / 2f, y + TILE_H / 2f)
-            val ry = ((.5f - (x + TILE_W / 2f) / W) * 9f + stickTiltX * 14f) * f
-            val rx = (-2.5f - stickTiltY * 10f) * f
+            val ry = ((.5f - (x + TILE_W / 2f) / W) * 11f + stickTiltX * 16f) * f
+            val rx = (-3.2f - stickTiltY * 12f) * f
             camera.save(); camera.rotateY(ry); camera.rotateX(rx); camera.getMatrix(tiltMatrix); camera.restore()
             c.concat(tiltMatrix); c.translate(-(x + TILE_W / 2f), -(y + TILE_H / 2f))
         }
@@ -1020,19 +1031,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (f > 0f) {
             val glow = focusGlows[ri][ci]
             lm.setTranslate(x + TILE_W / 2f, y + TILE_H / 2f); glow.setLocalMatrix(lm)
-            pFill.shader = glow; r.set(x - 34f, y - 32f, x + TILE_W + 34f, y + TILE_H + 32f)
+            pFill.shader = glow; r.set(x - 54f, y - 48f, x + TILE_W + 54f, y + TILE_H + 48f)
             c.drawOval(r, pFill); pFill.shader = null
-            // .slot.f::before halo (lite: flat white .3, no blur) and the card's shadow
-            r.set(x - 7, y - 7, x + TILE_W + 7, y + TILE_H + 7)
-            pFill.shader = null; pFill.color = Color.argb((255 * .3f * f).toInt(), 255, 255, 255)
-            c.drawRoundRect(r, 29f, 29f, pFill)
-            pStroke.strokeWidth = 2.4f; pStroke.color = Color.argb((255 * .85f * f).toInt(), 255, 255, 255)
-            c.drawRoundRect(r, 29f, 29f, pStroke)
+            r.set(x - 6f, y - 6f, x + TILE_W + 6f, y + TILE_H + 6f)
+            pStroke.strokeWidth = if (grabbed) 3.6f else 2.6f
+            pStroke.color = Color.argb((245 * f).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, 30f, 30f, pStroke)
             val ts = tileShadow
             if (ts != null) {
-                pShadow.color = Color.argb((255 * .45f * f).toInt(), 0, 0, 0)
+                pShadow.color = Color.argb((255 * .55f * f).toInt(), 0, 0, 0)
                 val pad = (ts.width - TILE_W) / 2f
-                c.drawBitmap(ts, x - pad, y - pad + 16, pShadow)
+                c.drawBitmap(ts, x - pad, y - pad + (if (grabbed) 24f else 18f), pShadow)
             }
         }
         val night = darkMix >= .5f
@@ -1054,18 +1063,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             c.drawText(labels[ri][ci], x + TILE_W / 2f, y + TILE_H / 2f + px * .34f, pText)
             pText.isFakeBoldText = false
         }
-        if (f > 0f && shine < 1f && !card.placeholder) {
-            // .tile::after: a 115deg light band swept from -120% to +120% of the card width in 700 ms
-            val off = (-1.2f + 2.4f * shine) * TILE_W
-            lm.setTranslate(x + off, y); shineGrad.setLocalMatrix(lm)
-            pShine.shader = shineGrad
-            r.set(x, y, x + TILE_W, y + TILE_H)
-            c.drawRoundRect(r, TILE_R, TILE_R, pShine)
-        }
         if (f > 0f) {
             r.set(x, y, x + TILE_W, y + TILE_H)
             lm.setTranslate(x, y); cardRim.setLocalMatrix(lm)
-            pStroke.shader = cardRim; pStroke.strokeWidth = 1.8f; pStroke.alpha = (255 * f).toInt()
+            pStroke.shader = cardRim; pStroke.strokeWidth = 2.2f; pStroke.alpha = (255 * f).toInt()
             c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
             pStroke.shader = null; pStroke.strokeWidth = 1f; pStroke.alpha = 255
         }

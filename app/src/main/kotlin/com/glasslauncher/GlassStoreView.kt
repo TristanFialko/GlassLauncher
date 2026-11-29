@@ -1,10 +1,13 @@
 package com.glasslauncher
 
 import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,16 +15,19 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.widget.EditText
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.ExecutorService
 
-/** Native tvOS Liquid Glass App Store with categories, brand icon badges, GitHub Releases APK install & Play Store fallback. */
+/** Full tvOS Liquid Glass App Store with live F-Droid + GitHub search, real cached app icons, & PackageInstaller. */
 class GlassStoreView(
     context: Context,
     private val home: NativeHomeView,
@@ -39,6 +45,7 @@ class GlassStoreView(
         val repo: String,
         val apkMatch: String,
         val url: String,
+        val iconUrl: String = "",
         var installed: Boolean = false,
         var status: String = "",
         var progress: Int = -1,
@@ -48,12 +55,13 @@ class GlassStoreView(
         private const val W = NativeHomeView.W
         private const val H = NativeHomeView.H
         private const val COLS = 2
-        private val CATEGORIES = arrayOf("All", "Streaming", "Media", "Live TV", "Games", "Utilities")
+        private val CATEGORIES = arrayOf("All", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
     }
 
     private val ui = Handler(Looper.getMainLooper())
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 46f }
     private val tabPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 21f }
     private val iconLetter = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 36f; textAlign = Paint.Align.CENTER }
@@ -61,15 +69,20 @@ class GlassStoreView(
     private val cardSub = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 16f }
     private val rect = RectF()
+    private val iconCache = LruCache<String, Bitmap>(64)
+    private val iconLoading = HashSet<String>()
 
     private var allItems: List<Item> = emptyList()
+    private var searchItems: List<Item> = emptyList()
     private var visibleItems: List<Item> = emptyList()
+    private var lastQuery = ""
     private var catIndex = 0
     private var selected = 0
     private var scrollRow = 0
     private var dark = true
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
+    private var installedPkgs: Set<String> = emptySet()
     private var heldDir = 0
     private val stickRepeat = object : Runnable {
         override fun run() {
@@ -89,6 +102,7 @@ class GlassStoreView(
 
     fun show(darkMode: Boolean, installedPackages: Set<String>) {
         dark = darkMode
+        installedPkgs = installedPackages
         loadCatalog(installedPackages)
         filterCategory()
         visibility = VISIBLE
@@ -112,6 +126,9 @@ class GlassStoreView(
                     val o = arr.getJSONObject(i)
                     val hex = o.optString("color", "#2684FF")
                     val col = try { Color.parseColor(hex) } catch (_: Exception) { 0xFF2684FF.toInt() }
+                    val repo = o.optString("repo")
+                    val owner = repo.substringBefore("/", "")
+                    val fallbackIcon = if (owner.isNotEmpty()) "https://github.com/$owner.png?size=128" else ""
                     loaded.add(
                         Item(
                             name = o.optString("name"),
@@ -119,9 +136,10 @@ class GlassStoreView(
                             packageId = o.optString("packageId"),
                             accent = col,
                             desc = o.optString("desc"),
-                            repo = o.optString("repo"),
+                            repo = repo,
                             apkMatch = o.optString("apkMatch", ".apk"),
                             url = o.optString("url"),
+                            iconUrl = o.optString("iconUrl", fallbackIcon),
                         )
                     )
                 }
@@ -129,7 +147,11 @@ class GlassStoreView(
             }
             allItems = loaded
         }
-        allItems.forEach {
+        refreshItemStatus(allItems, installedPackages)
+    }
+
+    private fun refreshItemStatus(list: List<Item>, installedPackages: Set<String>) {
+        list.forEach {
             it.installed = it.packageId.isNotEmpty() && installedPackages.contains(it.packageId)
             if (it.progress < 0) {
                 it.status = when {
@@ -138,14 +160,152 @@ class GlassStoreView(
                     else -> "OK to Open in Play Store"
                 }
             }
+            requestItemIcon(it)
+        }
+    }
+
+    private fun requestItemIcon(item: Item) {
+        val key = item.packageId.ifEmpty { item.name }
+        if (iconCache.get(key) != null || !iconLoading.add(key)) return
+        worker.execute {
+            var bmp: Bitmap? = null
+            if (item.installed && item.packageId.isNotEmpty()) {
+                try {
+                    val dr = context.packageManager.getApplicationIcon(item.packageId)
+                    bmp = NativeArt.drawableBitmap(dr, 128, 128)
+                } catch (_: Throwable) {}
+            }
+            if (bmp == null && item.iconUrl.isNotEmpty()) {
+                try {
+                    val c = (URL(item.iconUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000; readTimeout = 6000; instanceFollowRedirects = true
+                    }
+                    bmp = c.inputStream.use { BitmapFactory.decodeStream(it) }
+                } catch (_: Throwable) {}
+            }
+            ui.post {
+                iconLoading.remove(key)
+                if (bmp != null) { iconCache.put(key, bmp); invalidate() }
+            }
         }
     }
 
     private fun filterCategory() {
         val cat = CATEGORIES[catIndex]
-        visibleItems = if (cat == "All") allItems else allItems.filter { it.category.equals(cat, ignoreCase = true) }
+        visibleItems = when (cat) {
+            "All" -> allItems
+            "Search" -> searchItems
+            else -> allItems.filter { it.category.equals(cat, ignoreCase = true) }
+        }
         selected = 0
         scrollRow = 0
+    }
+
+    private fun promptSearch() {
+        val input = EditText(context).apply {
+            hint = "Search any app (e.g. Stremio, VLC, Firefox...)"
+            setText(lastQuery)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(context)
+            .setTitle("Search App Store")
+            .setView(input)
+            .setPositiveButton("Search") { _, _ ->
+                val q = input.text?.toString()?.trim().orEmpty()
+                if (q.isNotEmpty()) runLiveSearch(q)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun runLiveSearch(query: String) {
+        lastQuery = query
+        catIndex = CATEGORIES.lastIndex
+        searchItems = listOf(Item(name = "Searching \"$query\"...", category = "Search", packageId = "", accent = 0xFF2684FF.toInt(), desc = "Querying F-Droid & GitHub TV releases...", repo = "", apkMatch = "", url = ""))
+        filterCategory()
+        invalidate()
+        worker.execute {
+            val found = mutableListOf<Item>()
+            // 1. Local catalog matches
+            allItems.filter { it.name.contains(query, true) || it.desc.contains(query, true) }.forEach { found.add(it) }
+            // 2. F-Droid live search
+            try {
+                val enc = URLEncoder.encode(query, "UTF-8")
+                val conn = (URL("https://search.f-droid.org/api/search_apps?q=$enc").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "GlassLauncher/2.0")
+                }
+                val apps = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optJSONArray("apps")
+                if (apps != null) {
+                    for (i in 0 until minOf(8, apps.length())) {
+                        val a = apps.getJSONObject(i)
+                        val name = a.optString("name")
+                        val url = a.optString("url")
+                        val pkg = url.substringAfterLast("/", "")
+                        if (name.isEmpty() || pkg.isEmpty() || found.any { it.packageId == pkg }) continue
+                        found.add(
+                            Item(
+                                name = name,
+                                category = "F-Droid",
+                                packageId = pkg,
+                                accent = 0xFF1976D2.toInt(),
+                                desc = a.optString("summary", "Open-source Android app"),
+                                repo = "",
+                                apkMatch = "",
+                                url = "https://f-droid.org/repo/${pkg}_latest.apk",
+                                iconUrl = a.optString("icon"),
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {}
+            // 3. GitHub Android TV repos
+            try {
+                val enc = URLEncoder.encode("$query android tv", "UTF-8")
+                val conn = (URL("https://api.github.com/search/repositories?q=$enc&per_page=8").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "GlassLauncher/2.0")
+                }
+                val repos = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optJSONArray("items")
+                if (repos != null) {
+                    for (i in 0 until repos.length()) {
+                        val r = repos.getJSONObject(i)
+                        val full = r.optString("full_name")
+                        val name = r.optString("name")
+                        val avatar = r.optJSONObject("owner")?.optString("avatar_url").orEmpty()
+                        if (full.isEmpty() || found.any { it.repo.equals(full, true) }) continue
+                        found.add(
+                            Item(
+                                name = name,
+                                category = "GitHub",
+                                packageId = "",
+                                accent = 0xFF334155.toInt(),
+                                desc = r.optString("description", "GitHub Android TV release").take(68),
+                                repo = full,
+                                apkMatch = ".apk",
+                                url = "",
+                                iconUrl = avatar,
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {}
+            ui.post {
+                searchItems = if (found.isEmpty()) listOf(
+                    Item(
+                        name = "Search \"$query\" on Play Store",
+                        category = "Play Store",
+                        packageId = "",
+                        accent = 0xFF0F9D58.toInt(),
+                        desc = "Open Google Play Store results for $query",
+                        repo = "",
+                        apkMatch = "",
+                        url = "market://search?q=${URLEncoder.encode(query, "UTF-8")}",
+                    )
+                ) else found
+                refreshItemStatus(searchItems, installedPkgs)
+                filterCategory()
+                invalidate()
+            }
+        }
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
@@ -180,12 +340,14 @@ class GlassStoreView(
         if (!isOpen()) return false
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_SEARCH -> { if (event.repeatCount == 0) promptSearch(); return true }
             KeyEvent.KEYCODE_BUTTON_L1 -> {
                 catIndex = (catIndex - 1 + CATEGORIES.size) % CATEGORIES.size
                 filterCategory(); invalidate(); return true
             }
             KeyEvent.KEYCODE_BUTTON_R1 -> {
                 catIndex = (catIndex + 1) % CATEGORIES.size
+                if (CATEGORIES[catIndex] == "Search" && searchItems.isEmpty()) promptSearch()
                 filterCategory(); invalidate(); return true
             }
         }
@@ -218,6 +380,11 @@ class GlassStoreView(
             onLaunch(item.packageId, item.name)
             return
         }
+        if (item.url.startsWith("market://")) {
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: Exception) { home.showToast("Play Store unavailable") }
+            return
+        }
         if (item.progress in 0..100) return
         if (item.repo.isEmpty() && item.url.isEmpty()) {
             try {
@@ -242,9 +409,7 @@ class GlassStoreView(
             }
             ui.post { item.status = "Downloading ${item.name}..."; invalidate() }
             val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 30000
-                instanceFollowRedirects = true
+                connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "GlassLauncher/2.0")
             }
             val total = conn.contentLength.coerceAtLeast(1)
@@ -324,9 +489,8 @@ class GlassStoreView(
         titlePaint.color = ink
         canvas.drawText("App Store", 232f, 150f, titlePaint)
         cardSub.color = subInk
-        canvas.drawText("L1 / R1 categories · OK to install · Circle to close", 490f, 146f, cardSub)
+        canvas.drawText("Triangle: Search any app · L1 / R1: Categories · Circle: Close", 490f, 146f, cardSub)
 
-        // Category pills
         var tx = 172f
         val ty = 178f
         for (i in CATEGORIES.indices) {
@@ -367,12 +531,21 @@ class GlassStoreView(
                 stroke.color = if (focused) (if (dark) Color.WHITE else 0xFF1B76FF.toInt()) else 0x2EFFFFFF
                 canvas.drawRoundRect(rect, 32f, 32f, stroke)
 
-                // Branded rounded icon tile on left
+                val key = item.packageId.ifEmpty { item.name }
+                val bmp = iconCache.get(key)
                 rect.set(x + 26f, y + 34f, x + 158f, y + 166f)
                 fill.color = item.accent
                 canvas.drawRoundRect(rect, 28f, 28f, fill)
-                iconLetter.color = Color.WHITE
-                canvas.drawText(item.name.take(2).uppercase(), x + 92f, y + 114f, iconLetter)
+                if (bmp != null) {
+                    canvas.save()
+                    val clipP = android.graphics.Path().apply { addRoundRect(rect, 28f, 28f, android.graphics.Path.Direction.CW) }
+                    canvas.clipPath(clipP)
+                    canvas.drawBitmap(bmp, null, rect, bmpPaint)
+                    canvas.restore()
+                } else {
+                    iconLetter.color = Color.WHITE
+                    canvas.drawText(item.name.take(2).uppercase(), x + 92f, y + 114f, iconLetter)
+                }
 
                 val cx = x + 184f
                 cardTitle.color = ink

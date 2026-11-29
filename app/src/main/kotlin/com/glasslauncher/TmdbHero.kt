@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Fetches trending movies/shows via TMDB (if key provided) or Apple's public Top Movies feed (no key needed). */
+/** Fetches live trending/top movies from TMDB (if key set) or Apple's verified iTunes Top Movies RSS feed. */
 object TmdbHero {
     data class Slide(val title: String, val subtitle: String, val backdrop: Bitmap)
 
@@ -14,7 +14,7 @@ object TmdbHero {
         if (apiKey.isNotBlank()) {
             fetchFromTmdb(apiKey)?.let { return it }
         }
-        return fetchFromAppleMovies()
+        return fetchFromItunesTopMovies()
     }
 
     private fun fetchFromTmdb(apiKey: String): Slide? {
@@ -38,23 +38,23 @@ object TmdbHero {
         }
     }
 
-    private fun fetchFromAppleMovies(): Slide? {
+    private fun fetchFromItunesTopMovies(): Slide? {
         return try {
-            val url = URL("https://rss.applemarketingtools.com/api/v2/us/movies/top-movies/10/explicit.json")
+            val url = URL("https://itunes.apple.com/us/rss/topmovies/limit=10/json")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000; readTimeout = 8000
                 setRequestProperty("User-Agent", "GlassLauncher/2.0")
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val results = JSONObject(body).getJSONObject("feed").optJSONArray("results") ?: return null
-            for (i in 0 until results.length()) {
-                val item = results.getJSONObject(i)
-                val title = item.optString("name")
-                val art = item.optString("artworkUrl100").replace("100x100", "1280x720")
-                val genres = item.optJSONArray("genres")
-                val genre = if (genres != null && genres.length() > 0) genres.getJSONObject(0).optString("name") else "Popular Movie"
-                if (title.isEmpty() || art.isEmpty()) continue
-                val bmp = downloadBitmap(art) ?: continue
+            val entries = JSONObject(body).getJSONObject("feed").optJSONArray("entry") ?: return null
+            for (i in 0 until entries.length()) {
+                val item = entries.getJSONObject(i)
+                val title = item.optJSONObject("im:name")?.optString("label") ?: continue
+                val genre = item.optJSONObject("category")?.optJSONObject("attributes")?.optString("label") ?: "Top Movie"
+                val imgs = item.optJSONArray("im:image") ?: continue
+                val rawUrl = imgs.getJSONObject(imgs.length() - 1).optString("label")
+                val hiRes = rawUrl.replace(Regex("\\d+x\\d+bb"), "1280x720bb")
+                val bmp = downloadBitmap(hiRes) ?: continue
                 return Slide(title, "Popular on Apple TV · $genre", bmp)
             }
             null

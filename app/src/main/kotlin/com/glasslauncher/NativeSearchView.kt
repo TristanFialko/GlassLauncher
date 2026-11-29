@@ -255,7 +255,7 @@ class NativeSearchView(
             a.cancel()
             if (animate) { t = 0f; a.start() } else { t = 1f; from = -1 }
         }
-        fun amt(id: Int): Float = when (id) { to -> if (from == to) 1f else t; from -> 1f - t; else -> 0f }
+        fun amt(id: Int): Float = if (id == to) 1f else 0f
         fun cancel() { a.cancel() }
     }
     private val keyFocus = FocusAnim(85)

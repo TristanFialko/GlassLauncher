@@ -123,7 +123,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 when {
                     cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) "On" else "Off"
                     cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
-                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave")).title
+                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).title
                     cat == 2 && opt == 2 -> if (v.animatedBg) "On" else "Off"
                     cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
@@ -161,7 +161,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
             if (probe == null && prefs?.getBoolean("glass.animatedBg", false) == true) v.setAnimatedBg(true)
             if (probe == null) {
-                AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave")).videoUrl?.let { startAerialVideo(it) }
+                AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).videoUrl?.let { startAerialVideo(it) }
             }
             if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
             initSounds(c)
@@ -477,7 +477,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
             option == "Choose Aerial / Background" -> {
-                val cur = AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave"))
+                val cur = AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai"))
                 val nextIdx = (AerialCatalog.ITEMS.indexOfFirst { it.id == cur.id } + 1) % AerialCatalog.ITEMS.size
                 val next = AerialCatalog.ITEMS[nextIdx]
                 prefs?.edit()?.putString("glass.bgId", next.id)?.apply()

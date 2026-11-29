@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.View
 
-/** Revamped Apple tvOS split-pane Settings with SF Symbols icons, background picker, and smooth open animation. */
+/** Apple tvOS-style Settings: large Liquid Glass emblem on left, floating capsule pills on right. */
 class TvOsSettingsView(
     context: Context,
     private val home: NativeHomeView,
@@ -19,7 +19,7 @@ class TvOsSettingsView(
     companion object {
         const val W = 1920f
         const val H = 1080f
-        val CATEGORIES = arrayOf("General", "Profiles", "Display & Appearance", "Audio", "Network", "Remotes & DS4", "Apps", "System")
+        val CATEGORIES = arrayOf("General", "Profiles and Accounts", "Display & Appearance", "Audio", "Network", "Remotes & DS4", "Apps", "System")
         private val OPTIONS = arrayOf(
             arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
@@ -33,12 +33,12 @@ class TvOsSettingsView(
     }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.5f }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 46f }
-    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 24f }
-    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 19f }
-    private val panel = RectF()
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f }
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 36f; textAlign = Paint.Align.CENTER }
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 25f }
+    private val chev = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.medium; textSize = 28f; textAlign = Paint.Align.RIGHT }
+    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 20f }
+    private val rect = RectF()
     private var category = 0
     private var option = 0
     private var pane = 0
@@ -61,8 +61,10 @@ class TvOsSettingsView(
             "device", "system" -> 7
             else -> 0
         }
-        option = 0; pane = 1
-        visibility = VISIBLE; requestFocus()
+        option = 0
+        pane = if (initialKind == "main") 0 else 1
+        visibility = VISIBLE
+        requestFocus()
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 250L
@@ -77,11 +79,14 @@ class TvOsSettingsView(
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                if (pane == 1) { pane = 0; invalidate(); return true }
+                onClose(); return true
+            }
             KeyEvent.KEYCODE_DPAD_UP -> if (pane == 0) category = (category - 1).coerceAtLeast(0) else option = (option - 1).coerceAtLeast(0)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex)
-            KeyEvent.KEYCODE_DPAD_LEFT -> { pane = 0; option = 0 }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { pane = 1; option = 0 }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { pane = 0; option = 0 }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { pane = 1; option = 0 }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) {
                     if (pane == 0) { pane = 1; option = 0 }
@@ -98,58 +103,74 @@ class TvOsSettingsView(
         val scale = width / W
         val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
-        fill.color = Color.argb((156 * p).toInt(), 6, 10, 18); canvas.drawRect(0f, 0f, W, H, fill)
-        canvas.scale(0.95f + 0.05f * p, 0.95f + 0.05f * p, W / 2f, H / 2f)
 
-        panel.set(175f, 92f, 1745f, 988f)
-        home.drawBlurBackdrop(canvas, panel, 48f, panel.left, panel.top, p)
-        fill.color = if (dark) Color.argb((222 * p).toInt(), 20, 26, 38) else Color.argb((238 * p).toInt(), 241, 244, 248)
-        canvas.drawRoundRect(panel, 48f, 48f, fill)
-        stroke.color = if (dark) 0x42FFFFFF else 0x2E000000
-        canvas.drawRoundRect(panel, 48f, 48f, stroke)
+        rect.set(0f, 0f, W, H)
+        home.drawBlurBackdrop(canvas, rect, 0f, 0f, 0f, p)
+        fill.color = if (dark) Color.argb((212 * p).toInt(), 20, 24, 34) else Color.argb((230 * p).toInt(), 238, 242, 248)
+        canvas.drawRect(rect, fill)
 
-        fill.color = if (dark) Color.argb((184 * p).toInt(), 12, 17, 26) else Color.argb((200 * p).toInt(), 229, 234, 240)
-        val leftPane = RectF(195f, 112f, 668f, 968f); canvas.drawRoundRect(leftPane, 36f, 36f, fill)
+        val sc = 0.96f + 0.04f * p
+        canvas.scale(sc, sc, W / 2f, H / 2f)
+
         val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        title.color = ink
-        canvas.drawText("Settings", 236f, 180f, title)
+        title.color = Color.argb((178 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+        canvas.drawText(if (pane == 0) "Settings" else CATEGORIES[category], W / 2f, 108f, title)
 
-        for (i in CATEGORIES.indices) {
-            val y = 228f + i * 88f
-            val row = RectF(216f, y - 42f, 646f, y + 34f)
-            val focused = pane == 0 && category == i
-            fill.color = if (focused) Color.WHITE else if (category == i) (if (dark) 0x38FFFFFF else 0x373D95C7) else Color.TRANSPARENT
-            canvas.drawRoundRect(row, 36f, 36f, fill)
-            val rowInk = if (focused) 0xFF171B24.toInt() else if (dark) 0xFFF1F4F8.toInt() else 0xFF263344.toInt()
-            drawCategoryIcon(canvas, i, 256f, y - 4f, 15f, rowInk, p)
-            body.color = rowInk
-            canvas.drawText(CATEGORIES[i], 292f, y + 6f, body)
-        }
+        // Left: Large Liquid Glass Emblem Squircle (matches tvOS reference)
+        rect.set(220f, 290f, 680f, 750f)
+        fill.color = if (dark) Color.argb((46 * p).toInt(), 255, 255, 255) else Color.argb((170 * p).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(rect, 92f, 92f, fill)
+        stroke.color = if (dark) Color.argb((84 * p).toInt(), 255, 255, 255) else Color.argb((52 * p).toInt(), 0, 0, 0)
+        canvas.drawRoundRect(rect, 92f, 92f, stroke)
+        drawCategoryIcon(canvas, category, rect.centerX(), rect.centerY(), 112f, if (dark) 0xCCFFFFFF.toInt() else 0xFF2B384A.toInt(), p)
 
-        val x = 724f
-        title.textSize = 39f; title.color = ink
-        canvas.drawText(CATEGORIES[category], x, 185f, title); title.textSize = 46f
-        line.color = if (dark) 0x35FFFFFF else 0x33313C4A
-        canvas.drawLine(x, 218f, 1688f, 218f, line)
-
-        for (i in OPTIONS[category].indices) {
-            val y = 260f + i * 104f
-            val row = RectF(x, y, 1680f, y + 80f)
-            val focused = pane == 1 && option == i
-            fill.color = if (focused) Color.WHITE else if (dark) 0x26FFFFFF else 0x66FFFFFF
-            canvas.drawRoundRect(row, 40f, 40f, fill)
-            body.color = if (focused) 0xFF171B24.toInt() else ink
-            canvas.drawText(OPTIONS[category][i], x + 32f, y + 50f, body)
-            val status = statusProvider?.invoke(category, i) ?: if (category == 2 && i == 0) (if (dark) "Dark" else "Light") else null
-            if (!status.isNullOrEmpty()) {
-                hint.color = if (focused) 0xFF596574.toInt() else if (dark) 0xBBCDD6E2.toInt() else 0xFF637080.toInt()
-                hint.textAlign = Paint.Align.RIGHT
-                canvas.drawText(status, 1640f, y + 49f, hint)
-                hint.textAlign = Paint.Align.LEFT
+        // Right: Floating capsule pills
+        val rx = 890f
+        val rw = 820f
+        if (pane == 0) {
+            val startY = 188f
+            val step = 88f
+            for (i in CATEGORIES.indices) {
+                val y = startY + i * step
+                rect.set(rx, y, rx + rw, y + 72f)
+                val focused = i == category
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((42 * p).toInt(), 255, 255, 255) else Color.argb((160 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 36f, 36f, fill)
+                if (focused) {
+                    stroke.color = Color.argb((200 * p).toInt(), 255, 255, 255)
+                    canvas.drawRoundRect(rect, 36f, 36f, stroke)
+                }
+                val rowInk = if (focused) 0xFF171B24.toInt() else ink
+                body.color = rowInk
+                canvas.drawText(CATEGORIES[i], rx + 36f, y + 46f, body)
+                chev.color = if (focused) 0xFF536071.toInt() else Color.argb((140 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+                canvas.drawText("›", rx + rw - 32f, y + 47f, chev)
+            }
+        } else {
+            val opts = OPTIONS[category]
+            val startY = 230f
+            val step = 104f
+            for (i in opts.indices) {
+                val y = startY + i * step
+                rect.set(rx, y, rx + rw, y + 80f)
+                val focused = i == option
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((46 * p).toInt(), 255, 255, 255) else Color.argb((168 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 40f, 40f, fill)
+                val rowInk = if (focused) 0xFF171B24.toInt() else ink
+                body.color = rowInk
+                canvas.drawText(opts[i], rx + 36f, y + 50f, body)
+                val status = statusProvider?.invoke(category, i) ?: if (category == 2 && i == 0) (if (dark) "Dark" else "Light") else null
+                if (!status.isNullOrEmpty()) {
+                    hint.color = if (focused) 0xFF536071.toInt() else if (dark) 0xBBCDD6E2.toInt() else 0xFF637080.toInt()
+                    hint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(status, rx + rw - 34f, y + 49f, hint)
+                    hint.textAlign = Paint.Align.LEFT
+                }
             }
         }
-        hint.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF566273.toInt()
-        canvas.drawText("D-pad to navigate     OK to select     Circle to close", x, 918f, hint)
+
+        hint.color = if (dark) 0x99E4EAF2.toInt() else 0xFF566273.toInt()
+        canvas.drawText(if (pane == 0) "OK to open · Circle to close" else "OK to select · Circle to go back", rx + 12f, 956f, hint)
         canvas.restore()
     }
 
