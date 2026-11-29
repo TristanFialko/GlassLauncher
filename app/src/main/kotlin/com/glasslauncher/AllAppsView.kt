@@ -122,16 +122,6 @@ class AllAppsView(
         return true
     }
 
-    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!isOpen()) return false
-        if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
-            val now = event.eventTime
-            if (now - lastWheelAt >= 220L) {
-                lastWheelAt = now
-                moveVertical(if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) 1 else -1)
-            }
-            return true
-        }
     private var heldStickDir = 0
     private val stickRepeat = object : Runnable {
         override fun run() {
@@ -149,6 +139,14 @@ class AllAppsView(
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!isOpen()) return false
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            val now = event.eventTime
+            if (now - lastWheelAt >= 220L) {
+                lastWheelAt = now
+                moveVertical(if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) 1 else -1)
+            }
+            return true
+        }
         if (event.actionMasked != MotionEvent.ACTION_MOVE ||
             (event.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) == 0) return super.onGenericMotionEvent(event)
         val x = event.getAxisValue(MotionEvent.AXIS_X)
