@@ -6,8 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.graphics.Paint
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Bundle
