@@ -172,7 +172,11 @@ class GlassStoreView(
             if (item.installed && item.packageId.isNotEmpty()) {
                 try {
                     val dr = context.packageManager.getApplicationIcon(item.packageId)
-                    bmp = NativeArt.drawableBitmap(dr, 128, 128)
+                    val out = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(out)
+                    dr.setBounds(0, 0, 128, 128)
+                    dr.draw(c)
+                    bmp = out
                 } catch (_: Throwable) {}
             }
             if (bmp == null && item.iconUrl.isNotEmpty()) {

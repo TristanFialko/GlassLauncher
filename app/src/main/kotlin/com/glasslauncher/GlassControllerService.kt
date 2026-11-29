@@ -23,10 +23,29 @@ class GlassControllerService : AccessibilityService() {
 
         fun requestSleep(): Boolean {
             val svc = instance ?: return false
+            disconnectControllers(svc)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)) {
                 return true
             }
             return svc.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+        }
+
+        private fun disconnectControllers(ctx: android.content.Context) {
+            try {
+                val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter() ?: return
+                adapter.getProfileProxy(ctx, object : android.bluetooth.BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: android.bluetooth.BluetoothProfile) {
+                        try {
+                            val disc = proxy.javaClass.getMethod("disconnect", android.bluetooth.BluetoothDevice::class.java)
+                            for (dev in proxy.connectedDevices) {
+                                try { disc.invoke(proxy, dev) } catch (_: Throwable) {}
+                            }
+                        } catch (_: Throwable) {}
+                        try { adapter.closeProfileProxy(profile, proxy) } catch (_: Throwable) {}
+                    }
+                    override fun onServiceDisconnected(profile: Int) = Unit
+                }, 4)
+            } catch (_: Throwable) {}
         }
     }
 
