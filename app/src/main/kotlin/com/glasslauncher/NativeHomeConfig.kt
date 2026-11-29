@@ -118,7 +118,7 @@ class NativeHomeConfig {
         }
 
         private fun cssColor(color: Int): String = String.format(Locale.ROOT, "#%02X%02X%02X%02X",
-            android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color), android.graphics.Color.alpha(color))
+            (color ushr 16) and 0xFF, (color ushr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
 
         /**
          * appdata.js G.apps.resolve: configured id if installed, else the first installed of ids, else the first visible,
