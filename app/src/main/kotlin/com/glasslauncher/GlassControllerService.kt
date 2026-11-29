@@ -23,11 +23,10 @@ class GlassControllerService : AccessibilityService() {
 
         fun requestSleep(): Boolean {
             val svc = instance ?: return false
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
-            } else {
-                svc.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)) {
+                return true
             }
+            return svc.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
         }
     }
 

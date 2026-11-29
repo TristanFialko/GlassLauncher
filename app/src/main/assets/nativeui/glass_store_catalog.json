@@ -1,67 +1,23 @@
 {
-  "version": 2,
+  "version": 3,
   "featured": [
-    {
-      "name": "SmartTube",
-      "category": "Video",
-      "packageId": "com.teamsmart.videomanager.tv",
-      "desc": "Ad-free YouTube client built for Android TV",
-      "repo": "yuliskov/SmartTube",
-      "apkMatch": "smarttube_stable"
-    },
-    {
-      "name": "VLC for Android",
-      "category": "Video",
-      "packageId": "org.videolan.vlc",
-      "desc": "Universal media player for local & network streams",
-      "url": "https://get.videolan.org/vlc-android/3.6.0/VLC-Android-3.6.0-armeabi-v7a.apk"
-    },
-    {
-      "name": "Kodi",
-      "category": "Media centre",
-      "packageId": "org.xbmc.kodi",
-      "desc": "Open-source home theatre and add-on platform",
-      "repo": "xbmc/xbmc",
-      "apkMatch": "armeabi-v7a.apk"
-    },
-    {
-      "name": "Nova Video Player",
-      "category": "Video",
-      "packageId": "org.courville.nova",
-      "desc": "Poster wall, SMB/UPnP & subtitle-ready TV player",
-      "repo": "nova-video-player/aos-AVP",
-      "apkMatch": ".apk"
-    },
-    {
-      "name": "Nuvio",
-      "category": "Streaming",
-      "packageId": "com.nuvio.app",
-      "desc": "Modern Android TV streaming client",
-      "repo": "Tapframe/NuvioStreaming",
-      "apkMatch": ".apk"
-    },
-    {
-      "name": "Artemis",
-      "category": "Game Streaming",
-      "packageId": "com.limelight.noir",
-      "desc": "Low-latency Moonlight fork for PC game streaming",
-      "repo": "ClassicOldSong/Apollo",
-      "apkMatch": ".apk"
-    },
-    {
-      "name": "Projectivy",
-      "category": "Utilities",
-      "packageId": "com.spocky.projengmenu",
-      "desc": "TV display tools & launcher utilities",
-      "repo": "spocky/miproja1",
-      "apkMatch": ".apk"
-    },
-    {
-      "name": "Downloader",
-      "category": "Utilities",
-      "packageId": "com.esaba.downloader",
-      "desc": "TV web browser and APK sideloader",
-      "url": ""
-    }
+    { "name": "SmartTube", "category": "Streaming", "packageId": "com.teamsmart.videomanager.tv", "color": "#FF2D2D", "desc": "Ad-free YouTube client built for Android TV", "repo": "yuliskov/SmartTube", "apkMatch": "smarttube_stable" },
+    { "name": "Nuvio", "category": "Streaming", "packageId": "com.nuvio.app", "color": "#7656FF", "desc": "Modern Android TV streaming client", "repo": "Tapframe/NuvioStreaming", "apkMatch": ".apk" },
+    { "name": "Stremio", "category": "Streaming", "packageId": "com.stremio.one", "color": "#7B5BF5", "desc": "All-in-one video streaming hub with add-ons", "url": "https://dl.strem.io/android/v1.6.12-com.stremio.one/com.stremio.one-1.6.12-7048617-armeabi-v7a.apk" },
+    { "name": "Kodi", "category": "Media", "packageId": "org.xbmc.kodi", "color": "#17B2E7", "desc": "Open-source home theatre and add-on platform", "repo": "xbmc/xbmc", "apkMatch": "armeabi-v7a.apk" },
+    { "name": "Plex", "category": "Media", "packageId": "com.plexapp.android", "color": "#E5A00D", "desc": "Stream your personal media library & free TV", "url": "" },
+    { "name": "Jellyfin", "category": "Media", "packageId": "org.jellyfin.androidtv", "color": "#AA5CC3", "desc": "Free self-hosted media server client for TV", "repo": "jellyfin/jellyfin-androidtv", "apkMatch": ".apk" },
+    { "name": "VLC for Android", "category": "Media", "packageId": "org.videolan.vlc", "color": "#FF8800", "desc": "Universal media player for local & network streams", "url": "https://get.videolan.org/vlc-android/3.6.0/VLC-Android-3.6.0-armeabi-v7a.apk" },
+    { "name": "Nova Video Player", "category": "Media", "packageId": "org.courville.nova", "color": "#2196F3", "desc": "Poster wall, SMB/UPnP & subtitle-ready TV player", "repo": "nova-video-player/aos-AVP", "apkMatch": ".apk" },
+    { "name": "TiviMate", "category": "Live TV", "packageId": "ar.tvplayer.tv", "color": "#2979FF", "desc": "Premium IPTV player for Android TV", "url": "" },
+    { "name": "Sparkle TV", "category": "Live TV", "packageId": "se.hedekonsult.sparkle", "color": "#00BFA5", "desc": "DVR & live TV player with timeshift", "url": "" },
+    { "name": "Artemis", "category": "Games", "packageId": "com.limelight.noir", "color": "#8C70FF", "desc": "Low-latency Moonlight fork for PC game streaming", "repo": "ClassicOldSong/Apollo", "apkMatch": ".apk" },
+    { "name": "Moonlight", "category": "Games", "packageId": "com.limelight", "color": "#5C6BC0", "desc": "Open-source NVIDIA GameStream & Sunshine client", "repo": "moonlight-stream/moonlight-android", "apkMatch": ".apk" },
+    { "name": "RetroArch", "category": "Games", "packageId": "com.retroarch", "color": "#455A64", "desc": "Multi-system retro emulator frontend", "url": "" },
+    { "name": "Projectivy", "category": "Utilities", "packageId": "com.spocky.projengmenu", "color": "#1E88E5", "desc": "TV display tools & calibration utilities", "repo": "spocky/miproja1", "apkMatch": ".apk" },
+    { "name": "Send Files to TV", "category": "Utilities", "packageId": "com.yablio.sendfilestotv", "color": "#00ACC1", "desc": "Fast local Wi-Fi file transfer to Android TV", "url": "" },
+    { "name": "Aerial Views", "category": "Utilities", "packageId": "com.neilturner.aerialviews", "color": "#26A69A", "desc": "4K Apple TV-style aerial screensavers", "repo": "theothernt/AerialViews", "apkMatch": ".apk" },
+    { "name": "analiti", "category": "Utilities", "packageId": "com.analiti.fastest.android", "color": "#43A047", "desc": "Wi-Fi & Ethernet speed test for Android TV", "url": "" },
+    { "name": "Downloader", "category": "Utilities", "packageId": "com.esaba.downloader", "color": "#F37A22", "desc": "TV web browser and APK sideloader", "url": "" }
   ]
 }

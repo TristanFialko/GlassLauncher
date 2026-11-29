@@ -42,6 +42,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var settingsView: TvOsSettingsView? = null
     private var profileView: ProfileSwitcherView? = null
     private var storeView: GlassStoreView? = null
+    private var videoView: android.view.TextureView? = null
+    private var mediaPlayer: android.media.MediaPlayer? = null
+    private var videoSurface: android.view.Surface? = null
+    private var currentVideoUrl: String? = null
+    private val idleRunnable = Runnable { view?.setIdle(true) }
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
     private var sys: SystemControls? = null
@@ -114,6 +119,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val s = NativeSearchView(this, searchHost, engine, IconSource { pkg, size -> searchIcon(pkg, size) }, pm)
             search = s
             val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
+            settingsScreen.statusProvider = { cat, opt ->
+                when {
+                    cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) "On" else "Off"
+                    cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
+                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave")).title
+                    cat == 2 && opt == 2 -> if (v.animatedBg) "On" else "Off"
+                    cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
+                    else -> null
+                }
+            }
             settingsScreen.visibility = View.GONE
             settingsView = settingsScreen
             val profileScreen = ProfileSwitcherView(this, v, onSelect = { selectProfile(it) }, onAdd = { addProfile() }, onClose = { closeProfileSwitcher() })
@@ -124,13 +139,30 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             storeView = storeScreen
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
+            val bgVideo = android.view.TextureView(this).apply {
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        videoSurface = android.view.Surface(st)
+                        currentVideoUrl?.let { startAerialVideo(it) }
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                        stopAerialVideo(); videoSurface?.release(); videoSurface = null; return true
+                    }
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+                }
+            }
+            videoView = bgVideo
             val root = android.widget.FrameLayout(this)
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
-            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
+            root.addView(bgVideo, full); root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
             if (probe == null && prefs?.getBoolean("glass.animatedBg", false) == true) v.setAnimatedBg(true)
+            if (probe == null) {
+                AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave")).videoUrl?.let { startAerialVideo(it) }
+            }
             if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
             initSounds(c)
             val dark0 = v.dark
@@ -286,6 +318,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner))
             }
             ui.post { allApps?.setApps(drawerApps) }
+            apps?.warmIntents(m.keys)
         } catch (t: Throwable) {
             // like the WebView when the bridge fails: an empty list, so launches still try the configured id
             Log.e(TAG, "installed apps", t)
@@ -443,17 +476,25 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
+            option == "Choose Aerial / Background" -> {
+                val cur = AerialCatalog.byId(prefs?.getString("glass.bgId", "mojave"))
+                val nextIdx = (AerialCatalog.ITEMS.indexOfFirst { it.id == cur.id } + 1) % AerialCatalog.ITEMS.size
+                val next = AerialCatalog.ITEMS[nextIdx]
+                prefs?.edit()?.putString("glass.bgId", next.id)?.apply()
+                if (next.videoUrl != null) startAerialVideo(next.videoUrl) else stopAerialVideo()
+                view?.showToast("Background: ${next.title}")
+            }
             option == "Toggle Animated Background" -> view?.let {
                 val next = !it.animatedBg
                 it.setAnimatedBg(next)
                 prefs?.edit()?.putBoolean("glass.animatedBg", next)?.apply()
                 it.showToast(if (next) "Animated Liquid Glass background enabled" else "Animated background disabled")
             }
-            option == "Toggle TMDB Hero" -> {
+            option == "Toggle TMDB / Top Movies Hero" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", false) ?: false)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
                 if (next) loadTmdbHero() else view?.setHeroSlide(null, null, null)
-                view?.showToast(if (next) "TMDB Hero enabled" else "TMDB Hero disabled")
+                view?.showToast(if (next) "Top Movies / TMDB Hero enabled" else "Top Movies / TMDB Hero disabled")
             }
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
             option == "Reset Home Layout" -> {
@@ -560,14 +601,43 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun loadTmdbHero() {
         val key = prefs?.getString("glass.tmdbKey", "") ?: ""
-        if (key.isBlank()) {
-            view?.showToast("Set glass.tmdbKey in prefs to fetch live TMDB backdrops")
-            return
-        }
         worker.execute {
             val slide = TmdbHero.fetchTrending(key)
-            if (slide != null) ui.post { view?.setHeroSlide(slide.title, slide.subtitle, slide.backdrop) }
+            ui.post {
+                if (slide != null) view?.setHeroSlide(slide.title, slide.subtitle, slide.backdrop)
+                else view?.showToast("Could not reach movie feed — check Wi-Fi")
+            }
         }
+    }
+
+    private fun startAerialVideo(url: String) {
+        currentVideoUrl = url
+        val surf = videoSurface ?: return
+        stopAerialVideo()
+        try {
+            mediaPlayer = android.media.MediaPlayer().apply {
+                setSurface(surf)
+                setDataSource(url)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { mp -> mp.start(); ui.post { view?.setVideoActive(true) } }
+                setOnErrorListener { _, _, _ -> ui.post { view?.setVideoActive(false) }; true }
+                prepareAsync()
+            }
+        } catch (_: Throwable) {
+            view?.setVideoActive(false)
+        }
+    }
+
+    private fun stopAerialVideo() {
+        try { mediaPlayer?.release() } catch (_: Throwable) {}
+        mediaPlayer = null
+        view?.setVideoActive(false)
+    }
+
+    private fun resetIdleTimer() {
+        ui.removeCallbacks(idleRunnable)
+        if (probe == null) ui.postDelayed(idleRunnable, 5 * 60_000L)
     }
 
     private fun openAllApps() {
@@ -707,6 +777,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val volumeKey = e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+        resetIdleTimer()
+        if (view?.idleMode == true) {
+            if (e.action == KeyEvent.ACTION_DOWN) view?.setIdle(false)
+            return true
+        }
         if (e.action == KeyEvent.ACTION_DOWN && volumeKey) cc?.onVolumeKey()
         val s = search
         if (s != null && s.isOpen && !volumeKey) {
@@ -725,6 +800,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             if (e.action == KeyEvent.ACTION_DOWN) settings.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
             probe?.onKeyDispatched(e); return true
         }
+        if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 8) {
+            if (!GlassControllerService.requestSleep()) view?.showToast("Enable Glass Controller in Accessibility to power off TV")
+            return true
+        }
+        val store = storeView
+        if (store != null && store.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) store.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e); return true
+        }
         val drawer = allApps
         if (drawer != null && drawer.isOpen() && !volumeKey) {
             if (e.action == KeyEvent.ACTION_DOWN) drawer.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
@@ -737,8 +821,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     /** Back from a launched app (or any pause): the clock/theme catch up, in-flight focus animations settle, focus stays where it was. */
-    override fun onResume() { super.onResume(); view?.settle(); ui.post(ticker); cc?.onResume() }
-    override fun onPause() { ui.removeCallbacks(ticker); cc?.onPause(); super.onPause() }
+    override fun onResume() {
+        super.onResume(); view?.settle(); ui.post(ticker); cc?.onResume(); resetIdleTimer()
+        if (probe == null && mediaPlayer == null) currentVideoUrl?.let { startAerialVideo(it) }
+    }
+    override fun onPause() {
+        ui.removeCallbacks(ticker); ui.removeCallbacks(idleRunnable); cc?.onPause(); stopAerialVideo(); super.onPause()
+    }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)

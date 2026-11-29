@@ -19,9 +19,20 @@ import java.io.ByteArrayOutputStream
 class AppDiscovery(private val ctx: Context) {
     private val pngCache = LruCache<String, ByteArray>(96)
 
+    private val intentCache = java.util.concurrent.ConcurrentHashMap<String, Intent>()
+
     private fun launchIntent(pkg: String): Intent? {
+        intentCache[pkg]?.let { return Intent(it) }
         val pm = ctx.packageManager
-        return pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+        val resolved = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
+        if (resolved != null) intentCache[pkg] = Intent(resolved)
+        return resolved?.let { Intent(it) }
+    }
+
+    fun warmIntents(packages: Iterable<String>) {
+        for (pkg in packages) {
+            if (!intentCache.containsKey(pkg)) launchIntent(pkg)
+        }
     }
 
     /**
@@ -59,8 +70,9 @@ class AppDiscovery(private val ctx: Context) {
         if (pkg == null) return false
         return try {
             val i = launchIntent(pkg) ?: return false
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            val opts = android.app.ActivityOptions.makeCustomAnimation(ctx, android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
+            ctx.startActivity(i, opts)
             true
         } catch (e: Exception) { false }
     }

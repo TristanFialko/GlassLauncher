@@ -1,5 +1,6 @@
 package com.glasslauncher
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,7 +9,7 @@ import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.View
 
-/** Compact native "Who's Watching?" popover over the Home hero. */
+/** tvOS 27 Liquid Glass "Who's Watching?" profile popover with colorful avatars and smooth open animation. */
 class ProfileSwitcherView(
     context: Context,
     private val home: NativeHomeView,
@@ -16,16 +17,23 @@ class ProfileSwitcherView(
     private val onAdd: () -> Unit,
     private val onClose: () -> Unit,
 ) : View(context) {
+    companion object {
+        private val AVATAR_COLORS = intArrayOf(0xFF2B7FFF.toInt(), 0xFF22B89A.toInt(), 0xFF9366FF.toInt(), 0xFFF26D5B.toInt())
+    }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 40f }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 24f }
-    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 19f }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 38f }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 28f }
+    private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 20f; textAlign = Paint.Align.CENTER }
+    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
     private val panel = RectF()
     private var profiles = arrayOf("Tristan", "Guest")
     private var active = "Tristan"
     private var selected = 0
     private var dark = true
+    private var openAmt = 0f
+    private var openAnim: ValueAnimator? = null
 
     init { isFocusable = true; isFocusableInTouchMode = true }
 
@@ -34,7 +42,15 @@ class ProfileSwitcherView(
         active = current
         dark = darkMode
         selected = profiles.indexOf(current).coerceAtLeast(0)
-        visibility = VISIBLE; requestFocus(); invalidate()
+        visibility = VISIBLE
+        requestFocus()
+        openAnim?.cancel()
+        openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 240L
+            interpolator = NativeHomeView.EASE
+            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
+            start()
+        }
     }
 
     fun isOpen() = visibility == VISIBLE
@@ -58,40 +74,64 @@ class ProfileSwitcherView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val scale = width / NativeHomeView.W
+        val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
-        fill.color = 0x73030810; canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
-        panel.set(1060f, 128f, 1855f, 550f)
-        home.drawBlurBackdrop(canvas, panel, 42f, panel.left, panel.top, 1f)
-        fill.color = if (dark) 0xE5181E29.toInt() else 0xEDF2F5F9.toInt()
-        canvas.drawRoundRect(panel, 42f, 42f, fill)
-        title.color = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        canvas.drawText("Who's Watching?", 1110f, 198f, title)
+        fill.color = Color.argb((120 * p).toInt(), 3, 8, 16); canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
+
         val total = profiles.size + 1
-        val start = 1125f
+        val panelW = maxOf(680f, 120f + total * 150f)
+        val px1 = 1860f - panelW
+        panel.set(px1, 126f, 1860f, 540f)
+        canvas.scale(0.95f + 0.05f * p, 0.95f + 0.05f * p, panel.centerX(), panel.top)
+        home.drawBlurBackdrop(canvas, panel, 46f, panel.left, panel.top, p)
+        fill.color = if (dark) Color.argb((226 * p).toInt(), 22, 28, 40) else Color.argb((238 * p).toInt(), 242, 245, 249)
+        canvas.drawRoundRect(panel, 46f, 46f, fill)
+        stroke.strokeWidth = 1.4f
+        stroke.color = if (dark) 0x42FFFFFF else 0x2E000000
+        canvas.drawRoundRect(panel, 46f, 46f, stroke)
+
+        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
+        title.color = ink
+        canvas.drawText("Who's Watching?", px1 + 48f, 196f, title)
+
+        val start = px1 + 108f
         for (i in 0 until total) {
-            val cx = start + i * 142f
+            val cx = start + i * 150f
+            val cy = 314f
             val add = i == profiles.size
             val focused = i == selected
             val activeProfile = !add && profiles[i] == active
-            fill.color = when { focused -> Color.WHITE; add -> 0x4AFFFFFF; else -> if (dark) 0xFF41526A.toInt() else 0xFFD7E2EF.toInt() }
-            canvas.drawCircle(cx, 324f, 50f, fill)
-            if (activeProfile) { fill.color = 0xFF3ACB8A.toInt(); canvas.drawCircle(cx + 35f, 289f, 12f, fill) }
-            label.textAlign = Paint.Align.CENTER
-            label.color = when { focused -> 0xFF18212D.toInt(); dark -> Color.WHITE; else -> 0xFF253243.toInt() }
-            val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
-            canvas.drawText(initials, cx, 333f, label)
-            label.textSize = 18f
-            val name = if (add) "Add Profile" else profiles[i]
-            canvas.drawText(name, cx, 410f, label)
-            label.textSize = 24f
+            val r = if (focused) 56f else 50f
+
+            fill.color = if (add) (if (dark) 0x38FFFFFF else 0x22000000) else AVATAR_COLORS[i % AVATAR_COLORS.size]
+            canvas.drawCircle(cx, cy, r, fill)
+
             if (focused) {
-                panel.set(cx - 62f, 252f, cx + 62f, 395f)
-                stroke.color = 0xCCFFFFFF.toInt(); canvas.drawRoundRect(panel, 60f, 60f, stroke)
+                stroke.strokeWidth = 3.5f
+                stroke.color = if (dark) Color.WHITE else 0xFF1B76FF.toInt()
+                canvas.drawCircle(cx, cy, r + 7f, stroke)
             }
+
+            if (activeProfile) {
+                fill.color = 0xFF3ACB8A.toInt()
+                canvas.drawCircle(cx + 38f, cy - 38f, 14f, fill)
+                stroke.strokeWidth = 2.5f
+                stroke.color = Color.WHITE
+                canvas.drawCircle(cx + 38f, cy - 38f, 14f, stroke)
+            }
+
+            label.textAlign = Paint.Align.CENTER
+            label.color = if (add && !dark) 0xFF253243.toInt() else Color.WHITE
+            val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
+            canvas.drawText(initials, cx, cy + 10f, label)
+
+            namePaint.color = ink
+            val name = if (add) "Add Profile" else profiles[i]
+            canvas.drawText(name, cx, cy + 88f, namePaint)
         }
         label.textAlign = Paint.Align.LEFT
         hint.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF596574.toInt()
-        canvas.drawText("← / → to choose     OK to switch     Circle to close", 1110f, 500f, hint)
+        canvas.drawText("← / → to choose     OK to switch     Circle to close", px1 + 48f, 492f, hint)
         canvas.restore()
     }
 }

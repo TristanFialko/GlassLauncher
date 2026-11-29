@@ -221,7 +221,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private val tiltMatrix = Matrix()
     private val camera = Camera()
     private val heroShade = LinearGradient(320f, 0f, 1540f, 0f, intArrayOf(0xFF0B0B14.toInt(), 0xA60B0B14.toInt(), 0x000B0B14), floatArrayOf(0f, .48f, 1f), Shader.TileMode.CLAMP)
-    private val sidebarNames = arrayOf("Search", "All Apps", "Glass Store", "Settings")
+    private val sidebarNames = arrayOf("Search", "All Apps", "App Store", "Settings")
     private val appCardLight: Array<Array<LinearGradient>> = Array(cfg.rows.size) { ri ->
         Array(cfg.rows[ri].cards.size) { ci ->
             val accent = cfg.rows[ri].cards[ci].accent
@@ -394,7 +394,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 when (sideIdx) {
                     0 -> host.openSearch()
                     1 -> host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
-                    2 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "Glass Store" })
+                    2 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "App Store" })
                     else -> host.openSettingsScreen()
                 }
             }
@@ -727,12 +727,18 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             c.save()
             c.scale(k, k)
             drawBackdrop(c)
-            drawHero(c)
-            drawSidebar(c)
-            drawHead(c)
-            drawRowsMasked(c, if (searchMix > 0f) (255 * (1f - .5f * searchMix)).toInt() else 255)   // searchopen #stage .5
-            if (ccMix > 0f) cc.draw(c, ccMix)
-            if (toastLayer == null) drawToast(c)
+            val uiFade = 1f - idleMix
+            if (uiFade > 0.01f) {
+                val layer = uiFade < 1f
+                if (layer) c.saveLayerAlpha(0f, 0f, W, H, (255 * uiFade).toInt())
+                drawHero(c)
+                drawSidebar(c)
+                drawHead(c)
+                drawRowsMasked(c, if (searchMix > 0f) (255 * (1f - .5f * searchMix)).toInt() else 255)   // searchopen #stage .5
+                if (ccMix > 0f) cc.draw(c, ccMix)
+                if (toastLayer == null) drawToast(c)
+                if (layer) c.restore()
+            }
             c.restore()
         } finally { Trace.endSection() }
     }
@@ -740,10 +746,24 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroBitmap: Bitmap? = null
     private var heroTitle: String? = null
     private var heroSub: String? = null
+    var videoActive = false
+        private set
+    var idleMode = false
+        private set
+    private var idleMix = 0f
+    private var aIdle: ValueAnimator? = null
     var animatedBg = false
         private set
     private var bgPhase = 0f
     private var aBg: ValueAnimator? = null
+
+    fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
+
+    fun setIdle(idle: Boolean) {
+        if (idleMode == idle) return
+        idleMode = idle
+        aIdle = anim(aIdle, idleMix, if (idle) 1f else 0f, 650, EASE, Setter { idleMix = it })
+    }
 
     fun setAnimatedBg(enabled: Boolean) {
         animatedBg = enabled
@@ -769,6 +789,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     private fun drawBackdrop(c: Canvas) {
+        if (videoActive) {
+            if (idleMix < 1f) c.drawColor(Color.argb((72 * (1f - idleMix)).toInt(), 6, 10, 18))
+            return
+        }
         c.drawColor(0xFF0B0B14.toInt())
         val wl = wallLight
         val wd = wallDark

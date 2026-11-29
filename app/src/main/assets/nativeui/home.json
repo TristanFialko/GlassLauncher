@@ -12,9 +12,9 @@
     { "kind": "apps", "title": "Apps", "apps": [
       { "name": "Artemis", "id": "com.limelight.noir", "ids": [], "match": "", "icon": "icons/artemis.png", "dark": "darkicons/darkartemis.png", "accent": "#8c70ff" },
       { "name": "Rhenium", "id": "", "ids": [], "match": "rhenium", "icon": "icons/rhenium.png", "dark": "darkicons/rhenium.png" },
-      { "name": "iMirror", "id": "dev.imirror.receiver", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#27c8b6" },
-      { "name": "Downloader", "id": "com.esaba.downloader", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#f3a63b" },
-      { "name": "Glass Store", "action": "store", "icon": "icons/store.png", "dark": "darkicons/store.png", "accent": "#2684ff" },
+      { "name": "iMirror", "id": "dev.imirror.receiver", "ids": [], "icon": "icons/imirror.png", "dark": "darkicons/imirror.png", "accent": "#27c8b6" },
+      { "name": "Downloader", "id": "com.esaba.downloader", "ids": [], "icon": "icons/downloader.png", "dark": "darkicons/downloader.png", "accent": "#f37a22" },
+      { "name": "App Store", "action": "store", "icon": "icons/store.png", "dark": "darkicons/store.png", "accent": "#1884ff" },
       { "name": "All Apps", "action": "all_apps", "icon": "icons/all_apps.png", "dark": "darkicons/all_apps.png", "accent": "#6c76f5" }
     ] }
   ],

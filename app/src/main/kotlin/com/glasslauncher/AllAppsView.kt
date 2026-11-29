@@ -69,6 +69,8 @@ class AllAppsView(
     private var downIndex = -1
     private var pointerX = -1f
     private var pointerY = -1f
+    private var openAmt = 0f
+    private var openAnim: android.animation.ValueAnimator? = null
 
     init {
         isFocusable = true
@@ -98,7 +100,13 @@ class AllAppsView(
         selected = selected.coerceIn(0, maxOf(0, items.lastIndex))
         ensureVisible()
         requestFocus()
-        invalidate()
+        openAnim?.cancel()
+        openAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            interpolator = NativeHomeView.EASE
+            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
+            start()
+        }
     }
 
     fun isOpen(): Boolean = visibility == VISIBLE
@@ -198,8 +206,16 @@ class AllAppsView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val scale = width / DESIGN_W
+        val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
-        canvas.drawColor(if (dark) 0xE90C111B.toInt() else 0xEEF0F2F6.toInt())
+        canvas.drawColor(Color.argb((170 * p).toInt(), 8, 12, 22))
+        val sc = 0.90f + 0.10f * p
+        canvas.scale(sc, sc, DESIGN_W / 2f, DESIGN_H / 2f)
+        rect.set(64f, 44f, DESIGN_W - 64f, DESIGN_H - 44f)
+        fill.color = if (dark) Color.argb((226 * p).toInt(), 16, 22, 34) else Color.argb((238 * p).toInt(), 240, 242, 246)
+        canvas.drawRoundRect(rect, 46f, 46f, fill)
+        stroke.strokeWidth = 1.6f; stroke.color = if (dark) 0x38FFFFFF else 0x28000000
+        canvas.drawRoundRect(rect, 46f, 46f, stroke)
         header.color = if (dark) Color.WHITE else 0xFF17202C.toInt()
         canvas.drawText(headerTitle, LEFT, 112f, header)
         meta.color = if (dark) 0xB8D4DCE8.toInt() else 0xFF4E5A69.toInt()

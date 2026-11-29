@@ -360,6 +360,8 @@ class NativeSearchView(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> controller.key(SKey.OK, rep)
             KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> controller.key(SKey.BACKSPACE, rep)
             KeyEvent.KEYCODE_BUTTON_Y -> { if (!rep) controller.hardwareChar(" "); true }
+            KeyEvent.KEYCODE_BUTTON_L1 -> { if (!rep) controller.tab(-1); true }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { if (!rep) controller.tab(1); true }
             KeyEvent.KEYCODE_TAB -> { controller.tab(if (event.isShiftPressed) -1 else 1); true }
             else -> {
                 if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
@@ -655,23 +657,27 @@ class NativeSearchView(
     private fun drawKey(c: Canvas, kb: SearchKeyboard, key: SearchKeyboard.Key, ri: Int, i: Int, amt: Float, now: Long) {
         val x = KB_X + kb.keyLeft(ri, i); val w = kb.keyWidth(ri, i); val y = BODY_Y + ri * KB_STRIDE; val h = SearchKeyboard.KEY_H
         val pressed = ri == pressRow && i == pressIdx && now < pressUntil
-        val s = if (pressed) .97f else 1f + .1f * amt
+        val s = if (pressed) .97f else 1f + .06f * amt
         c.save()
         if (s != 1f) c.scale(s, s, x + w / 2, y + h / 2)
         r.set(x, y, x + w, y + h)
-        if (amt > 0f) drawShadow(c, shKey, r, 16f, (87 * amt).toInt())
+        if (amt > 0f) drawShadow(c, shKey, r, 16f, (52 * amt).toInt())
         val shiftOn = key.type == SearchKeyboard.Type.SHIFT && kb.shifted
         val base = if (shiftOn) gKeyShift else if (key.fn) gKeyFn else gKey
         m.setTranslate(0f, y); base.setLocalMatrix(m); pFill.shader = base
         c.drawRoundRect(r, 27f, 27f, pFill)
         pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
-        if (amt > 0f) {
-            gKeyFocus.setLocalMatrix(m); pFill.shader = gKeyFocus; pFill.alpha = (255 * amt).toInt()
-            c.drawRoundRect(r, 27f, 27f, pFill); pFill.alpha = 255
-            pStroke.color = Color.WHITE; pStroke.alpha = (255 * amt).toInt(); r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); pStroke.alpha = 255
-        }
         pFill.shader = null
-        val fg = lerpColor(if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE, INK, if (shiftOn) 1f else amt)
+        if (amt > 0f) {
+            // Smooth translucent Liquid Glass pill instead of a bright white flash
+            pFill.color = Color.argb((74 * amt).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, 27f, 27f, pFill)
+            pStroke.strokeWidth = 2.2f
+            pStroke.color = Color.argb((235 * amt).toInt(), 255, 255, 255)
+            r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
+            pStroke.strokeWidth = 1f
+        }
+        val fg = if (shiftOn) INK else if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE
         val cx = x + w / 2; val cy = y + h / 2
         if (key.icon != null) drawIcon(c, if (shiftOn) "shiftOn" else key.icon, cx, cy, 38f, fg, 255)
         else {
