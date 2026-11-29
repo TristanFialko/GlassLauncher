@@ -389,7 +389,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
-            option == "Reset Home Layout" -> { prefs?.edit()?.remove(layoutKey(activeProfile))?.apply(); recreate() }
+            option == "Reset Home Layout" -> {
+                val edit = prefs?.edit()?.remove(layoutKey(activeProfile))
+                if (activeProfile == "Sofia") edit?.remove(PREF_LAYOUT)
+                edit?.apply(); recreate()
+            }
             option == "All Apps" -> openAllApps()
             option.contains("Wi-Fi") -> openSystemSettings("wifi")
             option == "Bluetooth" -> openSystemSettings("bluetooth")
