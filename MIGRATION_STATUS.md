@@ -1,7 +1,7 @@
-# Glass Launcher 2.0 — Migration status
+﻿# Glass Launcher 2.0 â€” Migration status
 
-_Last updated: 2026-11-29 · `main` (2.0 promoted from `glasslauncher-2.0-full-native`, PR #5) · rollback baseline
-`glasslauncher-1.5-phase7-baseline` (`452320a`) · app version `2.0.0-dev` (versionCode 7)_
+_Last updated: 2026-11-29 Â· `main` (2.0 promoted from `glasslauncher-2.0-full-native`, PR #5) Â· rollback baseline
+`glasslauncher-1.5-phase7-baseline` (`452320a`) Â· app version `2.0.0-dev` (versionCode 7)_
 
 ## Current status
 
@@ -14,7 +14,7 @@ _Last updated: 2026-11-29 · `main` (2.0 promoted from `glasslauncher-2.0-full-n
 - New working branch `glasslauncher-2.0-consolidated`, created on GitHub from the verified head of `glasslauncher-2.0-migration`.
   Starting SHA: `3522999a54f0e4aae6d6103d22d617ab0d7d8d65` (identical to `glasslauncher-2.0-migration`, so it contains every commit
   listed below). `main` stays at the baseline `452320a` (tag `glasslauncher-1.5-phase7-baseline`). The old branch and PR #2 are unchanged.
-- CI at `3522999` (Actions run 43303322890, 2026-11-12 20:44–20:50 UTC): all six jobs succeeded: Rust fmt/clippy/tests/parity;
+- CI at `3522999` (Actions run 43303322890, 2026-11-12 20:44â€“20:50 UTC): all six jobs succeeded: Rust fmt/clippy/tests/parity;
   Android build + JVM/JNI tests (includes the `libglass.so` armeabi-v7a/arm64-v8a packaging check); Instrumented test (x86_64 emulator,
   API 30); Native UI prototype (emulator, TV 1080p, API 30); Baseline APK; Benchmark harness on Windows PowerShell 5.1. The `NativeUiPrototypeTest`
   timeout seen at `2f056ef` is resolved at this head.
@@ -54,7 +54,7 @@ The previous agent's local workspace could not be reached, and GitHub had nothin
 |---|---|
 | `1bc1bc1` | Docs update for the session above |
 | `e72e5e6`, `4f46a53`, `2f71ff9`, `2f056ef` | `NativeUiPrototypeTest` fixes for the emulator; `2f056ef` starts native Home with `am start -W --activity-clear-task` and logs more diagnostics. Its `native-ui` run was cancelled at the 45-minute job limit: the test's shell reads had no timeout, so one stuck `am start -W` hung the job |
-| `7f0acd9` | Bounded shell reads in `NativeUiPrototypeTest`: 60 s per command, 20 s per `am start -W` (non-fatal), 8 min per test. A stuck command now ends the test with a `[sh timed out …]` log line instead of hanging CI |
+| `7f0acd9` | Bounded shell reads in `NativeUiPrototypeTest`: 60 s per command, 20 s per `am start -W` (non-fatal), 8 min per test. A stuck command now ends the test with a `[sh timed out â€¦]` log line instead of hanging CI |
 | `26f8055` | Search `onDraw` no longer allocates (font metrics were re-read per bar, row and key: about 50 objects per frame). Search's settings shortcuts call `startActivity` on the `pm` executor instead of the UI thread. Navigate/click sound `openFd` moved from `onCreate` to the worker |
 
 Harness v5.1 (`tools/bench`): native runs also report the main `com.glasslauncher` process in `memory.main_process` (never summed). It can stay cached after the router hands over to native HOME, or be relaunched by Android when a WebView-mode Glass is the default HOME, and the PSS gate should not ignore it silently.
@@ -65,9 +65,9 @@ Harness v5.1 (`tools/bench`): native runs also report the main `com.glasslaunche
 
 Candidates for the owner's `-Trace` run, in rough order of expected cost on the box:
 
-1. **Search dimming layer.** While Search is open, `NativeHomeView.onDraw` wraps the whole stage in a full-screen `saveLayerAlpha`, so every frame Search redraws (caret, typing, focus animation) also pays a 1920×1080 offscreen pass for Home. Option: bound the layer to the rows and their shadows, or draw the stage with per-paint alpha.
+1. **Search dimming layer.** While Search is open, `NativeHomeView.onDraw` wraps the whole stage in a full-screen `saveLayerAlpha`, so every frame Search redraws (caret, typing, focus animation) also pays a 1920Ã—1080 offscreen pass for Home. Option: bound the layer to the rows and their shadows, or draw the stage with per-paint alpha.
 2. **Backdrop overdraw.** Every frame draws the full-screen wallpaper and then a full-screen shade (three passes during the theme crossfade). Option: bake the shade into the wallpaper bitmaps at load, keeping the blur source unshaded.
-3. **Memory (PSS gate).** Both themes' wallpapers stay decoded at 1920×1080 ARGB (about 16 MB), plus card art for both themes. Option: after a crossfade, keep only the current theme's full-size wallpaper.
+3. **Memory (PSS gate).** Both themes' wallpapers stay decoded at 1920Ã—1080 ARGB (about 16 MB), plus card art for both themes. Option: after a crossfade, keep only the current theme's full-size wallpaper.
 4. **Per key press.** `moved()` allocates a `ValueAnimator` and a listener (input path, not `onDraw`). Option: reuse one animator.
 
 Checked and fine: Home, Control Centre and icon drawing preallocate paints, paths, shaders and rects; the docks' fade layer exists only while rows scroll; art is decoded off the UI thread at display size; Control Centre system calls and polling run on its worker. UI-thread file reads left on purpose: `NativeHomeConfig.load` (`home.json`) in `onCreate` and `UiRouter.mode` in `MainActivity`. Both are small and needed before the first frame or the routing decision.
@@ -163,7 +163,7 @@ not cherry-picked and not touched here; its CI result is not device verification
 - **Measured code split** (`python3 tools/metrics/loc.py`, production only): Kotlin 62.7 %, JavaScript 17.6 %, Rust 8.5 %,
   Java 5.7 %, CSS 3.4 %, HTML 0.8 % of 5957 code lines; all WebView assets (HTML/CSS/JS) 21.8 %. The "~45 % JS" figure is
   not what the tree shows. Method and full tables: `docs/nativeui/WEBVIEW_INVENTORY.md`.
-- **WebView/JS inventory** (every `android.webkit` use, bridge method → JS caller → native equivalent, asset by asset):
+- **WebView/JS inventory** (every `android.webkit` use, bridge method â†’ JS caller â†’ native equivalent, asset by asset):
   `docs/nativeui/WEBVIEW_INVENTORY.md`. **Removal matrix** (gap, contract, tests, whether it blocks 4c):
   `docs/nativeui/WEBVIEW_REMOVAL_MATRIX.md`.
 - **Frozen JS ranking reference** (tests only, no production change): `tools/parity/fixtures/ranking-golden.json` is
@@ -180,7 +180,7 @@ not cherry-picked and not touched here; its CI result is not device verification
 
 | Layer | Language | Files |
 |---|---|---|
-| Native UI (production candidate) | Kotlin | `app/src/main/kotlin/com/glasslauncher/*` — `NativeHomeActivity`, `NativeHomeView`, `NativeControlCentre`, `ControlCentreController/Logic`, `NativeSearchView`, `Search*`, `HomeLogic`, `HomeClock`, `NativeArt`, `NativeIcons`, `SvgIcons`, `UiRouter` |
+| Native UI (production candidate) | Kotlin | `app/src/main/kotlin/com/glasslauncher/*` â€” `NativeHomeActivity`, `NativeHomeView`, `NativeControlCentre`, `ControlCentreController/Logic`, `NativeSearchView`, `Search*`, `HomeLogic`, `HomeClock`, `NativeArt`, `NativeIcons`, `SvgIcons`, `UiRouter` |
 | Android platform glue | Kotlin | `SettingsLauncher`, `SystemControls`, `FrameLatencyProbe` |
 | Android platform glue | Java (kept) | `AppDiscovery` (shared by both UIs, icon serving for the WebView), `RustCore` (JNI symbol names/static loader; stable, tested) |
 | WebView UI (fallback, to be removed) | Java + JS/HTML/CSS | `MainActivity` (also the HOME router), `GlassBridge`, `assets/index.html`, `assets/js/*`, `assets/css/*`, `assets/apps.js` |
@@ -190,15 +190,15 @@ not cherry-picked and not touched here; its CI result is not device verification
 
 | Subsystem | Language now | Rust responsibility | Why / why not | Parity tests | Measured impact |
 |---|---|---|---|---|---|
-| Search normalisation, scoring, ranking, index | **Rust** (Kotlin fallback; JS fallback in the WebView UI) | all of it | pure, per keystroke | `search-parity.js` 8,832 rankings; emulator 1,668 queries; Rust unit; `SearchRankingParityTest` (Kotlin fallback == Rust) | emulator: −22…33 % per query via bridge |
-| Search snapshot preparation (registry rules) | **Rust** | show flag, Glass itself, hidden vendor prefixes, `available`, `supersededBy`, ordering, index | pure rules over plain data | `snapshot-parity.js` 8 cases; `SearchCatalogFixtureTest` (Kotlin catalog → Rust == pre-migration `entries()`) | no measurable end-to-end gain (host ~249 → ~217 µs); kept for one implementation of the rules |
-| Native Search catalog gathering | Kotlin | none | Android facts (installed apps, settings availability) | fixture test above | — |
+| Search normalisation, scoring, ranking, index | **Rust** (Kotlin fallback; JS fallback in the WebView UI) | all of it | pure, per keystroke | `search-parity.js` 8,832 rankings; emulator 1,668 queries; Rust unit; `SearchRankingParityTest` (Kotlin fallback == Rust) | emulator: âˆ’22â€¦33 % per query via bridge |
+| Search snapshot preparation (registry rules) | **Rust** | show flag, Glass itself, hidden vendor prefixes, `available`, `supersededBy`, ordering, index | pure rules over plain data | `snapshot-parity.js` 8 cases; `SearchCatalogFixtureTest` (Kotlin catalog â†’ Rust == pre-migration `entries()`) | no measurable end-to-end gain (host ~249 â†’ ~217 Âµs); kept for one implementation of the rules |
+| Native Search catalog gathering | Kotlin | none | Android facts (installed apps, settings availability) | fixture test above | â€” |
 | Configured-card resolution | Kotlin (`NativeHomeConfig.resolve`) | none | ~10 cards once per load; a JNI hop costs more than it saves | `NativeHomeConfigTest` | not worth porting |
-| Control Centre texts/focus tables | Kotlin (`ControlCentreLogic`) | none | trivial, UI-coupled | `ControlCentreLogicTest` | — |
-| Recently Used, header/Tab rules | Kotlin (`HomeLogic`) | none | trivial | `HomeLogicTest` | — |
-| App discovery, icons, settings, Wi-Fi/BT/volume | Java/Kotlin | none | Android APIs | emulator tests | discovery −76…79 % (Java change) |
+| Control Centre texts/focus tables | Kotlin (`ControlCentreLogic`) | none | trivial, UI-coupled | `ControlCentreLogicTest` | â€” |
+| Recently Used, header/Tab rules | Kotlin (`HomeLogic`) | none | trivial | `HomeLogicTest` | â€” |
+| App discovery, icons, settings, Wi-Fi/BT/volume | Java/Kotlin | none | Android APIs | emulator tests | discovery âˆ’76â€¦79 % (Java change) |
 
-Audit result: no remaining pure, CPU-heavy logic justifies more Rust. The native UI removes the per-session JS→Rust
+Audit result: no remaining pure, CPU-heavy logic justifies more Rust. The native UI removes the per-session JSâ†’Rust
 bridge; Rust is called directly from Kotlin on a worker thread (`SearchEngine`). ABI: `armeabi-v7a` and `arm64-v8a`
 (`libglass.so` in every Rust-enabled APK; CI checks both are packaged). JNI errors return null and fall back; panics are
 caught at the JNI boundary (`glass-jni`).
@@ -214,19 +214,19 @@ caught at the JNI boundary (`glass-jni`).
 | JS ranking fallback in `registry.js` | production runtime | Stage 4 (Kotlin fallback replaces it; frozen reference: `tools/parity/fixtures/ranking-golden.json`) |
 | `app/src/main/assets_baseline`, `assets_phase1..3` | not packaged (not a source set) | historical reference; may be moved to `docs/` |
 | `tools/parity/*.js`, fixtures | dev tooling / CI | keep (they become fixture-only once `registry.js` is gone) |
-| `GlassEndToEndTest` (WebView↔bridge↔Rust) | test | remove with the WebView |
+| `GlassEndToEndTest` (WebViewâ†”bridgeâ†”Rust) | test | remove with the WebView |
 | `FrameLatencyProbe` `ui=webview` label, harness `-Activity .MainActivity` | tooling | keep until the A/B is finished |
 
-## Performance (emulator/host unless stated — not hardware claims)
+## Performance (emulator/host unless stated â€” not hardware claims)
 
 | Metric | Baseline | Current | Notes |
 |---|---:|---:|---|
-| Search per query (via bridge) | 184–325 µs | 123–254 µs | −22…33 %, emulator, WebView UI |
-| App discovery | 14.9–57.1 ms | 3.4–12.2 ms | −76…79 %, emulator |
+| Search per query (via bridge) | 184â€“325 Âµs | 123â€“254 Âµs | âˆ’22â€¦33 %, emulator, WebView UI |
+| App discovery | 14.9â€“57.1 ms | 3.4â€“12.2 ms | âˆ’76â€¦79 %, emulator |
 | 13 first-time icons, JS block | 55.1 ms | 0.7 ms | emulator, WebView UI |
 | Background polling / 10 s | 5 calls | 0 | emulator |
-| Native D-pad key→frame | — | 43–104 ms (earlier prototype) | software GPU; says nothing about the box |
-| Cold/warm start, CPU, PSS, frame pacing on the VIP7802 | — | — | **no 2.0 device data yet** |
+| Native D-pad keyâ†’frame | â€” | 43â€“104 ms (earlier prototype) | software GPU; says nothing about the box |
+| Cold/warm start, CPU, PSS, frame pacing on the VIP7802 | â€” | â€” | **no 2.0 device data yet** |
 
 Native UI performance design (to be confirmed with device traces, not assumed): UI thread does keys and drawing only;
 config, image decoding/scaling, wallpaper blur, package queries, icons, sounds and search run on worker executors; no
@@ -242,13 +242,38 @@ empty histograms, and exact-package renderer matching. Its tests pass locally un
 under Windows PowerShell 5.1.
 
 ## Rollback
-- Native UI → WebView UI on the box: `adb shell am start -W --activity-clear-task -n com.glasslauncher/.MainActivity --es glass.ui webview` (also automatic after 2 native crashes in 10 min).
+- Native UI â†’ WebView UI on the box: `adb shell am start -W --activity-clear-task -n com.glasslauncher/.MainActivity --es glass.ui webview` (also automatic after 2 native crashes in 10 min).
 - Source: `git checkout glasslauncher-1.5-phase7-baseline`; APK: CI artifact `glasslauncher-baseline-1.5-debug-apk`. 2.0 is versionCode 7 and 1.5 is 6, so going back needs `adb install -r -d` (debug APKs) or `adb uninstall com.glasslauncher` first (clears Glass's settings).
 - Partial: `-Pglass.rust=false` (no native library; search uses the Kotlin/JS fallbacks), `PERF.core:'js'` in `apps.js`.
 
 ## Deferred: physical VIP7802 validation
 
 The physical VIP7802 A/B test is deferred for now. No device performance results are available. When resumed, use `docs/nativeui/STAGE4A_DEVICE_RUNBOOK.md`.
+
 ## Next engineering actions
 Proceed with the UI redesign and app-list changes on `main`. Revisit physical VIP7802 validation when it is no longer deferred.
+
+### Rendering changes from that review (branch `glasslauncher-2.0-render-opt`, not on a device yet)
+
+All four candidates above are implemented on `glasslauncher-2.0-render-opt` (draft PR into `glasslauncher-2.0-consolidated`). They were written by code reading in a sandbox with no Gradle, Kotlin compiler or emulator, so **CI is the first compile**. They need the owner's `-Trace` run and the A/B/PSS bench before merging.
+
+| Item | Change | Files |
+|---|---|---|
+| 1. Search dimming layer | The full-screen `saveLayerAlpha` is gone. `drawRowsMasked(c, alpha)` uses one layer for both the Search dimming and the scroll fade mask, limited to what the rows paint (60 px halo above; the baked dock shadow, 124 px, below), and only while the rows are dimmed or reach a fade band. At rest with Search closed there is still no layer. | `NativeHomeView` |
+| 2. Backdrop overdraw | The home shade (`#bg::after`) is baked into each full-size wallpaper once (`NativeArt.shaded`), after the blurred glass backdrop is made from the unshaded image. `drawBackdrop` draws the shade only over the bare base colour (no wallpaper yet, or a failed decode). Source-over is affine in the destination, so the crossfade gives the same pixels as before. | `NativeArt`, `NativeHomeView`, `NativeHomeActivity` |
+| 3. Memory (PSS gate) | Only the on-screen theme keeps its full-size wallpaper (about 8 MB at 1920x1080 instead of 16 MB). The other theme's wallpaper is decoded only to make its 240x135 blur, then recycled. A theme flip asks the activity (`Host.wallpaperNeeded`) to decode it on the worker, and the 700 ms crossfade starts when it arrives (`wallpaperLoaded`). After the crossfade settles, the hidden wallpaper is dropped (never `recycle()`d, since display lists may still hold it). Both blurred backdrops and both themes' card art stay loaded, so Search, Control Centre and the cards never wait. | `NativeHomeView`, `NativeHomeActivity` |
+| 4. Per key press | `anim()` reuses each slot's `ValueAnimator` (`setFloatValues` + `start`) and every caller passes a preallocated `Setter`, so `moved()`, Control Centre, Search and toast animations no longer allocate an animator, value holder, listener and lambda per press. The interpolator is set explicitly (`ACCEL_DECEL`, ValueAnimator's default) because a reused animator keeps the previous one. | `NativeHomeView`, `NativeControlCentre` |
+
+Smaller fixes in the same change:
+
+- The bottom dock shadow was clipped at +60 px while the rows scrolled through the fade band (the layer used the 60 px halo, but the baked shadow reaches 124 px below the dock). The layer now covers it, so the shadow fades instead of being cut.
+- The theme crossfade could stop a hair short of 1 (float lerp), leaving the dark wallpaper drawn at alpha 254 over the light one for good. Its end now snaps to the target, which also lets the hidden wallpaper be dropped.
+- `loadAssets` takes the theme from `onCreate` instead of reading `view.dark` on the worker thread.
+
+Trade-offs and what to check on the box:
+
+- **Theme flip latency:** a manual flip (Control Centre > Appearance, Search theme toggle, or the day/night change) now waits for one 1920x1080 JPEG decode before the crossfade starts. Expected about 100-300 ms on the VIP7802; look for the `Glass:nativeWallpaper` section in the `-Trace` run. If it feels slow, keep both wallpapers again (revert item 3 only) and accept the extra 8 MB.
+- **Frames with Search open:** `Glass:nativeDraw` should get cheaper while typing in Search; compare against `glasslauncher-2.0-consolidated` in the same harness run.
+- **PSS:** the native process should be about 8 MB smaller from startup on, since the second theme's full-size wallpaper is no longer kept.
+- `NativeUiPrototypeTest`'s Appearance check sleeps 800 ms after the toggle; the decode makes the crossfade start later, but any change in the backdrop still counts as a difference.
 
