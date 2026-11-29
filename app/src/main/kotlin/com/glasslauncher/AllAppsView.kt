@@ -34,8 +34,8 @@ class AllAppsView(
         const val GAP_Y = 24f
         const val ROW_STRIDE = CARD_H + GAP_Y
         const val VISIBLE_ROWS = 4
-        const val DEADZONE = 0.25f
-        const val NAV_THROTTLE_MS = 170L
+        const val DEADZONE = 0.22f
+        const val NAV_THROTTLE_MS = 115L
     }
 
     private data class Item(val app: App, val title: String, val initials: String)
@@ -138,7 +138,10 @@ class AllAppsView(
         val y = event.getAxisValue(MotionEvent.AXIS_Y)
         val rx = event.getAxisValue(MotionEvent.AXIS_Z)
         val ry = event.getAxisValue(MotionEvent.AXIS_RZ)
-        if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y), kotlin.math.abs(rx), kotlin.math.abs(ry)) < DEADZONE) return true
+        if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y), kotlin.math.abs(rx), kotlin.math.abs(ry)) < DEADZONE) {
+            lastStickAt = 0L
+            return true
+        }
         val now = event.eventTime
         if (now - lastStickAt < NAV_THROTTLE_MS) return true
         lastStickAt = now

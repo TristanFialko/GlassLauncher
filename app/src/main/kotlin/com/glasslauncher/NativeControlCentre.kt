@@ -137,7 +137,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
 
     fun onKey(code: Int, e: KeyEvent): Boolean {
         when (code) {
-            KeyEvent.KEYCODE_BACK -> { home.closeControlCentre(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.closeControlCentre(); return true }
             KeyEvent.KEYCODE_DPAD_UP -> return move(CcLogic.NAV[sel][CcLogic.UP])
             KeyEvent.KEYCODE_DPAD_DOWN -> return move(CcLogic.NAV[sel][CcLogic.DOWN])
             KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -149,7 +149,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
                 return move(CcLogic.NAV[sel][CcLogic.RIGHT])
             }
             KeyEvent.KEYCODE_TAB -> { selectNav(CcLogic.tab(sel, if (e.isShiftPressed) -1 else 1)); return true }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (e.repeatCount > 0) return true      // holding OK must not toggle repeatedly
                 home.host.playClick()
                 if (sel == CcLogic.T_SRCH) home.closeControlCentre()
@@ -170,7 +170,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
     private fun selectNav(to: Int) {
         sel = to
         home.host.playNav()
-        aSel = home.anim(aSel, 0f, 1f, 180, NativeHomeView.EASE, setSel)
+        aSel = home.anim(aSel, 0f, 1f, 115, NativeHomeView.EASE, setSel)
     }
 
     // ---------------- drawing ----------------

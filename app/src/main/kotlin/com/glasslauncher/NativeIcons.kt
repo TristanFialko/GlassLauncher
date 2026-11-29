@@ -83,6 +83,51 @@ object NativeIcons {
         c.drawLine(cx + 2 * u, cy - 4 * u, cx + 4 * u, cy - 4 * u, P)
     }
 
+    fun home(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) {
+        stroke(color, alpha, s * .14f)
+        PATH.reset()
+        PATH.moveTo(cx - s * .72f, cy - s * .06f)
+        PATH.lineTo(cx, cy - s * .72f)
+        PATH.lineTo(cx + s * .72f, cy - s * .06f)
+        c.drawPath(PATH, P)
+        PATH.reset()
+        PATH.moveTo(cx - s * .48f, cy - s * .2f)
+        PATH.lineTo(cx - s * .48f, cy + s * .68f)
+        PATH.lineTo(cx + s * .48f, cy + s * .68f)
+        PATH.lineTo(cx + s * .48f, cy - s * .2f)
+        c.drawPath(PATH, P)
+    }
+
+    fun star(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) {
+        stroke(color, alpha, s * .14f)
+        PATH.reset()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) s * .74f else s * .34f
+            val a = Math.PI * i / 5.0 - Math.PI / 2.0
+            val px = cx + (Math.cos(a) * r).toFloat()
+            val py = cy + (Math.sin(a) * r).toFloat()
+            if (i == 0) PATH.moveTo(px, py) else PATH.lineTo(px, py)
+        }
+        PATH.close()
+        c.drawPath(PATH, P)
+    }
+
+    fun grid(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) {
+        stroke(color, alpha, s * .13f)
+        val g = s * .12f
+        val b = s * .54f
+        c.drawRoundRect(cx - g - b, cy - g - b, cx - g, cy - g, s * .1f, s * .1f, P)
+        c.drawRoundRect(cx + g, cy - g - b, cx + g + b, cy - g, s * .1f, s * .1f, P)
+        c.drawRoundRect(cx - g - b, cy + g, cx - g, cy + g + b, s * .1f, s * .1f, P)
+        c.drawRoundRect(cx + g, cy + g, cx + g + b, cy + g + b, s * .1f, s * .1f, P)
+    }
+
+    fun store(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) {
+        stroke(color, alpha, s * .14f)
+        c.drawRoundRect(cx - s * .56f, cy - s * .28f, cx + s * .56f, cy + s * .66f, s * .16f, s * .16f, P)
+        c.drawArc(cx - s * .30f, cy - s * .72f, cx + s * .30f, cy - s * .02f, 180f, 180f, false, P)
+    }
+
     private fun stroke(color: Int, alpha: Float, w: Float) {
         P.style = Paint.Style.STROKE; P.strokeCap = Paint.Cap.ROUND; P.strokeJoin = Paint.Join.ROUND
         P.strokeWidth = w; P.color = color; P.alpha = (Color.alpha(color) * alpha).toInt()
