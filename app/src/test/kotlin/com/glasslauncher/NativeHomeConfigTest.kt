@@ -79,11 +79,10 @@ class NativeHomeConfigTest {
     /** apps.js was deleted in N6; these are the rows nativeui-config-check.js last verified against it. */
     @Test fun shippedRowsArePinned() {
         val cfg = shipped()
-        assertEquals(listOf("top", "ent", "utilities"), cfg.rows.map { it.kind })
-        assertEquals(listOf("", "Entertainment", "Utilities"), cfg.rows.map { it.title })
+        assertEquals(listOf("top", "apps"), cfg.rows.map { it.kind })
+        assertEquals(listOf("", "Apps"), cfg.rows.map { it.title })
         assertEquals(listOf("Nuvio", "YouTube", "Netflix", "Prime Video", "Disney+", "Spotify"), cfg.rows[0].cards.map { it.name })
-        assertEquals(listOf("Artemis", "Rhenium", "Glass Store", "VLC", "Kodi"), cfg.rows[1].cards.map { it.name })
-        assertEquals(listOf("iMirror", "Downloader", "Utilities", "All Apps", ""), cfg.rows[2].cards.map { it.name })
+        assertEquals(listOf("Artemis", "Rhenium", "iMirror", "Downloader", "Glass Store", "All Apps"), cfg.rows[1].cards.map { it.name })
         assertEquals("wallpaper.jpg", cfg.wallpaperLight)
         assertEquals("wallpaper2.jpg", cfg.wallpaperDark)
         assertEquals(true, cfg.soundEnabled)
@@ -96,7 +95,7 @@ class NativeHomeConfigTest {
         val after = NativeHomeConfig.parse(NativeHomeConfig.encode(before))
         assertEquals(before.rows.map { it.cards.map { c -> c.name to c.action } }, after.rows.map { it.cards.map { c -> c.name to c.action } })
         assertEquals(before.rows[0].cards[0].accent, after.rows[0].cards[0].accent)
-        assertEquals(before.rows[2].cards[2].ids, after.rows[2].cards[2].ids)
+        assertEquals(before.rows[1].cards[4].action, after.rows[1].cards[4].action)
     }
 
     @Test fun requestedFontsAreBundled() {

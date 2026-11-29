@@ -34,8 +34,8 @@ class AllAppsView(
         const val GAP_Y = 24f
         const val ROW_STRIDE = CARD_H + GAP_Y
         const val VISIBLE_ROWS = 4
-        const val DEADZONE = 0.22f
-        const val NAV_THROTTLE_MS = 115L
+        const val DEADZONE = 0.26f
+        const val NAV_THROTTLE_MS = 175L
     }
 
     private data class Item(val app: App, val title: String, val initials: String)

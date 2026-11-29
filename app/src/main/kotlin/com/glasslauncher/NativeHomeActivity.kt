@@ -197,13 +197,57 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val pkg = NativeHomeConfig.resolveForLaunch(k, snap)
             val bm: Bitmap? = when (HomeArt.source(k, cfg.overrides, pkg)) {
                 HomeArt.Source.OVERRIDE -> NativeArt.card(assets, HomeArt.override(cfg.overrides, pkg ?: k.id)!!, w, h, NativeHomeView.TILE_R, k.bg, true)
-                HomeArt.Source.PACKAGE_ICON -> if (k.useAppIcon) {
-                    apps?.iconPng(pkg!!)?.let { NativeArt.decodeBytes(it, 256, 256) }
-                } else packageIcon(pkg!!, w, h, NativeHomeView.TILE_R, k.bg)
+                HomeArt.Source.PACKAGE_ICON -> {
+                    val banner = loadTvBanner(pkg!!, w, h, NativeHomeView.TILE_R)
+                    if (banner != null) {
+                        banner
+                    } else if (k.useAppIcon) {
+                        val icon = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                        if (icon != null) k.accent = dominantAccent(icon, k.accent)
+                        icon
+                    } else packageIcon(pkg, w, h, NativeHomeView.TILE_R, k.bg)
+                }
                 else -> null
             }
             ui.post { view.cardIcon[ri][ci] = bm; view.invalidate() }
         }
+    }
+
+    /** Extracts a vibrant brand accent color from [bm] for cohesive 16:9 card tinting. */
+    private fun dominantAccent(bm: Bitmap, fallback: Int): Int {
+        var rSum = 0L; var gSum = 0L; var bSum = 0L; var count = 0L
+        val stepX = maxOf(1, bm.width / 16)
+        val stepY = maxOf(1, bm.height / 16)
+        val hsv = FloatArray(3)
+        var y = 0
+        while (y < bm.height) {
+            var x = 0
+            while (x < bm.width) {
+                val px = bm.getPixel(x, y)
+                if (Color.alpha(px) > 180) {
+                    Color.colorToHSV(px, hsv)
+                    if (hsv[1] > 0.25f && hsv[2] > 0.2f) {
+                        rSum += Color.red(px); gSum += Color.green(px); bSum += Color.blue(px); count++
+                    }
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        return if (count > 0) Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt()) else fallback
+    }
+
+    /** Loads Android TV's native 16:9 Leanback banner if the app provides one. */
+    private fun loadTvBanner(pkg: String, w: Int, h: Int, radius: Float): Bitmap? {
+        return try {
+            val d = packageManager.getApplicationBanner(pkg) ?: return null
+            val bw = d.intrinsicWidth.coerceAtLeast(320)
+            val bh = d.intrinsicHeight.coerceAtLeast(180)
+            val raw = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(raw)
+            d.setBounds(0, 0, bw, bh); d.draw(c)
+            NativeArt.fit(raw, w, h, radius, 0xFF151821.toInt(), false)
+        } catch (_: Throwable) { null }
     }
 
     /** The installed app's own icon at w x h on [bg], contained like a `.sq` image; null if Android has none. */

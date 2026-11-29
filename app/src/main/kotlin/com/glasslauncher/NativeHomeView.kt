@@ -211,7 +211,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private val tiltMatrix = Matrix()
     private val camera = Camera()
     private val heroShade = LinearGradient(320f, 0f, 1540f, 0f, intArrayOf(0xFF0B0B14.toInt(), 0xA60B0B14.toInt(), 0x000B0B14), floatArrayOf(0f, .48f, 1f), Shader.TileMode.CLAMP)
-    private val sidebarNames = arrayOf("Search", "Home", "Trending", "All Apps", "Glass Store", "Settings")
+    private val sidebarNames = arrayOf("Search", "Home", "All Apps", "Glass Store", "Settings")
     private val appCardLight: Array<Array<LinearGradient>> = Array(cfg.rows.size) { ri ->
         Array(cfg.rows[ri].cards.size) { ci ->
             val accent = cfg.rows[ri].cards[ci].accent
@@ -375,16 +375,15 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun sidebarKey(code: Int): Boolean {
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> { sideIdx = (sideIdx - 1).coerceAtLeast(0); moved() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { sideIdx = (sideIdx + 1).coerceAtMost(5); moved() }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { sideIdx = (sideIdx + 1).coerceAtMost(4); moved() }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { zone = 0; vpos = 0; moved() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 when (sideIdx) {
                     0 -> host.openSearch()
                     1 -> { zone = 0; vpos = 0; moved() }
-                    2 -> { vpos = 0; col[0] = 0; moved(); trendingMode = true; invalidate() }
-                    3 -> host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
-                    4 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "Glass Store" })
-                    5 -> host.openSettingsScreen()
+                    2 -> host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
+                    3 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "Glass Store" })
+                    4 -> host.openSettingsScreen()
                 }
             }
             KeyEvent.KEYCODE_BACK -> { zone = 0; moved() }
@@ -486,7 +485,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     /** Hit test in 1920x1080 space: card = row * 16 + col, header stop = HDR_BASE + stop, -1 = nothing. */
     private fun target(x: Float, y: Float): Int {
         val sbRight = if (zone == 1) 310f else 124f
-        if (x < sbRight && y in 210f..760f) return 8000 + ((y - 224f) / 82f).toInt().coerceIn(0, 5)
+        if (x < sbRight && y in 210f..670f) return 8000 + ((y - 224f) / 82f).toInt().coerceIn(0, 4)
         if (x > 1440f && y < 124f) return 9000
         if (!(zone == 0 && vpos >= 1)) {            // body.scrolled: the Recently Used panel stops taking the pointer
             if (recentOn && x >= REC_X && x <= REC_X + REC_W && y >= REC_Y && y <= REC_Y + REC_H_HAS) return HDR_BASE + HomeNav.RECENT
@@ -543,10 +542,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             val hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
             val ax = if (Math.abs(hx) > Math.abs(x)) hx else x
             val ay = if (Math.abs(hy) > Math.abs(y)) hy else y
-            val dz = 0.22f
+            val dz = 0.26f
             if (Math.abs(ax) < dz && Math.abs(ay) < dz) { lastStickAt = 0L; return true }
             val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastStickAt < 115L) return true
+            if (now - lastStickAt < 175L) return true
             lastStickAt = now
             val dirCode = if (Math.abs(ax) >= Math.abs(ay)) {
                 if (ax > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
@@ -764,40 +763,12 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pText.typeface = REGULAR
             return
         }
-        val card = cfg.rows[vpos].cards[col[vpos]]
-        val night = darkMix >= .5f
-        val art = (if (night) artDark else artLight)[vpos][col[vpos]] ?: cardIcon[vpos][col[vpos]]
-        val textX = if (zone == 1) 340f else 172f
-        if (art != null) {
-            val cardW = 460f; val cardH = 296f
-            val cardX = 1260f; val cardY = 200f
-            drawGlass(c, cardX, cardY, cardW, cardH, 38f, if (darkMix >= .5f) blurDark else blurLight)
-            pFill.shader = null
-            pFill.color = Color.argb(if (night) 46 else 32, Color.red(card.accent), Color.green(card.accent), Color.blue(card.accent))
-            r.set(cardX, cardY, cardX + cardW, cardY + cardH); c.drawRoundRect(r, 38f, 38f, pFill)
-            if (card.useAppIcon) {
-                val size = 188f
-                r.set(cardX + (cardW - size) / 2f, cardY + (cardH - size) / 2f, cardX + (cardW + size) / 2f, cardY + (cardH + size) / 2f)
-                c.drawBitmap(art, null, r, pBmp)
-            } else {
-                val bw = 380f; val bh = 228f
-                r.set(cardX + (cardW - bw) / 2f, cardY + (cardH - bh) / 2f, cardX + (cardW + bw) / 2f, cardY + (cardH + bh) / 2f)
-                c.drawBitmap(art, null, r, pBmp)
-            }
-        }
-        val title = card.name.ifEmpty { "Choose an app" }
-        pText.shader = null; pText.textAlign = Paint.Align.LEFT; pText.typeface = NativeTypography.bold
-        pText.textSize = 62f; pText.color = Color.WHITE; pText.setShadowLayer(10f, 0f, 3f, 0xCC000000.toInt())
-        c.drawText(title, textX, 376f, pText)
-        pText.typeface = NativeTypography.medium; pText.textSize = 25f; pText.color = 0xEFFFFFFF.toInt()
-        val helper = when (card.action) { "all_apps" -> "Browse your apps"; "folder" -> "Your apps, together"; "settings" -> "Make Glass OS yours"; else -> "Press OK to open" }
-        c.drawText(helper, textX + 2f, 424f, pText)
-        pText.clearShadowLayer(); pText.typeface = REGULAR
+        // Clean minimal hero at rest (no duplicate app card or "Press OK to open"); ready for TMDB/video backdrops.
     }
 
     private fun drawSidebar(c: Canvas) {
         val expanded = zone == 1
-        val left = 36f; val top = 224f; val width = if (expanded) 258f else 78f; val height = 522f
+        val left = 36f; val top = 236f; val width = if (expanded) 258f else 78f; val height = 436f
         drawGlass(c, left, top, width, height, if (expanded) 44f else 39f, if (darkMix >= .5f) blurDark else blurLight)
         for (i in sidebarNames.indices) {
             val cy = top + 52f + i * 82f
@@ -810,9 +781,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             when (i) {
                 0 -> NativeIcons.search(c, icx, cy, 15f, ink, alpha)
                 1 -> NativeIcons.home(c, icx, cy, 15f, ink, alpha)
-                2 -> NativeIcons.star(c, icx, cy, 15f, ink, alpha)
-                3 -> NativeIcons.grid(c, icx, cy, 15f, ink, alpha)
-                4 -> NativeIcons.store(c, icx, cy, 15f, ink, alpha)
+                2 -> NativeIcons.grid(c, icx, cy, 15f, ink, alpha)
+                3 -> NativeIcons.store(c, icx, cy, 15f, ink, alpha)
                 else -> NativeIcons.gear(c, icx, cy, 15f, ink, alpha)
             }
             if (expanded) {
@@ -961,9 +931,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (art == null) art = (if (night) artLight else artDark)[ri][ci]
         if (art == null) art = cardIcon[ri][ci]
         if (card.placeholder) drawPlaceholder(c, card, x, y)
+        else if (art != null && !card.useAppIcon) c.drawBitmap(art, x, y, pBmp)
         else if (card.action.isNotEmpty()) drawActionCard(c, card, x, y, night)
         else if (card.useAppIcon) drawUnifiedAppCard(c, ri, ci, x, y, night, cardIcon[ri][ci])
-        else if (art != null) c.drawBitmap(art, x, y, pBmp)
         else {
             // home.js onerror / no art: the card's text (or initials) on its background colour
             r.set(x, y, x + TILE_W, y + TILE_H)

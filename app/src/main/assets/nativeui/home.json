@@ -1,5 +1,5 @@
 {
-  "_comment": "Native home config. Originally mirrored apps.js (removed in N6); NativeHomeConfigTest pins these rows and checks that every artwork and wallpaper file exists.",
+  "_comment": "Native home config. Clean symmetrical 6 + 6 layout using installed apps and bundled 800x480 light/dark cards.",
   "rows": [
     { "kind": "top", "title": "", "apps": [
       { "name": "Nuvio", "id": "com.nuvio.app", "ids": [], "match": "", "icon": "icons/nuvio.png", "dark": "darkicons/darknuvio.png", "accent": "#35c9a0" },
@@ -9,19 +9,13 @@
       { "name": "Disney+", "id": "com.disney.disneyplus", "ids": [], "match": "", "icon": "icons/Disney+.png", "dark": "darkicons/darkdisney.png" },
       { "name": "Spotify", "id": "com.spotify.tv.android", "ids": [], "match": "", "icon": "icons/Spotify.png", "dark": "darkicons/Spotify.png" }
     ] },
-    { "kind": "ent", "title": "Entertainment", "apps": [
+    { "kind": "apps", "title": "Apps", "apps": [
       { "name": "Artemis", "id": "com.limelight.noir", "ids": [], "match": "", "icon": "icons/artemis.png", "dark": "darkicons/darkartemis.png", "accent": "#8c70ff" },
       { "name": "Rhenium", "id": "", "ids": [], "match": "rhenium", "icon": "icons/rhenium.png", "dark": "darkicons/rhenium.png" },
-      { "name": "Glass Store", "action": "store", "accent": "#50a9e8" },
-      { "name": "VLC", "id": "org.videolan.vlc", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#e86c50" },
-      { "name": "Kodi", "id": "org.xbmc.kodi", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#5a8fe8" }
-    ] },
-    { "kind": "utilities", "title": "Utilities", "apps": [
       { "name": "iMirror", "id": "dev.imirror.receiver", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#27c8b6" },
       { "name": "Downloader", "id": "com.esaba.downloader", "ids": [], "icon": "", "dark": "", "useAppIcon": true, "accent": "#f3a63b" },
-      { "name": "Utilities", "action": "folder", "ids": ["com.cybercat.adbappcontrol.tv", "moe.haruue.wadb", "org.liskovsoft.androidtv.rukeyboard"], "accent": "#7999c7" },
-      { "name": "All Apps", "action": "all_apps", "accent": "#51c5b0" },
-      { "name": "", "action": "empty_slot", "placeholder": true }
+      { "name": "Glass Store", "action": "store", "icon": "icons/store.png", "dark": "darkicons/store.png", "accent": "#2684ff" },
+      { "name": "All Apps", "action": "all_apps", "icon": "icons/all_apps.png", "dark": "darkicons/all_apps.png", "accent": "#6c76f5" }
     ] }
   ],
   "overrides": {},
