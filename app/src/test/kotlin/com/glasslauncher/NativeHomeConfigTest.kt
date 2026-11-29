@@ -40,13 +40,17 @@ class NativeHomeConfigTest {
 
     @Test fun parsesShippedHomeJson() {
         val cfg = NativeHomeConfig.parse(File("src/main/assets/nativeui/home.json").readText())
-        assertEquals(2, cfg.rows.size)
-        assertEquals(5, cfg.rows[0].cards.size)
-        assertEquals(4, cfg.rows[1].cards.size)
-        assertEquals("YouTube", cfg.rows[0].cards[0].name)
-        assertEquals("com.google.android.youtube.tv", cfg.rows[0].cards[0].id)
-        assertEquals("icons/Youtube.png", cfg.rows[0].cards[0].icon)
-        assertEquals("darkicons/darkyoutube.png", cfg.rows[0].cards[0].dark)
+        assertEquals(3, cfg.rows.size)
+        assertEquals(listOf(6, 5, 5), cfg.rows.map { it.cards.size })
+        assertEquals("Nuvio", cfg.rows[0].cards[0].name)
+        assertEquals("com.nuvio.app", cfg.rows[0].cards[0].id)
+        assertEquals("icons/nuvio.png", cfg.rows[0].cards[0].icon)
+        assertEquals("darkicons/darknuvio.png", cfg.rows[0].cards[0].dark)
+        assertEquals("com.limelight.noir", cfg.rows[1].cards[0].id)
+        assertEquals("folder", cfg.rows[2].cards[2].action)
+        assertEquals(listOf("com.cybercat.adbappcontrol.tv", "moe.haruue.wadb", "org.liskovsoft.androidtv.rukeyboard"), cfg.rows[2].cards[2].ids)
+        assertEquals("all_apps", cfg.rows[2].cards[3].action)
+        assertNull(NativeHomeConfig.resolveForLaunch(cfg.rows[2].cards[3], emptyMap()))
     }
 
     @Test fun defaultsWhenOptionalKeysAbsent() {
@@ -75,24 +79,28 @@ class NativeHomeConfigTest {
     /** apps.js was deleted in N6; these are the rows nativeui-config-check.js last verified against it. */
     @Test fun shippedRowsArePinned() {
         val cfg = shipped()
-        assertEquals(listOf("top", "ent"), cfg.rows.map { it.kind })
-        assertEquals(listOf("", "Entertainment"), cfg.rows.map { it.title })
-        val got = cfg.rows.flatMap { r -> r.cards.map { "${it.name}|${it.id}|${it.ids.joinToString(",")}|${it.match}|${it.icon}|${it.dark}" } }
-        assertEquals(listOf(
-            "YouTube|com.google.android.youtube.tv|||icons/Youtube.png|darkicons/darkyoutube.png",
-            "Netflix|com.netflix.ninja|||icons/Netflix.png|darkicons/darknetflix.png",
-            "Prime Video|com.amazon.amazonvideo.livingroom|||icons/Prime.png|darkicons/darkprime.png",
-            "Disney+|com.disney.disneyplus|||icons/Disney+.png|darkicons/darkdisney.png",
-            "Spotify|com.spotify.tv.android|||icons/Spotify.png|darkicons/Spotify.png",
-            "Stremio||com.stremio.one|stremio|icons/stremio.png|darkicons/stremio.png",
-            "Rhenium|||rhenium|icons/rhenium.png|darkicons/rhenium.png",
-            "Moonlight||com.limelight,com.limelight.noroot,com.limelight.root|moonlight|icons/moonlight.png|darkicons/moonlight.png",
-            "RetroArch||com.retroarch,com.retroarch.aarch64,com.retroarch.ra32|retroarch|icons/retroarch.png|darkicons/retroarch.png",
-        ), got)
+        assertEquals(listOf("top", "ent", "utilities"), cfg.rows.map { it.kind })
+        assertEquals(listOf("", "Entertainment", "Utilities"), cfg.rows.map { it.title })
+        assertEquals(listOf("Nuvio", "YouTube", "Netflix", "Prime Video", "Disney+", "Spotify"), cfg.rows[0].cards.map { it.name })
+        assertEquals(listOf("Artemis", "Rhenium", "Glass Store", "Settings", "Search"), cfg.rows[1].cards.map { it.name })
+        assertEquals(listOf("iMirror", "Downloader", "Utilities", "All Apps", ""), cfg.rows[2].cards.map { it.name })
         assertEquals("wallpaper.jpg", cfg.wallpaperLight)
         assertEquals("wallpaper2.jpg", cfg.wallpaperDark)
         assertEquals(true, cfg.soundEnabled)
         assertEquals(0.2f, cfg.soundVolume, 1e-6f)
         assertEquals(0.3f, cfg.keyVolume, 1e-6f)
+    }
+
+    @Test fun persistedLayoutRetainsFolderAndAccent() {
+        val before = shipped()
+        val after = NativeHomeConfig.parse(NativeHomeConfig.encode(before))
+        assertEquals(before.rows.map { it.cards.map { c -> c.name to c.action } }, after.rows.map { it.cards.map { c -> c.name to c.action } })
+        assertEquals(before.rows[0].cards[0].accent, after.rows[0].cards[0].accent)
+        assertEquals(before.rows[2].cards[2].ids, after.rows[2].cards[2].ids)
+    }
+
+    @Test fun requestedFontsAreBundled() {
+        val names = listOf("SF-Pro-Text-Regular.otf", "SF-Pro-Text-Medium.otf", "SF-Pro-Text-Semibold.otf", "SF-Pro-Text-Bold.otf")
+        assertEquals(emptyList<String>(), names.filterNot { File(assets, "fonts/$it").isFile })
     }
 }

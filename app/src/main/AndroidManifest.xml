@@ -24,17 +24,16 @@
         <package android:name="com.amazon.amazonvideo.livingroom"/>
         <package android:name="com.disney.disneyplus"/>
         <package android:name="com.spotify.tv.android"/>
-        <package android:name="com.stremio.one"/>
-        <package android:name="com.limelight"/>
-        <package android:name="com.limelight.noroot"/>
-        <package android:name="com.limelight.root"/>
-        <package android:name="com.retroarch"/>
-        <package android:name="com.retroarch.aarch64"/>
-        <package android:name="com.retroarch.ra32"/>
+        <package android:name="com.nuvio.app"/>
+        <package android:name="com.limelight.noir"/>
+        <package android:name="dev.imirror.receiver"/>
+        <package android:name="com.esaba.downloader"/>
+        <package android:name="com.cybercat.adbappcontrol.tv"/>
+        <package android:name="moe.haruue.wadb"/>
+        <package android:name="org.liskovsoft.androidtv.rukeyboard"/>
         <package android:name="com.android.vending"/>
         <package android:name="com.android.tv.settings"/>
         <package android:name="com.android.settings"/>
-        <package android:name="com.glasslauncher.utilityhub"/>
     </queries>
     <application android:theme="@style/AppTheme" android:label="Glass Launcher" android:usesCleartextTraffic="true" android:allowBackup="false">
         <!-- N6: the native UI is the only activity and the HOME / Leanback launcher entry. No WebView exists in this APK

@@ -61,7 +61,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrim = Paint()
     private val bmp = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val semi: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val semi: Typeface = NativeTypography.semibold
     private val reg: Typeface = NativeHomeView.REGULAR
     private val panelSheen = LinearGradient(0f, 0f, PW * .82f, 1016f * .57f, 0x21FFFFFF, 0x0EFFFFFF, Shader.TileMode.CLAMP)
     private val tileSheen = LinearGradient(0f, 0f, 300f, 210f, 0x25FFFFFF, 0x11FFFFFF, Shader.TileMode.CLAMP)

@@ -32,9 +32,9 @@ class HomeLogicTest {
     }
 
     @Test fun displayNamePrefersConfiguredCardThatResolvesToTheId() {
-        val cards = listOf(card("Moonlight", ids = arrayOf("com.limelight", "com.limelight.noroot")))
-        val installed = mapOf("com.limelight.noroot" to "Moonlight Game Streaming")
-        assertEquals("Moonlight", HomeRecents.displayName(RecentApp("com.limelight.noroot", "stored"), cards, installed))
+        val cards = listOf(card("Artemis", id = "com.limelight.noir"))
+        val installed = mapOf("com.limelight.noir" to "Artemis")
+        assertEquals("Artemis", HomeRecents.displayName(RecentApp("com.limelight.noir", "stored"), cards, installed))
         assertEquals("stored", HomeRecents.displayName(RecentApp("other.pkg", "stored"), cards, installed))
     }
 

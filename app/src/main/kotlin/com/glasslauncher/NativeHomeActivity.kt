@@ -37,6 +37,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
     private var view: NativeHomeView? = null
+    private var allApps: AllAppsView? = null
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
     private var sys: SystemControls? = null
@@ -66,6 +67,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         Trace.beginSection("Glass:nativeCreate")
         try {
             super.onCreate(b)
+            NativeTypography.load(assets)
             installCrashHandler(applicationContext)
             asHome = isHomeLaunch(intent)
             // As HOME, an earlier start that never confirmed itself healthy counts as a crash; at the limit this start runs
@@ -76,12 +78,22 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             apps = AppDiscovery(this)
+            prefs = getSharedPreferences("glass_native_home", MODE_PRIVATE)
             sys = SystemControls(this)
             settings = SettingsLauncher(this)
-            val c = try { NativeHomeConfig.load(assets) } catch (e: Exception) { Log.e(TAG, "home.json", e); finish(); return }
+            val c = try {
+                val saved = prefs?.getString(PREF_LAYOUT, null)
+                if (saved.isNullOrBlank()) NativeHomeConfig.load(assets) else NativeHomeConfig.parse(saved)
+            } catch (e: Exception) { Log.e(TAG, "home layout; using defaults", e); NativeHomeConfig.load(assets) }
             cfg = c
             val v = NativeHomeView(this, c, this)
             view = v
+            val drawer = AllAppsView(this, onLaunch = { app ->
+                closeAllApps()
+                launchApp(app.packageName, app.label)
+            }, onClose = { closeAllApps() })
+            drawer.visibility = View.GONE
+            allApps = drawer
             cc = ControlCentreController(this, v, sys!!, settings!!, worker, ui) { playNav() }
             cc?.openSearch = { openSearch() }
             @Suppress("DEPRECATION")
@@ -94,7 +106,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             v.toastLayer = toastLayer
             val root = android.widget.FrameLayout(this)
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
-            root.addView(v, full); root.addView(s, full); root.addView(toastLayer, full)
+            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(toastLayer, full)
             setContentView(root)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
@@ -102,7 +114,6 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
             worker.execute { loadAssets(c, v, dark0) }
-            prefs = getSharedPreferences("glass_native_home", MODE_PRIVATE)
             v.restoreFocus(b?.getIntArray(STATE_FOCUS))
             pm.execute { loadRecent(); loadInstalled() }
             registerPackageReceiver()
@@ -195,6 +206,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 if (o.optBoolean("show", true)) m[o.getString("id")] = o.optString("name")
             }
             installed = m
+            val drawerApps = ArrayList<AllAppsView.App>()
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val pkg = o.optString("id")
+                val name = o.optString("name").trim()
+                if (!o.optBoolean("show", true) || pkg.isEmpty() || name.isEmpty() || pkg in HIDDEN_HOME_PACKAGES || pkg == packageName) continue
+                val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
+                drawerApps.add(AllAppsView.App(pkg, name, bitmap))
+            }
+            ui.post { allApps?.setApps(drawerApps) }
         } catch (t: Throwable) {
             // like the WebView when the bridge fails: an empty list, so launches still try the configured id
             Log.e(TAG, "installed apps", t)
@@ -310,8 +331,57 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     override fun launch(card: NativeHomeConfig.Card) {
+        when (card.action) {
+            "all_apps" -> { openAllApps(); return }
+            "search" -> { openSearch(); return }
+            "settings" -> { openSettings("main"); return }
+            "store" -> { showStorePicks(); return }
+            "folder" -> { openFolder(card); return }
+            "empty_slot" -> return
+        }
         // resolved on [pm], i.e. after the app list has loaded (the WebView resolves synchronously at boot)
         pm.execute { launchPackage(NativeHomeConfig.resolveForLaunch(card, installed), card.name) }
+    }
+
+    override fun persistHomeLayout(json: String) {
+        prefs?.edit()?.putString(PREF_LAYOUT, json)?.apply()
+    }
+
+    private fun openFolder(folder: NativeHomeConfig.Card) {
+        val drawer = allApps ?: return
+        pm.execute {
+            val source = apps ?: return@execute
+            val members = folder.ids.mapNotNull { id ->
+                val label = installed[id] ?: return@mapNotNull null
+                val icon = source.iconPng(id)?.let { NativeArt.decodeBytes(it, 96, 96) }
+                AllAppsView.App(id, label, icon)
+            }
+            ui.post { drawer.setApps(members, folder.name); drawer.show(view?.dark ?: true) }
+        }
+    }
+
+    private fun showStorePicks() {
+        worker.execute {
+            val message = try {
+                val catalog = JSONObject(assets.open("nativeui/glass_store_catalog.json").bufferedReader().use { it.readText() })
+                val picks = catalog.getJSONArray("featured")
+                "Glass Store picks: " + (0 until picks.length()).joinToString(" · ") { picks.getJSONObject(it).optString("name") }
+            } catch (_: Exception) { "Glass Store catalog is unavailable" }
+            ui.post { view?.showToast(message) }
+        }
+    }
+
+    private fun openAllApps() {
+        val drawer = allApps ?: return
+        val home = view ?: return
+        if (search?.isOpen == true) search?.close()
+        if (home.cc.isOpen) home.closeControlCentre()
+        drawer.show(home.dark)
+    }
+
+    private fun closeAllApps() {
+        allApps?.visibility = View.GONE
+        view?.requestFocus()
     }
 
     override fun launchRecent() {
@@ -444,6 +514,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             probe?.onKeyDispatched(e)
             return true
         }
+        val drawer = allApps
+        if (drawer != null && drawer.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) drawer.onKeyDown(e.keyCode, e)
+            probe?.onKeyDispatched(e)
+            return true
+        }
         val r = super.dispatchKeyEvent(e)
         probe?.onKeyDispatched(e)
         return r
@@ -485,6 +561,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val TAG = "GlassNative"
         private const val STATE_FOCUS = "glass.focus"
         private const val PREF_RECENT = "recent"
+        private const val PREF_LAYOUT = "layout.default"
+        private val HIDDEN_HOME_PACKAGES = setOf("com.retroarch", "com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
 
         /** A HOME or Leanback-launcher intent makes this the launcher root: Back at the root then does nothing. */

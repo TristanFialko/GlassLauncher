@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "featured": [
+    { "name": "SmartTube", "category": "Video" },
+    { "name": "VLC", "category": "Video" },
+    { "name": "Nova Video Player", "category": "Video" },
+    { "name": "Kodi", "category": "Media centre" },
+    { "name": "TiviMate", "category": "Live TV" },
+    { "name": "Sparkle TV", "category": "Live TV" },
+    { "name": "Files / Local Media", "category": "Utilities" }
+  ]
+}
