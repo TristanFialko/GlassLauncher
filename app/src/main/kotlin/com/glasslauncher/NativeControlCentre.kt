@@ -135,7 +135,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
     }
 
     // ---------------- input ----------------
-    fun open(focus: Int = 0) {
+    fun open(focus: Int = CcLogic.T_THEME) {
         isOpen = true; sel = focus; selAmt = 1f
         home.host.controlCentreAction("open", 0)
     }
