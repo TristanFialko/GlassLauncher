@@ -1,5 +1,9 @@
+# Explicit GitHub Linguist classification for the project's actual application/native source languages.
+*.kt linguist-language=Kotlin
+*.kts linguist-language=Kotlin
+*.rs linguist-language=Rust
+
 tools/** linguist-vendored
 *.ps1 linguist-vendored
 *.bat linguist-vendored
 *.py linguist-vendored
-
