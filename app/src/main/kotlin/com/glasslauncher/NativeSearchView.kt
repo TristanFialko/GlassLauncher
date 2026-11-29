@@ -27,6 +27,7 @@ import android.text.TextUtils
 import android.util.LruCache
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import java.util.concurrent.Executor
