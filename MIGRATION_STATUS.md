@@ -1,20 +1,14 @@
 # Glass Launcher 2.0 — Migration status
 
-_Last updated: 2026-11-15 · working branch `glasslauncher-2.0-full-native` (PR #5, draft, not merged; base `glasslauncher-2.0-consolidated`) · baseline
+_Last updated: 2026-11-29 · `main` (2.0 promoted from `glasslauncher-2.0-full-native`, PR #5) · rollback baseline
 `glasslauncher-1.5-phase7-baseline` (`452320a`) · app version `2.0.0-dev` (versionCode 7)_
 
-## Summary (read this first)
+## Current status
 
-- **The native UI is now code-complete for every surface the WebView UI has** (Home, Recently Used, header, Control
-  Centre, Search with on-screen keyboard, toasts, theme/wallpaper, empty/error states). It is Kotlin, drawn with custom
-  Views, in its own `:native` process. Status per item: `docs/nativeui/PARITY_CHECKLIST.md` §5.
-- **The WebView UI is still the HOME screen by default.** The native UI becomes HOME only when the owner opts in
-  (commands below), and it falls back to the WebView UI by itself after 2 crashes in 10 minutes.
-- **Nothing is verified on the VIP7802 yet.** Verified: JVM unit/parity tests and an Android TV 1080p **emulator** in CI
-  (software GPU). Emulator timings are never device evidence.
-- **WebView/HTML/CSS/JS are not removed yet**, on purpose: they are the fallback until the owner's device checklist and
-  A/B pass (Stage 4 in `docs/nativeui/MIGRATION_PLAN.md`). The removal inventory is ready (below).
-
+- Glass Launcher 2.0 is promoted to `main`; `glasslauncher-1.5-phase7-baseline` remains the rollback point at pre-merge commit `452320a`.
+- The physical VIP7802 A/B test is deferred for now. There is no device performance data; verification remains CI, host tests, and emulator checks.
+- The full-native build uses the Kotlin `NativeHomeActivity` as its sole HOME launcher. WebView, JavaScript, HTML, and CSS assets have been removed.
+- PRs #2 and #4 are included in the full-native history. PR #3's rendering changes are not included and remain separate.
 ## Consolidation (2026-11-13)
 
 - New working branch `glasslauncher-2.0-consolidated`, created on GitHub from the verified head of `glasslauncher-2.0-migration`.
@@ -252,53 +246,9 @@ under Windows PowerShell 5.1.
 - Source: `git checkout glasslauncher-1.5-phase7-baseline`; APK: CI artifact `glasslauncher-baseline-1.5-debug-apk`. 2.0 is versionCode 7 and 1.5 is 6, so going back needs `adb install -r -d` (debug APKs) or `adb uninstall com.glasslauncher` first (clears Glass's settings).
 - Partial: `-Pglass.rust=false` (no native library; search uses the Kotlin/JS fallbacks), `PERF.core:'js'` in `apps.js`.
 
-## What the owner needs to do next (when the TV is free, about 1.5 h)
+## Deferred: physical VIP7802 validation
 
-All commands are Windows CMD from the repository root. **Stage 4a: follow `docs/nativeui/STAGE4A_DEVICE_RUNBOOK.md`**, which supersedes the steps below for
-the full-native build. Download `glasslauncher-debug-apk` from PR #5's latest green CI run (head of `glasslauncher-2.0-full-native`)
-to `C:\glass\glass2\app-debug.apk`. The steps below are the earlier consolidated-branch smoke run, kept for reference.
-
-1. Install and confirm identity:
-   ```bat
-   git fetch origin && git checkout glasslauncher-2.0-consolidated && git pull
-   adb install -r C:\glass\glass2\app-debug.apk
-   adb shell dumpsys package com.glasslauncher | findstr /C:"versionName" /C:"primaryCpuAbi"
-   ```
-   Expect `versionName=2.0.0-dev` and `primaryCpuAbi=armeabi-v7a`. If not, stop and send the output.
-2. Look at the native UI without changing HOME (Back returns to the WebView home):
-   ```bat
-   adb shell am start -n com.glasslauncher/.NativeHomeActivity
-   ```
-   About 10 minutes with the remote, going through the checklist below. Note anything that looks or behaves differently from the WebView home.
-3. A/B benchmark, alternating, one sitting, hands off the remote during runs:
-   ```bat
-   tools\bench\bench-device.bat -Label web-1 -Apk C:\glass\glass2\app-debug.apk -CompileSpeed -Latency -Runs 5 -IdleSeconds 30 -NavRounds 10 -BackgroundPackage com.google.android.youtube.tv
-   tools\bench\bench-device.bat -Label native-1 -Activity .NativeHomeActivity -CompileSpeed -Latency -Runs 5 -IdleSeconds 30 -NavRounds 10 -BackgroundPackage com.google.android.youtube.tv
-   tools\bench\bench-device.bat -Label web-2 -CompileSpeed -Latency -Runs 5 -IdleSeconds 30 -NavRounds 10 -BackgroundPackage com.google.android.youtube.tv
-   tools\bench\bench-device.bat -Label native-2 -Activity .NativeHomeActivity -CompileSpeed -Latency -Runs 5 -IdleSeconds 30 -NavRounds 10 -BackgroundPackage com.google.android.youtube.tv
-   ```
-   Each run must print `Build under test: … has a native library (armeabi-v7a)`. If not, stop and send that folder.
-4. Only if 2 and 3 look fine: try the native UI as HOME, then reboot once to check recovery.
-   ```bat
-   adb shell am start -W -n com.glasslauncher/.MainActivity --es glass.ui native
-   adb reboot
-   ```
-   After the reboot the native UI should come up as the home screen; press Home from inside an app to check it returns. Switch back at any time with:
-   ```bat
-   adb shell am start -W --activity-clear-task -n com.glasslauncher/.MainActivity --es glass.ui webview
-   ```
-5. Send the four `bench-*` folders and your notes.
-
-### Remote checklist for step 2 (P1 first)
-- Home: clock/date ("Thursday 12 November" style, no comma), 9 cards, artwork crisp, focus scale/halo/shine, Left/Right/Down/Up incl. carrying the column between rows, row 2 collapses the clock.
-- Header: Up from row 0; Recently Used appears after launching an app and relaunches it; Search; Control Centre.
-- Launch an app from a card, press Home/Back to return: same card still focused, Recently Used updated.
-- Control Centre: every tile, Left/Right on Volume, OK mutes, remote volume keys move the slider, Wi-Fi name shown (first open asks for location permission once), Appearance toggles theme, Settings/Sound/Display open and Back returns with fresh values.
-- Search: on-screen keyboard (abc/123, Shift, Backspace, clear, space), results with icons, OK launches/opens, "Volume" opens the CC on the volume row, Back restores focus.
-- Leave it 10 minutes, then sleep/wake the box: clock correct, no stuck animation, no crash.
-- Open/close the Control Centre and Search 20 times quickly: no stutter build-up or stuck dimming.
-
+The physical VIP7802 A/B test is deferred for now. No device performance results are available. When resumed, use `docs/nativeui/STAGE4A_DEVICE_RUNBOOK.md`.
 ## Next engineering actions
-1. Analyse the A/B against the Stage 0 gate in `docs/nativeui/MIGRATION_PLAN.md`; profile with `-Trace` before optimising anything.
-2. Fix whatever the owner's checklist finds; re-run the emulator tests.
-3. After the device gate and one release with native as HOME without regressions: Stage 4 removal per the inventory above, then promote `NativeHomeActivity` to the HOME entry directly.
+Proceed with the UI redesign and app-list changes on `main`. Revisit physical VIP7802 validation when it is no longer deferred.
+

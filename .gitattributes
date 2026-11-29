@@ -1,0 +1,5 @@
+tools/** linguist-vendored
+*.ps1 linguist-vendored
+*.bat linguist-vendored
+*.py linguist-vendored
+
