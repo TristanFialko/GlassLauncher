@@ -82,7 +82,7 @@ class NativeHomeConfigTest {
         assertEquals(listOf("top", "ent", "utilities"), cfg.rows.map { it.kind })
         assertEquals(listOf("", "Entertainment", "Utilities"), cfg.rows.map { it.title })
         assertEquals(listOf("Nuvio", "YouTube", "Netflix", "Prime Video", "Disney+", "Spotify"), cfg.rows[0].cards.map { it.name })
-        assertEquals(listOf("Artemis", "Rhenium", "Glass Store", "Settings", "Search"), cfg.rows[1].cards.map { it.name })
+        assertEquals(listOf("Artemis", "Rhenium", "Glass Store", "VLC", "Kodi"), cfg.rows[1].cards.map { it.name })
         assertEquals(listOf("iMirror", "Downloader", "Utilities", "All Apps", ""), cfg.rows[2].cards.map { it.name })
         assertEquals("wallpaper.jpg", cfg.wallpaperLight)
         assertEquals("wallpaper2.jpg", cfg.wallpaperDark)

@@ -170,8 +170,8 @@ class NativeUiPrototypeTest {
         assertTrue("launching a missing app showed no toast", differs(home, toast))
         SystemClock.sleep(3800)
 
-        // Search: Up to the header (Search), OK; type with the hardware keyboard path, then the on-screen keyboard
-        key(19); key(23)
+        // Search lives in the launcher sidebar: Left to the sidebar, Up to Search, OK.
+        key(21); key(19); key(23)
         val search = shot("surf-03-search-open.png")
         assertTrue("Search did not open", differs(home, search))
         sh("input text sett")
@@ -179,23 +179,23 @@ class NativeUiPrototypeTest {
         assertTrue("typing did not change Search", differs(search, typed))
         key(20); key(23)
         shot("surf-05-search-onscreen-key.png")
-        key(4)
+        key(97) // DualShock 4 Circle closes Search
         val closed = shot("surf-06-search-closed.png")
         assertTrue("Back did not close Search", differs(typed, closed))
 
-        // Control Centre: header Right, OK; walk the tiles; Appearance toggles the theme
-        key(19); key(22); key(23)
+        // Square opens Control Centre; Circle closes it.
+        key(99)
         val cc = shot("surf-07-control-centre.png")
         assertTrue("Control Centre did not open", differs(closed, cc))
         key(20); shot("surf-08-cc-down-1.png")
         key(20); shot("surf-09-cc-down-2.png")
         key(20); shot("surf-10-cc-down-3.png")
-        key(4); key(23); key(23)   // close, reopen (focus starts on Appearance), toggle
+        key(97); key(99); key(23)   // close, reopen (focus starts on Appearance), toggle
         SystemClock.sleep(800)     // 700 ms theme crossfade
         val themed = shot("surf-11-cc-theme-toggled.png")
         assertTrue("Appearance did not change the theme", differs(cc, themed))
         key(23); SystemClock.sleep(800)   // toggle back
-        key(4)
+        key(97)
         shot("surf-12-cc-closed.png")
     }
 
@@ -216,5 +216,41 @@ class NativeUiPrototypeTest {
         assertTrue("a second Glass HOME activity exists:\n$homes", homes.lines().count { it.contains("com.glasslauncher/") } == 1)
         // leave a fresh (non-HOME) task for later runs
         sh("am start -W --activity-clear-task -n com.glasslauncher/.NativeHomeActivity", AM_START_TIMEOUT_MS)
+    }
+
+    @Test(timeout = TEST_TIMEOUT_MS) fun d_circleClosesLauncherOverlays() {
+        ua = InstrumentationRegistry.getInstrumentation().uiAutomation
+        startNative("-n com.glasslauncher/.NativeHomeActivity")
+        val home = shot("circle-01-home.png")
+        key(19); key(21); key(23) // Profile pill -> Settings sidebar item.
+        val settings = shot("circle-02-settings.png")
+        assertTrue("Settings did not open", differs(home, settings))
+        key(97)
+        val afterSettings = shot("circle-03-settings-closed.png")
+        assertTrue("Circle did not close Settings", differs(settings, afterSettings))
+
+        key(22); key(19); key(23) // Profile pill.
+        val profiles = shot("circle-04-profiles.png")
+        key(97)
+        val afterProfiles = shot("circle-05-profiles-closed.png")
+        assertTrue("Circle did not close Profiles", differs(profiles, afterProfiles))
+
+        key(20); key(21); key(20); key(20); key(23) // All Apps sidebar item.
+        val allApps = shot("circle-06-all-apps.png")
+        key(97)
+        val afterApps = shot("circle-07-all-apps-closed.png")
+        assertTrue("Circle did not close All Apps", differs(allApps, afterApps))
+
+        key(22); key(20); key(20); key(22); key(22); key(23) // Utilities folder.
+        val folder = shot("circle-08-folder.png")
+        key(97)
+        val afterFolder = shot("circle-09-folder-closed.png")
+        assertTrue("Circle did not close a folder", differs(folder, afterFolder))
+
+        key(99)
+        val controls = shot("circle-10-control-centre.png")
+        key(97)
+        val afterControls = shot("circle-11-control-centre-closed.png")
+        assertTrue("Circle did not close Control Centre", differs(controls, afterControls))
     }
 }

@@ -38,6 +38,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val ui = Handler(Looper.getMainLooper())
     private var view: NativeHomeView? = null
     private var allApps: AllAppsView? = null
+    private var settingsView: TvOsSettingsView? = null
+    private var profileView: ProfileSwitcherView? = null
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
     private var sys: SystemControls? = null
@@ -48,6 +50,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     @Volatile private var installed: Map<String, String> = emptyMap()
     @Volatile private var recent: RecentApp? = null
     private var prefs: SharedPreferences? = null
+    private var activeProfile = "Sofia"
     private var receiverOn = false
     @Volatile private var loaded = false
     private var sounds: SoundPool? = null
@@ -79,14 +82,20 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             apps = AppDiscovery(this)
             prefs = getSharedPreferences("glass_native_home", MODE_PRIVATE)
+            activeProfile = prefs?.getString(PREF_ACTIVE_PROFILE, "Sofia") ?: "Sofia"
+            if (activeProfile !in readProfiles()) activeProfile = readProfiles().firstOrNull() ?: "Sofia"
             sys = SystemControls(this)
             settings = SettingsLauncher(this)
             val c = try {
-                val saved = prefs?.getString(PREF_LAYOUT, null)
+                val saved = prefs?.getString(layoutKey(activeProfile), null)
+                    ?: if (activeProfile == "Sofia") prefs?.getString(PREF_LAYOUT, null) else null
                 if (saved.isNullOrBlank()) NativeHomeConfig.load(assets) else NativeHomeConfig.parse(saved)
             } catch (e: Exception) { Log.e(TAG, "home layout; using defaults", e); NativeHomeConfig.load(assets) }
             cfg = c
+            normalizeHomeConfig(c)
             val v = NativeHomeView(this, c, this)
+            val savedTheme = prefs?.getBoolean(themeKey(activeProfile), v.dark)
+            if (savedTheme != null && savedTheme != v.dark) v.setDark(savedTheme)
             view = v
             val drawer = AllAppsView(this, onLaunch = { app ->
                 closeAllApps()
@@ -102,11 +111,17 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val engine = SearchEngine(searchExec, MainLooperScheduler(), searchFacts, if (safeMode) SafeModeBackend else RustBackend) { Log.i(TAG, it) }   // route changes only, never per key
             val s = NativeSearchView(this, searchHost, engine, IconSource { pkg, size -> searchIcon(pkg, size) }, pm)
             search = s
+            val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
+            settingsScreen.visibility = View.GONE
+            settingsView = settingsScreen
+            val profileScreen = ProfileSwitcherView(this, v, onSelect = { selectProfile(it) }, onAdd = { addProfile() }, onClose = { closeProfileSwitcher() })
+            profileScreen.visibility = View.GONE
+            profileView = profileScreen
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
             val root = android.widget.FrameLayout(this)
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
-            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(toastLayer, full)
+            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(toastLayer, full)
             setContentView(root)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
@@ -231,7 +246,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     // ---------------- Recently Used (recent.js) ----------------
     private fun loadRecent() {
-        recent = HomeRecents.decode(prefs?.getString(PREF_RECENT, null))
+        val value = prefs?.getString(recentKey(activeProfile), null)
+            ?: if (activeProfile == "Sofia") prefs?.getString(PREF_RECENT, null) else null
+        recent = HomeRecents.decode(value)
     }
 
     /** Re-evaluates the panel against the current app list: visibility, name, icon. Worker thread only. */
@@ -272,7 +289,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val rec = HomeRecents.toRecord(pkg, name) ?: return
         if (rec == recent) return refreshRecent()
         recent = rec
-        prefs?.edit()?.putString(PREF_RECENT, HomeRecents.encode(rec))?.apply()
+        prefs?.edit()?.putString(recentKey(activeProfile), HomeRecents.encode(rec))?.apply()
         refreshRecent()
     }
 
@@ -334,7 +351,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         when (card.action) {
             "all_apps" -> { openAllApps(); return }
             "search" -> { openSearch(); return }
-            "settings" -> { openSettings("main"); return }
+            "settings" -> { openSettingsScreen(); return }
             "store" -> { showStorePicks(); return }
             "folder" -> { openFolder(card); return }
             "empty_slot" -> return
@@ -344,7 +361,99 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     override fun persistHomeLayout(json: String) {
-        prefs?.edit()?.putString(PREF_LAYOUT, json)?.apply()
+        prefs?.edit()?.putString(layoutKey(activeProfile), json)?.apply()
+    }
+
+    override fun activeProfileName(): String = activeProfile
+    override fun saveProfileTheme(dark: Boolean) { prefs?.edit()?.putBoolean(themeKey(activeProfile), dark)?.apply() }
+    override fun openSettingsScreen() = openSettingsScreen("main")
+
+    override fun openProfileSwitcher() {
+        val home = view ?: return
+        search?.close(); allApps?.visibility = View.GONE; settingsView?.visibility = View.GONE
+        if (home.cc.isOpen) home.closeControlCentre()
+        profileView?.show(readProfiles().toTypedArray(), activeProfile, home.dark)
+    }
+
+    private fun closeProfileSwitcher() { profileView?.visibility = View.GONE; view?.requestFocus() }
+    private fun closeSettingsScreen() { settingsView?.visibility = View.GONE; view?.requestFocus() }
+
+    private fun openSettingsScreen(kind: String) {
+        val home = view ?: return
+        search?.close(); allApps?.visibility = View.GONE; profileView?.visibility = View.GONE
+        if (home.cc.isOpen) home.closeControlCentre()
+        settingsView?.show(home.dark, kind)
+    }
+
+    private fun onSettingsAction(category: String, option: String) {
+        when {
+            option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
+            option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
+            option == "Reset Home Layout" -> { prefs?.edit()?.remove(layoutKey(activeProfile))?.apply(); recreate() }
+            option == "All Apps" -> openAllApps()
+            option.contains("Wi-Fi") -> openSystemSettings("wifi")
+            option == "Bluetooth" -> openSystemSettings("bluetooth")
+            option == "Sound Settings" -> openSystemSettings("sound")
+            option == "Accessibility Settings" -> openSystemSettings("accessibility")
+            option == "Android App Settings" -> openSystemSettings("apps")
+            option == "Device Information" -> openSystemSettings("device")
+            option == "Date & Time" -> openSystemSettings("datetime")
+            option == "Controller Shortcuts" -> view?.showToast("Cross: select   Circle: back   Triangle: search   Square: controls")
+            option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust")
+            option == "Volume" -> view?.showToast("Use the TV volume buttons to adjust audio")
+            option == "Wallpaper" -> view?.showToast("Wallpaper selection is coming in a later update")
+        }
+    }
+
+    private fun openSystemSettings(kind: String) {
+        closeSettingsScreen()
+        val launcher = settings ?: return
+        pm.execute { if (!launcher.open(kind)) ui.post { view?.showToast("That settings page is not available on this box.") } }
+    }
+
+    private fun readProfiles(): List<String> {
+        val raw = prefs?.getString(PREF_PROFILES, null) ?: return listOf("Sofia", "Guest")
+        return try {
+            val values = JSONArray(raw)
+            (0 until values.length()).map { values.getString(it) }.filter { it.isNotBlank() }.distinct().take(4).ifEmpty { listOf("Sofia") }
+        } catch (_: Exception) { listOf("Sofia", "Guest") }
+    }
+
+    private fun selectProfile(name: String) {
+        if (name == activeProfile) { closeProfileSwitcher(); return }
+        val old = activeProfile
+        val edit = prefs?.edit()?.putString(PREF_ACTIVE_PROFILE, name)
+        if (prefs?.contains(layoutKey(name)) != true) {
+            val saved = prefs?.getString(layoutKey(old), null) ?: prefs?.getString(PREF_LAYOUT, null)
+            if (saved != null) edit?.putString(layoutKey(name), saved)
+        }
+        edit?.apply(); recreate()
+    }
+
+    private fun addProfile() {
+        val profiles = readProfiles().toMutableList()
+        if (profiles.size >= 4) { view?.showToast("Up to four profiles are supported"); return }
+        val name = "Guest ${profiles.count { it.startsWith("Guest") } + 1}"
+        profiles.add(name)
+        prefs?.edit()?.putString(PREF_PROFILES, JSONArray(profiles).toString())?.apply()
+        selectProfile(name)
+    }
+
+    private fun layoutKey(profile: String) = "layout.profile.$profile"
+    private fun recentKey(profile: String) = "recent.profile.$profile"
+    private fun themeKey(profile: String) = "theme.profile.$profile"
+
+    private fun normalizeHomeConfig(config: NativeHomeConfig) {
+        val row = config.rows.getOrNull(1) ?: return
+        val changed = row.cards.removeAll { it.action == "settings" || it.action == "search" }
+        if (changed) {
+            val suggestions = listOf("VLC" to "org.videolan.vlc", "Kodi" to "org.xbmc.kodi")
+            for ((name, pkg) in suggestions) {
+                if (row.cards.size >= 5) break
+                row.cards.add(NativeHomeConfig.Card().apply { this.name = name; id = pkg; useAppIcon = true; accent = 0xFF68A9D8.toInt() })
+            }
+            persistHomeLayout(NativeHomeConfig.encode(config))
+        }
     }
 
     private fun openFolder(folder: NativeHomeConfig.Card) {
@@ -375,6 +484,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val drawer = allApps ?: return
         val home = view ?: return
         if (search?.isOpen == true) search?.close()
+        settingsView?.visibility = View.GONE
+        profileView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         drawer.show(home.dark)
     }
@@ -458,8 +569,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     /** startActivity is a binder round trip into system_server, so it runs on [pm] like app launches (the Control Centre uses its worker). */
     override fun openSettings(kind: String) {
-        val s = settings ?: return
-        pm.execute { if (!s.open(kind)) ui.post { view?.showToast("That settings page is not available on this box.") } }
+        openSettingsScreen(kind)
     }
 
     override fun controlCentreAction(id: String, delta: Int) { cc?.handle(id, delta) }
@@ -510,13 +620,23 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val s = search
         if (s != null && s.isOpen && !volumeKey) {
             // Search owns every key while open; key-ups are swallowed so Back's up never reaches the home view.
-            if (e.action == KeyEvent.ACTION_DOWN) s.onKeyDown(e.keyCode, e)
+            if (e.action == KeyEvent.ACTION_DOWN) s.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
             probe?.onKeyDispatched(e)
             return true
         }
+        val profiles = profileView
+        if (profiles != null && profiles.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) profiles.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e); return true
+        }
+        val settings = settingsView
+        if (settings != null && settings.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) settings.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e); return true
+        }
         val drawer = allApps
         if (drawer != null && drawer.isOpen() && !volumeKey) {
-            if (e.action == KeyEvent.ACTION_DOWN) drawer.onKeyDown(e.keyCode, e)
+            if (e.action == KeyEvent.ACTION_DOWN) drawer.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
             probe?.onKeyDispatched(e)
             return true
         }
@@ -562,6 +682,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val STATE_FOCUS = "glass.focus"
         private const val PREF_RECENT = "recent"
         private const val PREF_LAYOUT = "layout.default"
+        private const val PREF_PROFILES = "profiles"
+        private const val PREF_ACTIVE_PROFILE = "profile.active"
         private val HIDDEN_HOME_PACKAGES = setOf("com.retroarch", "com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
 
