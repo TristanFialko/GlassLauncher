@@ -80,7 +80,7 @@ class AllAppsView(
         val sorted = apps.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         items.clear()
         for (app in sorted) {
-            val label = TextUtils.ellipsize(app.label, title, CARD_W - 148f, TextUtils.TruncateAt.END).toString()
+            val label = TextUtils.ellipsize(app.label, this.title, CARD_W - 148f, TextUtils.TruncateAt.END).toString()
             items.add(Item(app, label, NativeHomeConfig.initials(app.label)))
         }
         val pageCount = (items.size + COLUMNS - 1) / COLUMNS
