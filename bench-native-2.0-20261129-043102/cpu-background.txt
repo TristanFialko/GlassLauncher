@@ -1,5 +1,0 @@
-background before: ok=True foreground=com.google.android.youtube.tv glass_state=STOPPED waited_s=1.2 reason=
-window 0: 19536=2.2
-window 1: 19536=0.8
-window 2: 19536=0.6
-background after: foreground=com.google.android.youtube.tv glass_state=STOPPED

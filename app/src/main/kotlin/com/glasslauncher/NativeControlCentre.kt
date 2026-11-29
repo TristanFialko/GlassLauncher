@@ -203,7 +203,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
         fill.color = Color.argb((196 * mix).toInt(), 64, 80, 108)
         c.drawCircle(profCx, hy, 28f, fill)
         text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 20f; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
-        c.drawText(NativeHomeConfig.initials(home.profileName), profCx, hy + 7f, text)
+        c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), profCx, hy + 7f, text)
 
         val pillCx = profCx - 66f
         fill.color = Color.argb((240 * mix).toInt(), 255, 255, 255)
