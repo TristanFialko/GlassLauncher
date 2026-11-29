@@ -197,7 +197,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val pkg = NativeHomeConfig.resolveForLaunch(k, snap)
             val bm: Bitmap? = when (HomeArt.source(k, cfg.overrides, pkg)) {
                 HomeArt.Source.OVERRIDE -> NativeArt.card(assets, HomeArt.override(cfg.overrides, pkg ?: k.id)!!, w, h, NativeHomeView.TILE_R, k.bg, true)
-                HomeArt.Source.PACKAGE_ICON -> packageIcon(pkg!!, w, h, NativeHomeView.TILE_R, k.bg)
+                HomeArt.Source.PACKAGE_ICON -> if (k.useAppIcon) {
+                    apps?.iconPng(pkg!!)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                } else packageIcon(pkg!!, w, h, NativeHomeView.TILE_R, k.bg)
                 else -> null
             }
             ui.post { view.cardIcon[ri][ci] = bm; view.invalidate() }

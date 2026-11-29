@@ -212,6 +212,22 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private val heroShade = LinearGradient(320f, 0f, 1540f, 0f, intArrayOf(0xFF0B0B14.toInt(), 0xA60B0B14.toInt(), 0x000B0B14), floatArrayOf(0f, .48f, 1f), Shader.TileMode.CLAMP)
     private val sidebarMarks = arrayOf("S", "H", "T", "A", "G", "S")
     private val sidebarNames = arrayOf("Search", "Home", "Trending", "All Apps", "Glass Store", "Settings")
+    private val appCardLight: Array<Array<LinearGradient>> = Array(cfg.rows.size) { ri ->
+        Array(cfg.rows[ri].cards.size) { ci ->
+            val accent = cfg.rows[ri].cards[ci].accent
+            val lightTint = Color.argb(255, (Color.red(accent) * .07f + 248).toInt(), (Color.green(accent) * .07f + 249).toInt(), (Color.blue(accent) * .07f + 252).toInt())
+            LinearGradient(0f, 0f, TILE_W, TILE_H,
+                intArrayOf(0xFFF3F4FA.toInt(), lightTint, 0xFFE9EDF4.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        }
+    }
+    private val appCardDark: Array<Array<LinearGradient>> = Array(cfg.rows.size) { ri ->
+        Array(cfg.rows[ri].cards.size) { ci ->
+            val accent = cfg.rows[ri].cards[ci].accent
+            val tint = Color.argb(255, (Color.red(accent) * .32f + 22).toInt(), (Color.green(accent) * .32f + 27).toInt(), (Color.blue(accent) * .32f + 38).toInt())
+            LinearGradient(0f, 0f, TILE_W, TILE_H,
+                intArrayOf(0xFF151821.toInt(), tint, 0xFF1D2430.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        }
+    }
     private val dockRim = LinearGradient(0f, 0f, DOCK_W, DOCK_H,
         intArrayOf(0xBFFFFFFF.toInt(), 0x25FFFFFF, 0x0CFFFFFF, 0x65FFFFFF), floatArrayOf(0f, .22f, .68f, 1f), Shader.TileMode.CLAMP)
     private val cardRim = LinearGradient(0f, 0f, TILE_W, TILE_H,
@@ -729,7 +745,12 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val card = cfg.rows[vpos].cards[col[vpos]]
         val night = darkMix >= .5f
         val art = (if (night) artDark else artLight)[vpos][col[vpos]] ?: cardIcon[vpos][col[vpos]]
-        if (art != null) {
+        if (card.useAppIcon) {
+            drawGlass(c, 1210f, 150f, 470f, 430f, 42f, if (darkMix >= .5f) blurDark else blurLight)
+            pFill.color = Color.argb(44, Color.red(card.accent), Color.green(card.accent), Color.blue(card.accent))
+            r.set(1210f, 150f, 1680f, 580f); c.drawRoundRect(r, 42f, 42f, pFill)
+            if (art != null) { val size = 230f; r.set(1330f, 250f, 1330f + size, 250f + size); c.drawBitmap(art, null, r, pBmp) }
+        } else if (art != null) {
             pBmp.alpha = 112
             r.set(250f, 70f, W, 680f)
             c.drawBitmap(art, null, r, pBmp)
@@ -907,6 +928,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (art == null) art = cardIcon[ri][ci]
         if (card.placeholder) drawPlaceholder(c, card, x, y)
         else if (card.action.isNotEmpty()) drawActionCard(c, card, x, y, night)
+        else if (card.useAppIcon) drawUnifiedAppCard(c, ri, ci, x, y, night, cardIcon[ri][ci])
         else if (art != null) c.drawBitmap(art, x, y, pBmp)
         else {
             // home.js onerror / no art: the card's text (or initials) on its background colour
@@ -934,6 +956,29 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pStroke.shader = null; pStroke.strokeWidth = 1f; pStroke.alpha = 255
         }
         c.restore()
+    }
+
+    /** App icons are presented as contained marks on the same coherent 16:9 surfaces as the supplied branded cards. */
+    private fun drawUnifiedAppCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, night: Boolean, icon: Bitmap?) {
+        r.set(x, y, x + TILE_W, y + TILE_H)
+        pFill.shader = if (night) appCardDark[ri][ci] else appCardLight[ri][ci]
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill); pFill.shader = null
+        val accent = cfg.rows[ri].cards[ci].accent
+        pFill.color = Color.argb(if (night) 29 else 24, Color.red(accent), Color.green(accent), Color.blue(accent))
+        r.set(x + 18f, y + 14f, x + TILE_W - 18f, y + TILE_H - 14f)
+        c.drawRoundRect(r, TILE_R - 6f, TILE_R - 6f, pFill)
+        if (icon != null) {
+            val size = minOf(TILE_H * .72f, TILE_W * .42f)
+            r.set(x + (TILE_W - size) / 2f, y + (TILE_H - size) / 2f, x + (TILE_W + size) / 2f, y + (TILE_H + size) / 2f)
+            c.drawBitmap(icon, null, r, pBmp)
+        } else {
+            pText.textAlign = Paint.Align.CENTER; pText.typeface = NativeTypography.bold; pText.textSize = 40f
+            pText.color = if (night) Color.WHITE else 0xFF263243.toInt()
+            val name = cfg.rows[ri].cards[ci].name
+            val mark = if (name.length > 1) name.substring(0, 1) else name
+            c.drawText(mark, x + TILE_W / 2f, y + TILE_H / 2f + 13f, pText)
+            pText.textAlign = Paint.Align.LEFT
+        }
     }
 
     private fun drawActionCard(c: Canvas, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean) {
