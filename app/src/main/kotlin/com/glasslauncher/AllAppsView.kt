@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.InputDevice
+import android.text.TextPaint
 import android.text.TextUtils
 
 /** Full-screen, five-column app drawer. Package enumeration and icon decoding happen before [setApps]. */
@@ -45,7 +46,7 @@ class AllAppsView(
     private var pageLabels = emptyArray<String>()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = NativeTypography.semibold
         textSize = 27f
     }
