@@ -22,8 +22,8 @@ class ProfileSwitcherView(
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 24f }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 19f }
     private val panel = RectF()
-    private var profiles = arrayOf("Sofia", "Guest")
-    private var active = "Sofia"
+    private var profiles = arrayOf("Tristan", "Guest")
+    private var active = "Tristan"
     private var selected = 0
     private var dark = true
 

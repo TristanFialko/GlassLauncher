@@ -20,7 +20,7 @@ class AllAppsView(
     private val onLaunch: (App) -> Unit,
     private val onClose: () -> Unit,
 ) : View(context) {
-    data class App(val packageName: String, val label: String, val icon: Bitmap?)
+    data class App(val packageName: String, val label: String, val icon: Bitmap?, val accent: Int = 0xFF547096.toInt(), val banner: Bitmap? = null)
 
     companion object {
         const val COLUMNS = 5
@@ -132,25 +132,51 @@ class AllAppsView(
             }
             return true
         }
+    private var heldStickDir = 0
+    private val stickRepeat = object : Runnable {
+        override fun run() {
+            if (heldStickDir != 0 && isOpen()) {
+                when (heldStickDir) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontal(-1)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontal(1)
+                    KeyEvent.KEYCODE_DPAD_UP -> moveVertical(-1)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> moveVertical(1)
+                }
+                postDelayed(this, NAV_THROTTLE_MS)
+            }
+        }
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!isOpen()) return false
         if (event.actionMasked != MotionEvent.ACTION_MOVE ||
             (event.source and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK)) == 0) return super.onGenericMotionEvent(event)
         val x = event.getAxisValue(MotionEvent.AXIS_X)
         val y = event.getAxisValue(MotionEvent.AXIS_Y)
-        val rx = event.getAxisValue(MotionEvent.AXIS_Z)
-        val ry = event.getAxisValue(MotionEvent.AXIS_RZ)
-        if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y), kotlin.math.abs(rx), kotlin.math.abs(ry)) < DEADZONE) {
-            lastStickAt = 0L
+        val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        val ax = if (kotlin.math.abs(hx) > kotlin.math.abs(x)) hx else x
+        val ay = if (kotlin.math.abs(hy) > kotlin.math.abs(y)) hy else y
+        val dir = when {
+            kotlin.math.abs(ax) < DEADZONE && kotlin.math.abs(ay) < DEADZONE -> 0
+            kotlin.math.abs(ax) >= kotlin.math.abs(ay) -> if (ax < 0f) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            else -> if (ay < 0f) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+        }
+        if (dir == 0) {
+            heldStickDir = 0
+            removeCallbacks(stickRepeat)
             return true
         }
-        val now = event.eventTime
-        if (now - lastStickAt < NAV_THROTTLE_MS) return true
-        lastStickAt = now
-        if (kotlin.math.abs(x) >= maxOf(kotlin.math.abs(y), kotlin.math.abs(rx), kotlin.math.abs(ry)) && kotlin.math.abs(x) > DEADZONE) {
-            moveHorizontal(if (x < 0f) -1 else 1)
-        } else if (kotlin.math.abs(y) >= maxOf(kotlin.math.abs(rx), kotlin.math.abs(ry)) && kotlin.math.abs(y) > DEADZONE) {
-            moveVertical(if (y < 0f) -1 else 1)
-        } else if (kotlin.math.abs(ry) > DEADZONE || kotlin.math.abs(rx) > DEADZONE) {
-            moveVertical(if (ry > DEADZONE) 1 else if (ry < -DEADZONE) -1 else if (rx > 0f) 1 else -1)
+        if (dir != heldStickDir) {
+            heldStickDir = dir
+            removeCallbacks(stickRepeat)
+            when (dir) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontal(-1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontal(1)
+                KeyEvent.KEYCODE_DPAD_UP -> moveVertical(-1)
+                KeyEvent.KEYCODE_DPAD_DOWN -> moveVertical(1)
+            }
+            postDelayed(stickRepeat, 230L)
         }
         return true
     }
@@ -204,39 +230,46 @@ class AllAppsView(
     private fun drawItem(canvas: Canvas, index: Int, col: Int, row: Int, focused: Boolean) {
         val x = LEFT + col * (CARD_W + GAP_X)
         val y = TOP + row * ROW_STRIDE
+        val app = items[index].app
+        canvas.save()
+        if (focused) canvas.scale(1.04f, 1.04f, x + CARD_W / 2f, y + CARD_H / 2f)
         card.set(x, y, x + CARD_W, y + CARD_H)
-        fill.color = when {
-            dark && focused -> 0xFF26364A.toInt()
-            dark -> 0xFF18212D.toInt()
-            focused -> 0xFFFFFFFF.toInt()
-            else -> 0xFFFFFFFF.toInt()
+        if (app.banner != null) {
+            canvas.drawBitmap(app.banner, null, card, iconPaint)
+            if (focused) {
+                fill.color = 0x22FFFFFF
+                canvas.drawRoundRect(card, 24f, 24f, fill)
+            }
+        } else {
+            val baseBg = if (dark) 0xFF151923.toInt() else 0xFFFFFFFF.toInt()
+            fill.color = baseBg
+            canvas.drawRoundRect(card, 26f, 26f, fill)
+            val ar = Color.red(app.accent); val ag = Color.green(app.accent); val ab = Color.blue(app.accent)
+            fill.color = Color.argb(if (focused) (if (dark) 78 else 42) else (if (dark) 42 else 22), ar, ag, ab)
+            canvas.drawRoundRect(card, 26f, 26f, fill)
+            val iconLeft = x + 22f
+            icon.set(iconLeft, y + 34f, iconLeft + 96f, y + 130f)
+            if (app.icon != null) canvas.drawBitmap(app.icon, null, icon, iconPaint)
+            else {
+                fill.color = if (dark) 0xFF304255.toInt() else 0xFFE8EDF3.toInt()
+                canvas.drawRoundRect(icon, 20f, 20f, fill)
+                title.color = if (dark) Color.WHITE else 0xFF1D2B3B.toInt()
+                title.textAlign = Paint.Align.CENTER
+                canvas.drawText(items[index].initials, icon.centerX(), icon.centerY() + 10f, title)
+                title.textAlign = Paint.Align.LEFT
+            }
+            title.color = if (dark) 0xFFF5F7FA.toInt() else 0xFF182231.toInt()
+            canvas.drawText(items[index].title, x + 138f, y + 91f, title)
         }
-        canvas.drawRoundRect(card, 26f, 26f, fill)
+        stroke.strokeWidth = if (focused) 3f else 1.5f
         stroke.color = when {
-            focused && dark -> 0xFF86D5E8.toInt()
-            focused -> 0xFF357C9C.toInt()
-            dark -> 0xFF344253.toInt()
-            else -> 0xFFD5DBE4.toInt()
+            focused -> if (dark) Color.WHITE else 0xFF1D2433.toInt()
+            dark -> 0x33FFFFFF
+            else -> 0x22000000
         }
         canvas.drawRoundRect(card, 26f, 26f, stroke)
-        val app = items[index].app
-        val iconLeft = x + 22f
-        icon.set(iconLeft, y + 34f, iconLeft + 96f, y + 130f)
-        if (app.icon != null) canvas.drawBitmap(app.icon, null, icon, iconPaint)
-        else {
-            fill.color = if (dark) 0xFF304255.toInt() else 0xFFE8EDF3.toInt()
-            canvas.drawRoundRect(icon, 20f, 20f, fill)
-            title.color = if (dark) Color.WHITE else 0xFF1D2B3B.toInt()
-            title.textAlign = Paint.Align.CENTER
-            canvas.drawText(items[index].initials, icon.centerX(), icon.centerY() + 10f, title)
-            title.textAlign = Paint.Align.LEFT
-        }
-        title.color = if (dark) 0xFFF5F7FA.toInt() else 0xFF182231.toInt()
-        canvas.drawText(items[index].title, x + 138f, y + 91f, title)
-        if (focused) {
-            fill.color = if (dark) 0xFF74D4E6.toInt() else 0xFF347D9E.toInt()
-            canvas.drawCircle(x + CARD_W - 24f, y + CARD_H / 2f, 5f, fill)
-        }
+        stroke.strokeWidth = 2f
+        canvas.restore()
     }
 
     private fun moveHorizontal(delta: Int) {

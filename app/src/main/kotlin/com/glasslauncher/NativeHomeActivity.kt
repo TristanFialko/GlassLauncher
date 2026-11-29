@@ -51,7 +51,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     @Volatile private var installed: Map<String, String> = emptyMap()
     @Volatile private var recent: RecentApp? = null
     private var prefs: SharedPreferences? = null
-    private var activeProfile = "Sofia"
+    private var activeProfile = "Tristan"
     private var receiverOn = false
     @Volatile private var loaded = false
     private var sounds: SoundPool? = null
@@ -83,13 +83,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             apps = AppDiscovery(this)
             prefs = getSharedPreferences("glass_native_home", MODE_PRIVATE)
-            activeProfile = prefs?.getString(PREF_ACTIVE_PROFILE, "Sofia") ?: "Sofia"
-            if (activeProfile !in readProfiles()) activeProfile = readProfiles().firstOrNull() ?: "Sofia"
+            activeProfile = prefs?.getString(PREF_ACTIVE_PROFILE, "Tristan") ?: "Tristan"
+            if (activeProfile !in readProfiles()) activeProfile = readProfiles().firstOrNull() ?: "Tristan"
             sys = SystemControls(this)
             settings = SettingsLauncher(this)
             val c = try {
                 val saved = prefs?.getString(layoutKey(activeProfile), null)
-                    ?: if (activeProfile == "Sofia") prefs?.getString(PREF_LAYOUT, null) else null
+                    ?: if (activeProfile == "Tristan") prefs?.getString(PREF_LAYOUT, null) else null
                 if (saved.isNullOrBlank()) NativeHomeConfig.load(assets) else NativeHomeConfig.parse(saved)
             } catch (e: Exception) { Log.e(TAG, "home layout; using defaults", e); NativeHomeConfig.load(assets) }
             cfg = c
@@ -275,7 +275,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val name = o.optString("name").trim()
                 if (!o.optBoolean("show", true) || pkg.isEmpty() || name.isEmpty() || pkg in HIDDEN_HOME_PACKAGES || pkg == packageName) continue
                 val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
-                drawerApps.add(AllAppsView.App(pkg, name, bitmap))
+                val accent = if (bitmap != null) dominantAccent(bitmap, 0xFF547096.toInt()) else 0xFF547096.toInt()
+                val banner = loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f)
+                drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner))
             }
             ui.post { allApps?.setApps(drawerApps) }
         } catch (t: Throwable) {
@@ -294,7 +296,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     // ---------------- Recently Used (recent.js) ----------------
     private fun loadRecent() {
         val value = prefs?.getString(recentKey(activeProfile), null)
-            ?: if (activeProfile == "Sofia") prefs?.getString(PREF_RECENT, null) else null
+            ?: if (activeProfile == "Tristan") prefs?.getString(PREF_RECENT, null) else null
         recent = HomeRecents.decode(value)
     }
 
@@ -438,7 +440,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
             option == "Reset Home Layout" -> {
                 val edit = prefs?.edit()?.remove(layoutKey(activeProfile))
-                if (activeProfile == "Sofia") edit?.remove(PREF_LAYOUT)
+                if (activeProfile == "Tristan") edit?.remove(PREF_LAYOUT)
                 edit?.apply(); recreate()
             }
             option == "All Apps" -> openAllApps()
@@ -463,11 +465,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun readProfiles(): List<String> {
-        val raw = prefs?.getString(PREF_PROFILES, null) ?: return listOf("Sofia", "Guest")
+        val raw = prefs?.getString(PREF_PROFILES, null) ?: return listOf("Tristan", "Guest")
         return try {
             val values = JSONArray(raw)
-            (0 until values.length()).map { values.getString(it) }.filter { it.isNotBlank() }.distinct().take(4).ifEmpty { listOf("Sofia") }
-        } catch (_: Exception) { listOf("Sofia", "Guest") }
+            (0 until values.length()).map { values.getString(it) }.filter { it.isNotBlank() }.distinct().take(4).ifEmpty { listOf("Tristan") }
+        } catch (_: Exception) { listOf("Tristan", "Guest") }
     }
 
     private fun selectProfile(name: String) {

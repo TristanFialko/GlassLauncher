@@ -257,8 +257,8 @@ class NativeSearchView(
         fun amt(id: Int): Float = when (id) { to -> if (from == to) 1f else t; from -> 1f - t; else -> 0f }
         fun cancel() { a.cancel() }
     }
-    private val keyFocus = FocusAnim(160)
-    private val rowFocus = FocusAnim(180)
+    private val keyFocus = FocusAnim(85)
+    private val rowFocus = FocusAnim(110)
     private val aScroll = ValueAnimator.ofFloat(0f, 1f).apply { duration = 220; interpolator = EASE }
     private var scrollFrom = 0f
     init { aScroll.addUpdateListener { scroll = scrollFrom + (scrollTarget - scrollFrom) * (it.animatedValue as Float); invalidate() } }
@@ -306,17 +306,59 @@ class NativeSearchView(
     /** Closes Search; [restoreFocus] is passed to [SearchHost.onSearchClosed]. */
     fun close(restoreFocus: Boolean = true) { controller.close(restoreFocus) }
 
+    private var heldStickDir = 0
+    private val stickRepeat = object : Runnable {
+        override fun run() {
+            if (heldStickDir != 0 && controller.isOpen) {
+                onKeyDown(heldStickDir, KeyEvent(KeyEvent.ACTION_DOWN, heldStickDir))
+                postDelayed(this, 165L)
+            }
+        }
+    }
+
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (!controller.isOpen) return false
+        if (e.action == MotionEvent.ACTION_MOVE &&
+            (e.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) || e.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD))) {
+            val x = e.getAxisValue(MotionEvent.AXIS_X)
+            val y = e.getAxisValue(MotionEvent.AXIS_Y)
+            val hx = e.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val ax = if (Math.abs(hx) > Math.abs(x)) hx else x
+            val ay = if (Math.abs(hy) > Math.abs(y)) hy else y
+            val dir = when {
+                Math.abs(ax) < 0.26f && Math.abs(ay) < 0.26f -> 0
+                Math.abs(ax) >= Math.abs(ay) -> if (ax > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                else -> if (ay > 0f) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            }
+            if (dir == 0) {
+                heldStickDir = 0
+                removeCallbacks(stickRepeat)
+                return true
+            }
+            if (dir != heldStickDir) {
+                heldStickDir = dir
+                removeCallbacks(stickRepeat)
+                onKeyDown(dir, KeyEvent(KeyEvent.ACTION_DOWN, dir))
+                postDelayed(stickRepeat, 230L)
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(e)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!controller.isOpen) return false
         val rep = event.repeatCount > 0
         return when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!rep) controller.key(SKey.BACK); true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { if (!rep) controller.key(SKey.BACK); true }
             KeyEvent.KEYCODE_DPAD_UP -> controller.key(SKey.UP, rep)
             KeyEvent.KEYCODE_DPAD_DOWN -> controller.key(SKey.DOWN, rep)
             KeyEvent.KEYCODE_DPAD_LEFT -> controller.key(SKey.LEFT, rep)
             KeyEvent.KEYCODE_DPAD_RIGHT -> controller.key(SKey.RIGHT, rep)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> controller.key(SKey.OK, rep)
-            KeyEvent.KEYCODE_DEL -> controller.key(SKey.BACKSPACE, rep)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> controller.key(SKey.OK, rep)
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> controller.key(SKey.BACKSPACE, rep)
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (!rep) controller.hardwareChar(" "); true }
             KeyEvent.KEYCODE_TAB -> { controller.tab(if (event.isShiftPressed) -1 else 1); true }
             else -> {
                 if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
@@ -336,8 +378,8 @@ class NativeSearchView(
         if (what and SearchController.KEYS != 0) rebuildLabels()
         if (what and (SearchController.FOCUS or SearchController.KEYS or SearchController.OPEN) != 0) syncFocus(what and SearchController.OPEN == 0)
         if (what and SearchController.PRESS != 0) {
-            pressRow = controller.kb.row; pressIdx = controller.kb.index; pressUntil = SystemClock.uptimeMillis() + 110
-            postInvalidateDelayed(115)
+            // Subtle key press feedback without flashing the whole key white
+            pressRow = controller.kb.row; pressIdx = controller.kb.index; pressUntil = 0L
         }
         invalidate()
     }

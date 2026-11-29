@@ -47,7 +47,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         fun launchRecent()
         fun exitPrototype()
         fun persistHomeLayout(json: String)
-        fun activeProfileName(): String = "Sofia"
+        fun activeProfileName(): String = "Tristan"
         fun saveProfileTheme(dark: Boolean)
         fun openProfileSwitcher()
         fun openSettingsScreen()
@@ -148,7 +148,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var pointerX = -1e4f
     private var pointerY = -1e4f
     private var wheelAt = 0L
-    private var lastStickAt = 0L
+    private var heldStickDir = 0
+    private var stickTiltX = 0f
+    private var stickTiltY = 0f
+    private val stickRepeat = object : Runnable {
+        override fun run() {
+            if (heldStickDir != 0) {
+                onKeyDown(heldStickDir, KeyEvent(KeyEvent.ACTION_DOWN, heldStickDir))
+                postDelayed(this, 175L)
+            }
+        }
+    }
     private var downTarget = -1
     private var editMode = false
     private var editSourceRow = -1
@@ -211,7 +221,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private val tiltMatrix = Matrix()
     private val camera = Camera()
     private val heroShade = LinearGradient(320f, 0f, 1540f, 0f, intArrayOf(0xFF0B0B14.toInt(), 0xA60B0B14.toInt(), 0x000B0B14), floatArrayOf(0f, .48f, 1f), Shader.TileMode.CLAMP)
-    private val sidebarNames = arrayOf("Search", "Home", "All Apps", "Glass Store", "Settings")
+    private val sidebarNames = arrayOf("Search", "All Apps", "Glass Store", "Settings")
     private val appCardLight: Array<Array<LinearGradient>> = Array(cfg.rows.size) { ri ->
         Array(cfg.rows[ri].cards.size) { ci ->
             val accent = cfg.rows[ri].cards[ci].accent
@@ -323,8 +333,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (!editMode) enterEdit() else if (vpos != editSourceRow || col[vpos] != editSourceCol) makeFolder(editSourceRow, editSourceCol, vpos, col[vpos])
                 return true
             }
-            if (cc.isOpen) return cc.onKey(code, event) || super.onKeyDown(keyCode, event)
-            if (code == KeyEvent.KEYCODE_BUTTON_X) { openControlCentre(); return true }
+            if (cc.isOpen) {
+                if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { closeControlCentre(); return true }
+                return cc.onKey(code, event) || super.onKeyDown(keyCode, event)
+            }
+            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { openControlCentre(); return true }
             if (code == KeyEvent.KEYCODE_BUTTON_Y) { host.openSearch(); return true }
             if (zone == 1) return sidebarKey(code)
             if (zone == 2) {
@@ -375,15 +388,14 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun sidebarKey(code: Int): Boolean {
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> { sideIdx = (sideIdx - 1).coerceAtLeast(0); moved() }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { sideIdx = (sideIdx + 1).coerceAtMost(4); moved() }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { sideIdx = (sideIdx + 1).coerceAtMost(3); moved() }
             KeyEvent.KEYCODE_DPAD_RIGHT -> { zone = 0; vpos = 0; moved() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 when (sideIdx) {
                     0 -> host.openSearch()
-                    1 -> { zone = 0; vpos = 0; moved() }
-                    2 -> host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
-                    3 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "Glass Store" })
-                    4 -> host.openSettingsScreen()
+                    1 -> host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
+                    2 -> host.launch(NativeHomeConfig.Card().apply { action = "store"; name = "Glass Store" })
+                    else -> host.openSettingsScreen()
                 }
             }
             KeyEvent.KEYCODE_BACK -> { zone = 0; moved() }
@@ -485,7 +497,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     /** Hit test in 1920x1080 space: card = row * 16 + col, header stop = HDR_BASE + stop, -1 = nothing. */
     private fun target(x: Float, y: Float): Int {
         val sbRight = if (zone == 1) 310f else 124f
-        if (x < sbRight && y in 210f..670f) return 8000 + ((y - 224f) / 82f).toInt().coerceIn(0, 4)
+        if (scroll < 0.15f && x < sbRight && y in 230f..610f) return 8000 + ((y - 250f) / 82f).toInt().coerceIn(0, 3)
         if (x > 1440f && y < 124f) return 9000
         if (!(zone == 0 && vpos >= 1)) {            // body.scrolled: the Recently Used panel stops taking the pointer
             if (recentOn && x >= REC_X && x <= REC_X + REC_W && y >= REC_Y && y <= REC_Y + REC_H_HAS) return HDR_BASE + HomeNav.RECENT
@@ -533,7 +545,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
-        if (cc.isOpen) return super.onGenericMotionEvent(e)
         if (e.action == MotionEvent.ACTION_MOVE &&
             (e.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) || e.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD))) {
             val x = e.getAxisValue(MotionEvent.AXIS_X)
@@ -542,18 +553,33 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             val hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
             val ax = if (Math.abs(hx) > Math.abs(x)) hx else x
             val ay = if (Math.abs(hy) > Math.abs(y)) hy else y
-            val dz = 0.26f
-            if (Math.abs(ax) < dz && Math.abs(ay) < dz) { lastStickAt = 0L; return true }
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastStickAt < 175L) return true
-            lastStickAt = now
-            val dirCode = if (Math.abs(ax) >= Math.abs(ay)) {
-                if (ax > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-            } else {
-                if (ay > 0f) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            // Right stick drives smooth 3D parallax tilt on the focused card
+            val rz = e.getAxisValue(MotionEvent.AXIS_Z)
+            val rrz = e.getAxisValue(MotionEvent.AXIS_RZ)
+            val ntx = if (Math.abs(rz) > 0.08f) rz.coerceIn(-1f, 1f) else 0f
+            val nty = if (Math.abs(rrz) > 0.08f) rrz.coerceIn(-1f, 1f) else 0f
+            if (Math.abs(ntx - stickTiltX) > 0.02f || Math.abs(nty - stickTiltY) > 0.02f) {
+                stickTiltX = ntx; stickTiltY = nty; invalidate()
             }
-            return onKeyDown(dirCode, KeyEvent(KeyEvent.ACTION_DOWN, dirCode))
+            val dir = when {
+                Math.abs(ax) < 0.26f && Math.abs(ay) < 0.26f -> 0
+                Math.abs(ax) >= Math.abs(ay) -> if (ax > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                else -> if (ay > 0f) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            }
+            if (dir == 0) {
+                heldStickDir = 0
+                removeCallbacks(stickRepeat)
+                return true
+            }
+            if (dir != heldStickDir) {
+                heldStickDir = dir
+                removeCallbacks(stickRepeat)
+                onKeyDown(dir, KeyEvent(KeyEvent.ACTION_DOWN, dir))
+                postDelayed(stickRepeat, 230L)
+            }
+            return true
         }
+        if (cc.isOpen) return super.onGenericMotionEvent(e)
         val k = width / W
         when (e.actionMasked) {
             MotionEvent.ACTION_HOVER_MOVE -> {
@@ -767,8 +793,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     private fun drawSidebar(c: Canvas) {
+        val sbAlpha = (1f - scroll * 2.5f).coerceIn(0f, 1f) * (1f - dimMix())
+        if (sbAlpha <= 0.02f) return
         val expanded = zone == 1
-        val left = 36f; val top = 236f; val width = if (expanded) 258f else 78f; val height = 436f
+        val left = 36f - (1f - sbAlpha) * 60f; val top = 248f; val width = if (expanded) 258f else 78f; val height = 354f
+        c.save()
         drawGlass(c, left, top, width, height, if (expanded) 44f else 39f, if (darkMix >= .5f) blurDark else blurLight)
         for (i in sidebarNames.indices) {
             val cy = top + 52f + i * 82f
@@ -777,21 +806,21 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             }
             val ink = if (expanded && sideIdx == i) 0xFF171B24.toInt() else Color.WHITE
             val icx = if (expanded) left + 46f else left + width / 2f
-            val alpha = if (expanded || sideIdx == i) 1f else 0.78f
+            val alpha = sbAlpha * (if (expanded || sideIdx == i) 1f else 0.78f)
             when (i) {
                 0 -> NativeIcons.search(c, icx, cy, 15f, ink, alpha)
-                1 -> NativeIcons.home(c, icx, cy, 15f, ink, alpha)
-                2 -> NativeIcons.grid(c, icx, cy, 15f, ink, alpha)
-                3 -> NativeIcons.store(c, icx, cy, 15f, ink, alpha)
+                1 -> NativeIcons.grid(c, icx, cy, 15f, ink, alpha)
+                2 -> NativeIcons.store(c, icx, cy, 15f, ink, alpha)
                 else -> NativeIcons.gear(c, icx, cy, 15f, ink, alpha)
             }
             if (expanded) {
-                pText.shader = null; pText.color = ink
+                pText.shader = null; pText.color = ink; pText.alpha = (255 * sbAlpha).toInt()
                 pText.typeface = NativeTypography.semibold; pText.textSize = 22f; pText.textAlign = Paint.Align.LEFT
                 c.drawText(sidebarNames[i], left + 82f, cy + 8f, pText)
             }
         }
-        pText.textAlign = Paint.Align.LEFT; pText.typeface = REGULAR
+        c.restore()
+        pText.alpha = 255; pText.textAlign = Paint.Align.LEFT; pText.typeface = REGULAR
     }
 
     private fun drawButtons(c: Canvas) {
@@ -903,7 +932,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.save()
         if (f > 0f) {
             c.translate(x + TILE_W / 2f, y + TILE_H / 2f)
-            camera.save(); camera.rotateY((.5f - (x + TILE_W / 2f) / W) * 9f * f); camera.rotateX(-2.5f * f); camera.getMatrix(tiltMatrix); camera.restore()
+            val ry = ((.5f - (x + TILE_W / 2f) / W) * 9f + stickTiltX * 14f) * f
+            val rx = (-2.5f - stickTiltY * 10f) * f
+            camera.save(); camera.rotateY(ry); camera.rotateX(rx); camera.getMatrix(tiltMatrix); camera.restore()
             c.concat(tiltMatrix); c.translate(-(x + TILE_W / 2f), -(y + TILE_H / 2f))
         }
         c.scale(s, s, x + TILE_W / 2f, y + TILE_H / 2f)
