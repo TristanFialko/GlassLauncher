@@ -24,19 +24,18 @@ class NativeControlCentre(private val home: NativeHomeView) {
         const val PW = 800f
         const val INSET = 32f
         const val PR = 52f
-        const val TILE_R = 36f
+        const val TILE_R = 48f
         private const val GRID_X = 38f      // border 1 + padding 32 + grid padding 5
-        private const val GRID_TOP = 163f
-        private const val PAD_X = 26f
-        private const val CHIP = 70f
-        private const val TXT_GAP = 22f
+        private const val GRID_TOP = 148f
+        private const val PAD_X = 24f
+        private const val CHIP = 66f
+        private const val TXT_GAP = 18f
         private const val DIM = .58f
         private const val BIG = 0
         private const val WIDE = 1
-        private const val FULL = 2
         private const val MINI = 3
-        private val CLASS = intArrayOf(BIG, WIDE, WIDE, FULL, FULL, MINI, MINI, MINI, MINI)
-        private val SUB_LINES = intArrayOf(1, 1, 1, 2, 2, 0, 0, 0, 0)
+        private val CLASS = intArrayOf(BIG, WIDE, WIDE, WIDE, WIDE, MINI, MINI, MINI, MINI)
+        private val SUB_LINES = intArrayOf(0, 1, 1, 1, 1, 0, 0, 0, 0)
     }
 
     var isOpen = false
@@ -48,9 +47,15 @@ class NativeControlCentre(private val home: NativeHomeView) {
 
     // tile state: written and read on the UI thread only
     private val tiles = arrayOf(
-        CcTile("", "", false, CcIcon.THEME), CcTile("", "…", false, CcIcon.WIFI_OFF), CcTile("", "…", false, CcIcon.BLUETOOTH_OFF),
-        CcTile("", "…", false, CcIcon.VOLUME), CcTile("", "…", false, CcIcon.DEVICE), CcTile("", "", false, CcIcon.SETTINGS),
-        CcTile("", "", false, CcIcon.VOLUME), CcTile("", "", false, CcIcon.DISPLAY), CcTile("", "", false, CcIcon.SEARCH),
+        CcTile("", "", false, CcIcon.POWER),
+        CcTile("", "…", false, CcIcon.WIFI_OFF),
+        CcTile("Off", "Light appearance", false, CcIcon.THEME),
+        CcTile("", "…", false, CcIcon.VOLUME),
+        CcTile("Off", "Timer off", false, CcIcon.SLEEP),
+        CcTile("", "", false, CcIcon.CONTROLLER),
+        CcTile("", "", false, CcIcon.ACCESSIBILITY),
+        CcTile("", "", false, CcIcon.PROFILES),
+        CcTile("", "", false, CcIcon.SEARCH),
     )
     private val subLines = Array(CcLogic.COUNT) { arrayOf("") }
     private var volPct = -1
@@ -179,24 +184,40 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, scrim)
         val x = NativeHomeView.W - INSET - PW + (1f - mix) * (PW + INSET + 60)
         val y = INSET
-        val h = NativeHomeView.H - 2 * INSET
+        val h = GRID_TOP + CcLogic.rowY(3) + CcLogic.ROW_H[3] + 38f
         c.save()
         c.translate(x, y)
         r.set(0f, 0f, PW, h)
-        home.drawBlurBackdrop(c, r, PR, x, y, mix)   // controlcentre.css backdrop-filter: blur(1.5rem) saturate(1.5)
-        fill.shader = null; fill.color = Color.argb((168 * mix).toInt(), 25, 29, 40)
+        home.drawBlurBackdrop(c, r, PR, x, y, mix)
+        fill.shader = null; fill.color = Color.argb((96 * mix).toInt(), 20, 24, 34)
         c.drawRoundRect(r, PR, PR, fill)
-        fill.shader = panelSheen; fill.alpha = (255 * mix).toInt()
+        fill.shader = panelSheen; fill.alpha = (180 * mix).toInt()
         c.drawRoundRect(r, PR, PR, fill)
         fill.shader = null
-        stroke.strokeWidth = 1f; stroke.color = Color.argb((48 * mix).toInt(), 255, 255, 255)
+        stroke.strokeWidth = 1.2f; stroke.color = Color.argb((64 * mix).toInt(), 255, 255, 255)
         c.drawRoundRect(r, PR, PR, stroke)
 
+        // Top-right tvOS 27 header bar: Time, Home badge, active Control Centre pill, Profile initials
+        val hy = 72f
+        val profCx = PW - 64f
+        fill.color = Color.argb((196 * mix).toInt(), 64, 80, 108)
+        c.drawCircle(profCx, hy, 28f, fill)
+        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 20f; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
+        c.drawText(NativeHomeConfig.initials(home.profileName), profCx, hy + 7f, text)
+
+        val pillCx = profCx - 66f
+        fill.color = Color.argb((240 * mix).toInt(), 255, 255, 255)
+        c.drawCircle(pillCx, hy, 26f, fill)
+        NativeIcons.sliders(c, pillCx, hy, 15f, 0xFF171B24.toInt(), mix)
+
+        val homeCx = pillCx - 60f
+        fill.color = Color.argb((54 * mix).toInt(), 255, 255, 255)
+        c.drawCircle(homeCx, hy, 24f, fill)
+        NativeIcons.home(c, homeCx, hy, 14f, Color.WHITE, mix)
+
         text.textAlign = Paint.Align.RIGHT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
-        text.textSize = 72f
-        c.drawText(home.ccTime, PW - 32 - 18, 30f + 64, text)
-        text.typeface = reg; text.textSize = 23f; text.color = 0xADFFFFFF.toInt(); text.alpha = (173 * mix).toInt()
-        c.drawText(home.date, PW - 32 - 18, 30f + 64 + 36, text)
+        text.textSize = 40f
+        c.drawText(home.ccTime, homeCx - 54f, hy + 13f, text)
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),
@@ -210,120 +231,110 @@ class NativeControlCentre(private val home: NativeHomeView) {
     private fun drawTile(c: Canvas, i: Int, x: Float, y: Float, w: Float, h: Float, f: Float, mix: Float) {
         val t = tiles[i]
         val a = if (t.dim) mix * DIM else mix
-        val s = 1f + .018f * f
+        val cls = CLASS[i]
+        val s = 1f + .024f * f
         c.save()
         c.scale(s, s, x + w / 2f, y + h / 2f)
-        r.set(x, y, x + w, y + h)
-        lm.setTranslate(x, y)
+
+        val tx = if (cls == MINI) x + (w - minOf(w, h)) / 2f else x
+        val tw = if (cls == MINI) minOf(w, h) else w
+        val radius = when (cls) { BIG -> 56f; WIDE -> h / 2f; else -> tw / 2f }
+        r.set(tx, y, tx + tw, y + h)
+        lm.setTranslate(tx, y)
         tileSheen.setLocalMatrix(lm); focusSheen.setLocalMatrix(lm)
-        fill.shader = tileSheen; fill.alpha = (255 * a * (1f - f)).toInt()
-        c.drawRoundRect(r, TILE_R, TILE_R, fill)
-        if (f > 0f) { fill.shader = focusSheen; fill.alpha = (255 * a * f).toInt(); c.drawRoundRect(r, TILE_R, TILE_R, fill) }
-        fill.shader = null
-        stroke.strokeWidth = 1f; stroke.color = Color.argb(((38 + 49 * f) * a).toInt(), 255, 255, 255)
-        c.drawRoundRect(r, TILE_R, TILE_R, stroke)
 
-        val cls = CLASS[i]
-        val chip = when (cls) { BIG -> 92f; MINI -> 60f; else -> CHIP }
-        val chipA = if (f > 0f) 43 + 44 * f else if (t.on) 64f else 43f    // .17 / .on .25 / focused .34
-        val isz = when (cls) { BIG -> 22.5f; MINI -> 15.5f; else -> 18f }     // half of the 45 / 31 / 36 px icon box
-        val ccx: Float
-        val ccy: Float
-        val txX: Float
-        val txW: Float
-        val nameSize: Float
-        when (cls) {
-            BIG -> { ccx = x + 30 + chip / 2; ccy = y + 30 + chip / 2; txX = x + 30; txW = w - 60; nameSize = 28f }
-            MINI -> {
-                val top = y + (h - 92.8f) / 2f
-                ccx = x + w / 2f; ccy = top + chip / 2; txX = x + w / 2f; txW = w - 16; nameSize = 19f
+        if (cls == MINI && f > 0.05f) {
+            fill.shader = null
+            fill.color = Color.argb((242 * a * f).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, radius, radius, fill)
+        } else {
+            fill.shader = tileSheen; fill.alpha = (235 * a * (1f - f * .5f)).toInt()
+            c.drawRoundRect(r, radius, radius, fill)
+            if (f > 0f) {
+                fill.shader = focusSheen; fill.alpha = (255 * a * f).toInt()
+                c.drawRoundRect(r, radius, radius, fill)
             }
-            else -> { ccx = x + PAD_X + chip / 2; ccy = y + h / 2f; txX = x + PAD_X + CHIP + TXT_GAP; txW = w - PAD_X - (txX - x); nameSize = 25f }
         }
-        fill.color = Color.argb((chipA * a).toInt(), 255, 255, 255)
-        c.drawCircle(ccx, ccy, chip / 2, fill)
-        drawIcon(c, t.icon, ccx, ccy, isz, a)
+        fill.shader = null
+        stroke.strokeWidth = 1.4f
+        stroke.color = Color.argb(((56 + 135 * f) * a).toInt(), 255, 255, 255)
+        c.drawRoundRect(r, radius, radius, stroke)
 
-        val subA = (173 + 26 * f) * a                  // .68 -> .78 when focused
-        val nameA = (245 + 10 * f) * a
-        text.textAlign = Paint.Align.LEFT
+        val ink = if (cls == MINI && f > 0.5f) 0xFF171B24.toInt() else Color.WHITE
         when (cls) {
             BIG -> {
-                val bottom = y + h - 30
-                val subY = bottom - 25f
-                setText(reg, 20f, subA); c.drawText(subLines[i][0], txX, base(subY, 25f, 20f), text)
-                val nameTop = subY - 3.6f - 33.6f
-                setText(semi, nameSize, nameA); c.drawText(CcLogic.TITLES[i], txX, base(nameTop, 33.6f, nameSize), text)
+                val iconY = y + h * .40f
+                drawIcon(c, t.icon, x + w / 2f, iconY, 54f, a, ink)
+                text.textAlign = Paint.Align.CENTER
+                setText(semi, 28f, (240 + 15 * f) * a, ink)
+                c.drawText(CcLogic.TITLES[i], x + w / 2f, y + h * .77f, text)
             }
-            WIDE -> {
-                val total = 30f + 2f + 24.5f + 3.6f + 25f
-                val top = y + (h - total) / 2f
-                setText(semi, nameSize, nameA); c.drawText(CcLogic.TITLES[i], txX, base(top, 30f, nameSize), text)
-                setText(semi, 20.4f, 209 * a); c.drawText(t.value, txX, base(top + 32f, 24.5f, 20.4f), text)
-                setText(reg, 20f, subA); c.drawText(subLines[i][0], txX, base(top + 32f + 24.5f + 3.6f, 25f, 20f), text)
-            }
-            FULL -> {
-                val hasBar = i == CcLogic.T_VOL
-                val lines = subLines[i]
-                val total = 30f + (if (hasBar) 26f else 0f) + 3.6f + 25f * lines.size
-                val top = y + (h - total) / 2f
-                setText(semi, nameSize, nameA); c.drawText(CcLogic.TITLES[i], txX, base(top, 30f, nameSize), text)
-                if (t.value.isNotEmpty()) {
-                    text.textAlign = Paint.Align.RIGHT
-                    setText(semi, 20.4f, 209 * a); c.drawText(t.value, x + w - PAD_X, base(top, 30f, nameSize), text)
-                    text.textAlign = Paint.Align.LEFT
-                }
-                var ly = top + 30f
-                if (hasBar) {
-                    val by = ly + 11f
-                    fill.color = Color.argb((56 * a).toInt(), 255, 255, 255)
-                    c.drawRoundRect(txX, by, txX + txW, by + 12f, 6f, 6f, fill)
-                    val pct = if (volMuted || volPct < 0) 0 else volPct
-                    if (pct > 0) {
-                        fill.color = Color.argb((224 * a).toInt(), 255, 255, 255)
-                        c.drawRoundRect(txX, by, txX + txW * pct / 100f, by + 12f, 6f, 6f, fill)
-                    }
-                    ly += 26f
-                }
-                ly += 3.6f
-                setText(reg, 20f, subA)
-                for (k in lines.indices) c.drawText(lines[k], txX, base(ly + 25f * k, 25f, 20f), text)
+            MINI -> {
+                drawIcon(c, t.icon, tx + tw / 2f, y + h / 2f, 26f, a, ink)
             }
             else -> {
-                text.textAlign = Paint.Align.CENTER
-                val top = y + (h - 92.8f) / 2f
-                setText(semi, nameSize, nameA)
-                c.drawText(CcLogic.TITLES[i], txX, base(top + 70f, 22.8f, nameSize), text)
+                val chipR = 32f
+                val ccx = x + 22f + chipR
+                val ccy = y + h / 2f
+                fill.color = if (i == CcLogic.T_WIFI && t.on) Color.argb((230 * a).toInt(), 30, 167, 253)
+                else Color.argb(((if (t.on) 78 else 42) * a).toInt(), 255, 255, 255)
+                c.drawCircle(ccx, ccy, chipR, fill)
+                drawIcon(c, t.icon, ccx, ccy, 19f, a, Color.WHITE)
+
+                val txX = ccx + chipR + 18f
+                val txW = x + w - 24f - txX
+                text.textAlign = Paint.Align.LEFT
+                val hasBar = i == CcLogic.T_VOL && volPct >= 0
+                val hasSub = subLines[i].isNotEmpty() && subLines[i][0].isNotEmpty()
+                val topY = if (hasSub || hasBar) y + h * .43f else y + h * .55f
+                setText(semi, 24f, (245 + 10 * f) * a, Color.WHITE)
+                c.drawText(CcLogic.TITLES[i], txX, topY, text)
+                if (t.value.isNotEmpty() && i == CcLogic.T_VOL) {
+                    text.textAlign = Paint.Align.RIGHT
+                    setText(semi, 20f, 209 * a, Color.WHITE)
+                    c.drawText(t.value, x + w - 24f, topY, text)
+                    text.textAlign = Paint.Align.LEFT
+                }
+                if (hasBar) {
+                    val by = topY + 14f
+                    fill.color = Color.argb((58 * a).toInt(), 255, 255, 255)
+                    c.drawRoundRect(txX, by, txX + txW, by + 8f, 4f, 4f, fill)
+                    val pct = if (volMuted || volPct < 0) 0 else volPct
+                    if (pct > 0) {
+                        fill.color = Color.argb((226 * a).toInt(), 255, 255, 255)
+                        c.drawRoundRect(txX, by, txX + txW * pct / 100f, by + 8f, 4f, 4f, fill)
+                    }
+                } else if (hasSub) {
+                    setText(reg, 19f, (176 + 32 * f) * a, Color.WHITE)
+                    c.drawText(subLines[i][0], txX, topY + 28f, text)
+                }
             }
         }
         c.restore()
     }
 
-    private fun setText(tf: Typeface, size: Float, alpha: Float) {
-        text.typeface = tf; text.textSize = size; text.color = Color.WHITE; text.alpha = alpha.toInt().coerceIn(0, 255)
+    private fun setText(tf: Typeface, size: Float, alpha: Float, color: Int = Color.WHITE) {
+        text.typeface = tf; text.textSize = size; text.color = color; text.alpha = alpha.toInt().coerceIn(0, 255)
     }
 
-    private fun drawIcon(c: Canvas, icon: Int, cx: Float, cy: Float, s: Float, a: Float) {
-        val ink = Color.WHITE
+    private fun drawIcon(c: Canvas, icon: Int, cx: Float, cy: Float, s: Float, a: Float, ink: Int = Color.WHITE) {
         when (icon) {
+            CcIcon.POWER -> NativeIcons.power(c, cx, cy, s, ink, a)
             CcIcon.WIFI -> NativeIcons.wifi(c, cx, cy, s, ink, a, true)
             CcIcon.WIFI_OFF -> NativeIcons.wifi(c, cx, cy, s, ink, a, false)
             CcIcon.ETHERNET -> NativeIcons.ethernet(c, cx, cy, s, ink, a)
             CcIcon.BLUETOOTH -> NativeIcons.bluetooth(c, cx, cy, s, ink, a, true)
             CcIcon.BLUETOOTH_OFF -> NativeIcons.bluetooth(c, cx, cy, s, ink, a, false)
-            CcIcon.VOLUME -> NativeIcons.speaker(c, cx, cy, s, ink, a, false)
+            CcIcon.VOLUME -> NativeIcons.airplay(c, cx, cy, s, ink, a)
             CcIcon.VOLUME_MUTED -> NativeIcons.speaker(c, cx, cy, s, ink, a, true)
+            CcIcon.SLEEP -> NativeIcons.timer(c, cx, cy, s, ink, a)
+            CcIcon.CONTROLLER -> NativeIcons.gamepad(c, cx, cy, s, ink, a)
+            CcIcon.ACCESSIBILITY -> NativeIcons.accessibility(c, cx, cy, s, ink, a)
+            CcIcon.PROFILES -> NativeIcons.personLock(c, cx, cy, s, ink, a)
             CcIcon.SETTINGS -> NativeIcons.gear(c, cx, cy, s, ink, a)
             CcIcon.SEARCH -> NativeIcons.search(c, cx, cy, s, ink, a)
-            CcIcon.THEME -> {
-                val b = if (home.dark) moon else sun
-                if (b != null) {
-                    if (tintFilter == null || tintColor != ink) { tintColor = ink; tintFilter = NativeHomeView.tint(ink) }
-                    bmp.colorFilter = tintFilter; bmp.alpha = (255 * a).toInt()
-                    r.set(cx - s, cy - s, cx + s, cy + s); c.drawBitmap(b, null, r, bmp)
-                }
-            }
-            else -> NativeIcons.device(c, cx, cy, s, ink, a)     // device and display share the rectangle-on-stand glyph
+            CcIcon.THEME -> NativeIcons.moon(c, cx, cy, s, ink, a)
+            else -> NativeIcons.device(c, cx, cy, s, ink, a)
         }
     }
 }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controller_service_description">System-wide DualShock 4 shortcuts for Glass Launcher (PS tap for Home, PS hold to sleep/power off TV, Circle for Back).</string>
+</resources>

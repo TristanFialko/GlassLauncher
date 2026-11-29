@@ -20,12 +20,12 @@ class TvOsSettingsView(
         const val H = 1080f
         val CATEGORIES = arrayOf("General", "Profiles", "Display & Appearance", "Audio", "Network", "Remotes & DS4", "Apps", "System")
         private val OPTIONS = arrayOf(
-            arrayOf("About Glass OS", "Reset Home Layout"),
+            arrayOf("About Glass OS", "Toggle TMDB Hero", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
-            arrayOf("Toggle Light / Dark Appearance", "Wallpaper"),
+            arrayOf("Toggle Light / Dark Appearance", "Toggle Animated Background"),
             arrayOf("Sound Settings", "Volume"),
             arrayOf("Change Wi-Fi Network...", "Bluetooth"),
-            arrayOf("Controller Shortcuts", "Accessibility Settings"),
+            arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
             arrayOf("All Apps", "Android App Settings"),
             arrayOf("Device Information", "Date & Time"),
         )

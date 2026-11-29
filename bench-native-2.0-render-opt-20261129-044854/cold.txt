@@ -1,0 +1,36 @@
+--- warm-up (discarded)
+Stopping: com.glasslauncher
+Starting: Intent { cmp=com.glasslauncher/.NativeHomeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.glasslauncher/.NativeHomeActivity
+TotalTime: 946
+WaitTime: 952
+Complete
+--- run 1 (valid=True displayed_ms=886 reasons=)
+Stopping: com.glasslauncher
+Starting: Intent { cmp=com.glasslauncher/.NativeHomeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.glasslauncher/.NativeHomeActivity
+TotalTime: 886
+WaitTime: 894
+Complete
+--- run 2 (valid=True displayed_ms=1000 reasons=)
+Stopping: com.glasslauncher
+Starting: Intent { cmp=com.glasslauncher/.NativeHomeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.glasslauncher/.NativeHomeActivity
+TotalTime: 1000
+WaitTime: 1006
+Complete
+--- run 3 (valid=True displayed_ms=893 reasons=)
+Stopping: com.glasslauncher
+Starting: Intent { cmp=com.glasslauncher/.NativeHomeActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.glasslauncher/.NativeHomeActivity
+TotalTime: 893
+WaitTime: 917
+Complete

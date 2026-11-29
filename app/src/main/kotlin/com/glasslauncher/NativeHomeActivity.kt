@@ -41,6 +41,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var allApps: AllAppsView? = null
     private var settingsView: TvOsSettingsView? = null
     private var profileView: ProfileSwitcherView? = null
+    private var storeView: GlassStoreView? = null
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
     private var sys: SystemControls? = null
@@ -118,12 +119,17 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val profileScreen = ProfileSwitcherView(this, v, onSelect = { selectProfile(it) }, onAdd = { addProfile() }, onClose = { closeProfileSwitcher() })
             profileScreen.visibility = View.GONE
             profileView = profileScreen
+            val storeScreen = GlassStoreView(this, v, worker, onLaunch = { pkg, label -> pm.execute { launchPackage(pkg, label) } }, onClose = { closeStore() })
+            storeScreen.visibility = View.GONE
+            storeView = storeScreen
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
             val root = android.widget.FrameLayout(this)
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
-            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(toastLayer, full)
+            root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
+            v.setAnimatedBg(prefs?.getBoolean("glass.animatedBg", true) ?: true)
+            if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
             initSounds(c)
@@ -419,7 +425,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     override fun openProfileSwitcher() {
         val home = view ?: return
-        search?.close(); allApps?.visibility = View.GONE; settingsView?.visibility = View.GONE
+        search?.close(); allApps?.visibility = View.GONE; settingsView?.visibility = View.GONE; storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         profileView?.show(readProfiles().toTypedArray(), activeProfile, home.dark)
     }
@@ -429,7 +435,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun openSettingsScreen(kind: String) {
         val home = view ?: return
-        search?.close(); allApps?.visibility = View.GONE; profileView?.visibility = View.GONE
+        search?.close(); allApps?.visibility = View.GONE; profileView?.visibility = View.GONE; storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         settingsView?.show(home.dark, kind)
     }
@@ -437,6 +443,18 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
+            option == "Toggle Animated Background" -> view?.let {
+                val next = !it.animatedBg
+                it.setAnimatedBg(next)
+                prefs?.edit()?.putBoolean("glass.animatedBg", next)?.apply()
+                it.showToast(if (next) "Animated Liquid Glass background enabled" else "Animated background disabled")
+            }
+            option == "Toggle TMDB Hero" -> {
+                val next = !(prefs?.getBoolean("glass.tmdbEnabled", false) ?: false)
+                prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
+                if (next) loadTmdbHero() else view?.setHeroSlide(null, null, null)
+                view?.showToast(if (next) "TMDB Hero enabled" else "TMDB Hero disabled")
+            }
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
             option == "Reset Home Layout" -> {
                 val edit = prefs?.edit()?.remove(layoutKey(activeProfile))
@@ -447,14 +465,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option.contains("Wi-Fi") -> openSystemSettings("wifi")
             option == "Bluetooth" -> openSystemSettings("bluetooth")
             option == "Sound Settings" -> openSystemSettings("sound")
-            option == "Accessibility Settings" -> openSystemSettings("accessibility")
+            option.startsWith("Accessibility Settings") -> openSystemSettings("accessibility")
             option == "Android App Settings" -> openSystemSettings("apps")
             option == "Device Information" -> openSystemSettings("device")
             option == "Date & Time" -> openSystemSettings("datetime")
-            option == "Controller Shortcuts" -> view?.showToast("Cross: select   Circle: back   Triangle: search   Square: controls")
+            option == "Controller Shortcuts" -> {
+                val svc = if (GlassControllerService.isRunning()) "OS-wide DS4 ON" else "Enable in Accessibility"
+                view?.showToast("PS: Home · Hold PS: Sleep TV · R1/Options: Controls · L1: Search · $svc")
+            }
             option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust")
-            option == "Volume" -> view?.showToast("Use the TV volume buttons to adjust audio")
-            option == "Wallpaper" -> view?.showToast("Wallpaper selection is coming in a later update")
+            option == "Volume" -> view?.showToast("Use Left / Right on Audio in Control Centre or TV remote")
         }
     }
 
@@ -523,13 +543,30 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun showStorePicks() {
+        val home = view ?: return
+        if (search?.isOpen == true) search?.close()
+        allApps?.visibility = View.GONE
+        settingsView?.visibility = View.GONE
+        profileView?.visibility = View.GONE
+        storeView?.visibility = View.GONE
+        if (home.cc.isOpen) home.closeControlCentre()
+        storeView?.show(home.dark, installed.keys)
+    }
+
+    private fun closeStore() {
+        storeView?.visibility = View.GONE
+        view?.requestFocus()
+    }
+
+    private fun loadTmdbHero() {
+        val key = prefs?.getString("glass.tmdbKey", "") ?: ""
+        if (key.isBlank()) {
+            view?.showToast("Set glass.tmdbKey in prefs to fetch live TMDB backdrops")
+            return
+        }
         worker.execute {
-            val message = try {
-                val catalog = JSONObject(assets.open("nativeui/glass_store_catalog.json").bufferedReader().use { it.readText() })
-                val picks = catalog.getJSONArray("featured")
-                "Glass Store picks: " + (0 until picks.length()).joinToString(" · ") { picks.getJSONObject(it).optString("name") }
-            } catch (_: Exception) { "Glass Store catalog is unavailable" }
-            ui.post { view?.showToast(message) }
+            val slide = TmdbHero.fetchTrending(key)
+            if (slide != null) ui.post { view?.setHeroSlide(slide.title, slide.subtitle, slide.backdrop) }
         }
     }
 
@@ -539,6 +576,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (search?.isOpen == true) search?.close()
         settingsView?.visibility = View.GONE
         profileView?.visibility = View.GONE
+        storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         drawer.show(home.dark)
     }

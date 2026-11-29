@@ -1,0 +1,159 @@
+--- sample 1 app pid 23097
+Applications Memory Usage (in Kilobytes):
+Uptime: 2366164631 Realtime: 2366164631
+
+** MEMINFO in pid 23097 [com.glasslauncher:native] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    18676    18656        4       22    19564    31956    17771     4468
+  Dalvik Heap      678      652        4       61     1620     3884     1942     1942
+ Dalvik Other      983      836       32        0     1448                           
+        Stack      592      592        0        0      596                           
+       Ashmem     1930     1840        0        0     2632                           
+    Other dev      156        0      156        0      388                           
+     .so mmap     3556      216     1144        1    33548                           
+    .jar mmap     1789        0      300        0    24348                           
+    .apk mmap      738        0        0        0    25072                           
+    .ttf mmap       81        0        0        0      480                           
+    .dex mmap     1993        4     1984        0     2028                           
+    .oat mmap       44        0        0        0     1876                           
+    .art mmap     5446     5252       28       29    13028                           
+   Other mmap      212        4       16        0     1904                           
+      Unknown      351      344        0        0      636                           
+        TOTAL    37338    28396     3668      113    37338    35840    19713     6410
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     5932                          14648
+         Native Heap:    18656                          19564
+                Code:     3656                          87644
+               Stack:      592                            596
+            Graphics:        0                              0
+       Private Other:     3228
+              System:     5274
+             Unknown:                                    6716
+ 
+           TOTAL PSS:    37338            TOTAL RSS:   129168       TOTAL SWAP PSS:      113
+ 
+ Objects
+               Views:        8         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       10        AssetManagers:        0
+       Local Binders:       12        Proxy Binders:       31
+       Parcel memory:        6         Parcel count:       24
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 
+--- sample 1 parsed: app=37338 (summary TOTAL PSS) renderer_sum= from 0 renderer process(es), attribution=not applicable (native UI process has no WebView)
+--- sample 2 app pid 23097
+Applications Memory Usage (in Kilobytes):
+Uptime: 2366170164 Realtime: 2366170164
+
+** MEMINFO in pid 23097 [com.glasslauncher:native] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    18680    18660        4       22    19568    31956    17781     4458
+  Dalvik Heap     2420      660     1724       23     3392     3883     1942     1941
+ Dalvik Other      851      700       36        0     1312                           
+        Stack      596      596        0        0      600                           
+       Ashmem     1930     1840        0        0     2632                           
+    Other dev      156        0      156        0      388                           
+     .so mmap     3563      220     1144        1    33672                           
+    .jar mmap     1789        0      300        0    24348                           
+    .apk mmap      738        0        0        0    25072                           
+    .ttf mmap       81        0        0        0      480                           
+    .dex mmap     1993        4     1984        0     2028                           
+    .oat mmap       44        0        0        0     1876                           
+    .art mmap     6030     5312      544       17    13624                           
+   Other mmap      212        4       16        0     1904                           
+      Unknown      354      348        0        0      636                           
+        TOTAL    39500    28344     5908       63    39500    35839    19723     6399
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     6516                          17016
+         Native Heap:    18660                          19568
+                Code:     3660                          87768
+               Stack:      596                            600
+            Graphics:        0                              0
+       Private Other:     4820
+              System:     5248
+             Unknown:                                    6580
+ 
+           TOTAL PSS:    39500            TOTAL RSS:   131532       TOTAL SWAP PSS:       63
+ 
+ Objects
+               Views:        8         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       10        AssetManagers:        0
+       Local Binders:       12        Proxy Binders:       31
+       Parcel memory:        6         Parcel count:       24
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 
+--- sample 2 parsed: app=39500 (summary TOTAL PSS) renderer_sum= from 0 renderer process(es), attribution=not applicable (native UI process has no WebView)
+--- sample 3 app pid 23097
+Applications Memory Usage (in Kilobytes):
+Uptime: 2366175665 Realtime: 2366175665
+
+** MEMINFO in pid 23097 [com.glasslauncher:native] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    18684    18664        4       22    19572    31956    17785     4455
+  Dalvik Heap     2424      664     1724       23     3396     3883     1942     1941
+ Dalvik Other      855      700       36        0     1320                           
+        Stack      596      596        0        0      600                           
+       Ashmem     1930     1840        0        0     2632                           
+    Other dev      156        0      156        0      388                           
+     .so mmap     3563      220     1144        1    33676                           
+    .jar mmap     1789        0      300        0    24348                           
+    .apk mmap      738        0        0        0    25072                           
+    .ttf mmap       81        0        0        0      480                           
+    .dex mmap     1993        4     1984        0     2028                           
+    .oat mmap       44        0        0        0     1876                           
+    .art mmap     6030     5312      544       17    13624                           
+   Other mmap      212        4       16        0     1904                           
+      Unknown      354      348        0        0      636                           
+        TOTAL    39512    28352     5908       63    39512    35839    19727     6396
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:     6520                          17020
+         Native Heap:    18664                          19572
+                Code:     3660                          87780
+               Stack:      596                            600
+            Graphics:        0                              0
+       Private Other:     4820
+              System:     5252
+             Unknown:                                    6580
+ 
+           TOTAL PSS:    39512            TOTAL RSS:   131552       TOTAL SWAP PSS:       63
+ 
+ Objects
+               Views:        8         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       10        AssetManagers:        0
+       Local Binders:       12        Proxy Binders:       31
+       Parcel memory:        6         Parcel count:       24
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 
+--- sample 3 parsed: app=39512 (summary TOTAL PSS) renderer_sum= from 0 renderer process(es), attribution=not applicable (native UI process has no WebView)

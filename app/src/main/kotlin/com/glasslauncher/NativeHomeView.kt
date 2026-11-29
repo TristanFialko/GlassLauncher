@@ -337,8 +337,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { closeControlCentre(); return true }
                 return cc.onKey(code, event) || super.onKeyDown(keyCode, event)
             }
-            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { openControlCentre(); return true }
-            if (code == KeyEvent.KEYCODE_BUTTON_Y) { host.openSearch(); return true }
+            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_BUTTON_R1) { openControlCentre(); return true }
+            if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_L1) { host.openSearch(); return true }
             if (zone == 1) return sidebarKey(code)
             if (zone == 2) {
                 when (code) {
@@ -737,18 +737,60 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         } finally { Trace.endSection() }
     }
 
+    private var heroBitmap: Bitmap? = null
+    private var heroTitle: String? = null
+    private var heroSub: String? = null
+    var animatedBg = false
+        private set
+    private var bgPhase = 0f
+    private var aBg: ValueAnimator? = null
+
+    fun setAnimatedBg(enabled: Boolean) {
+        animatedBg = enabled
+        if (enabled) {
+            if (aBg == null) {
+                aBg = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 14000L
+                    repeatCount = ValueAnimator.INFINITE
+                    repeatMode = ValueAnimator.REVERSE
+                    addUpdateListener { bgPhase = it.animatedValue as Float; if (animatedBg) invalidate() }
+                }
+            }
+            if (aBg?.isRunning != true) aBg?.start()
+        } else {
+            aBg?.cancel()
+            bgPhase = 0f
+        }
+        invalidate()
+    }
+
+    fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) {
+        heroTitle = title; heroSub = subtitle; heroBitmap = bmp; invalidate()
+    }
+
     private fun drawBackdrop(c: Canvas) {
         c.drawColor(0xFF0B0B14.toInt())
         val wl = wallLight
         val wd = wallDark
-        if (wl != null && darkMix < 1f) { r.set(0f, 0f, W, H); c.drawBitmap(wl, null, r, pBmp) }
-        if (wd != null && darkMix > 0f) {
-            pBmp.alpha = (255 * darkMix).toInt(); r.set(0f, 0f, W, H); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
+        val hb = heroBitmap
+        val pad = if (animatedBg) 24f * bgPhase else 0f
+        r.set(-pad, -pad * 0.56f, W + pad, H + pad * 0.56f)
+        if (hb != null) {
+            c.drawBitmap(hb, null, r, pBmp)
+            c.drawRect(0f, 0f, W, H, pShade)
+        } else {
+            if (wl != null && darkMix < 1f) c.drawBitmap(wl, null, r, pBmp)
+            if (wd != null && darkMix > 0f) {
+                pBmp.alpha = (255 * darkMix).toInt(); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
+            }
+            if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
         }
-        // The wallpapers carry the shade (NativeArt.shaded), saving a full-screen gradient pass per frame. Source-over is
-        // affine in the destination, so shading before the crossfade gives the same pixels. Only the bare base colour
-        // (no wallpaper yet, or a failed decode) still needs it here.
-        if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
+        if (animatedBg) {
+            pFill.color = Color.argb(38, 70, 145, 255)
+            c.drawCircle(W * (0.28f + 0.22f * bgPhase), H * (0.25f + 0.12f * bgPhase), 520f, pFill)
+            pFill.color = Color.argb(30, 175, 95, 255)
+            c.drawCircle(W * (0.78f - 0.18f * bgPhase), H * (0.68f - 0.14f * bgPhase), 460f, pFill)
+        }
     }
 
     private fun drawHead(c: Canvas) {
@@ -789,7 +831,20 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pText.typeface = REGULAR
             return
         }
-        // Clean minimal hero at rest (no duplicate app card or "Press OK to open"); ready for TMDB/video backdrops.
+        val ht = heroTitle
+        if (ht != null) {
+            pText.shader = null; pText.textAlign = Paint.Align.LEFT; pText.typeface = NativeTypography.bold
+            pText.textSize = 48f; pText.color = Color.WHITE; pText.setShadowLayer(8f, 0f, 3f, 0xCC000000.toInt())
+            c.drawText(ht, 340f, 380f, pText)
+            val hs = heroSub
+            if (!hs.isNullOrEmpty()) {
+                pText.clearShadowLayer(); pText.typeface = NativeTypography.medium; pText.textSize = 22f; pText.color = 0xE6FFFFFF.toInt()
+                c.drawText(hs, 342f, 424f, pText)
+            }
+            pText.typeface = REGULAR
+            return
+        }
+        // Clean minimal hero at rest (no duplicate app card or "Press OK to open").
     }
 
     private fun drawSidebar(c: Canvas) {

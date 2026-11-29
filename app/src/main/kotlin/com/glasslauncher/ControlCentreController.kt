@@ -76,6 +76,15 @@ internal class ControlCentreController(
         }
     }
 
+    private var sleepMinutes = 0
+    private val sleepTrigger = Runnable {
+        sleepMinutes = 0
+        view.cc.setTile(CcLogic.T_SLEEP, CcTile("Off", "Timer off", false, CcIcon.SLEEP))
+        if (!GlassControllerService.requestSleep()) {
+            view.showToast("Enable Glass Controller in Accessibility to auto-sleep TV")
+        }
+    }
+
     /** NativeHomeView.Host.controlCentreAction entry point. */
     fun handle(id: String, delta: Int) {
         when (id) {
@@ -85,14 +94,38 @@ internal class ControlCentreController(
                 syncPolling()
                 askLocationOnce()
             }
-            "theme" -> view.setDark(!view.dark)
+            "power" -> {
+                view.closeControlCentre()
+                if (!GlassControllerService.requestSleep()) {
+                    view.showToast("Enable Glass Controller in Accessibility to power off TV")
+                    openSettings("accessibility")
+                }
+            }
+            "theme" -> {
+                val nextDark = !view.dark
+                view.setDark(nextDark)
+                view.cc.setTile(
+                    CcLogic.T_THEME,
+                    CcTile(if (nextDark) "On" else "Off", if (nextDark) "Dark appearance" else "Light appearance", nextDark, CcIcon.THEME),
+                )
+            }
             "wifi" -> openSettings("wifi")
-            "bt" -> openSettings("bluetooth")
-            "dev" -> openSettings("device")
-            "set" -> openSettings("main")
-            "snd" -> openSettings("sound")
-            "dsp" -> openSettings("display")
-            "srch" -> (openSearch ?: { view.showToast("Search is not part of the native prototype yet") }).invoke()
+            "sleep" -> {
+                sleepMinutes = when (sleepMinutes) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 }
+                ui.removeCallbacks(sleepTrigger)
+                if (sleepMinutes > 0) {
+                    ui.postDelayed(sleepTrigger, sleepMinutes * 60_000L)
+                    view.cc.setTile(CcLogic.T_SLEEP, CcTile("${sleepMinutes}m", "Sleeps in ${sleepMinutes} min", true, CcIcon.SLEEP))
+                    view.showToast("Sleep timer set for $sleepMinutes minutes")
+                } else {
+                    view.cc.setTile(CcLogic.T_SLEEP, CcTile("Off", "Timer off", false, CcIcon.SLEEP))
+                    view.showToast("Sleep timer cancelled")
+                }
+            }
+            "ctrl" -> { view.closeControlCentre(); openSettings("remote") }
+            "access" -> { view.closeControlCentre(); openSettings("accessibility") }
+            "prof" -> { view.closeControlCentre(); view.host.openProfileSwitcher() }
+            "srch" -> (openSearch ?: { view.showToast("Search is not ready yet") }).invoke()
             "vol" -> if (delta == 0) toggleMute() else adjustVolume(delta)
         }
     }
@@ -135,33 +168,30 @@ internal class ControlCentreController(
         ui.post { view.cc.setTile(CcLogic.T_WIFI, t) }
     }
 
-    /** open / resume: everything, including the audio output label, the device line and settings availability. */
+    /** open / resume: everything, including the audio output label and live tile states. */
     fun refreshAll() = worker.submitQuietly {
         output = CcLogic.audioOutput(sys.audioOutput())
         val wifi = CcLogic.wifi(sys.wifiInfo())
-        val bt = CcLogic.bluetooth(sys.bluetoothInfo())
         val vol = CcLogic.volume(sys.volumeInfo(), output)
-        val dev = CcLogic.device(sys.deviceInfo())
-        val snd = !hasSettings("sound")
-        val dsp = !hasSettings("display")
         volume = vol
         ui.post {
             val cc = view.cc
-            cc.setTile(CcLogic.T_WIFI, wifi); cc.setTile(CcLogic.T_BT, bt); cc.setVolume(vol); cc.setTile(CcLogic.T_DEV, dev)
-            cc.setShortcutDim(CcLogic.T_SND, snd); cc.setShortcutDim(CcLogic.T_DSP, dsp)
+            val dark = view.dark
+            cc.setTile(CcLogic.T_WIFI, wifi)
+            cc.setTile(CcLogic.T_THEME, CcTile(if (dark) "On" else "Off", if (dark) "Dark appearance" else "Light appearance", dark, CcIcon.THEME))
+            cc.setVolume(vol)
         }
     }
 
-    /** Every 2 s: volume, Wi-Fi, Bluetooth only (the output label and device line keep their open-time values). */
+    /** Every 2 s: volume and Wi-Fi only. */
     private fun pollOnce() {
         if (!polling.compareAndSet(false, true)) return
         worker.submitQuietly {
             try {
                 val vol = CcLogic.volume(sys.volumeInfo(), output)
                 val wifi = CcLogic.wifi(sys.wifiInfo())
-                val bt = CcLogic.bluetooth(sys.bluetoothInfo())
                 volume = vol
-                ui.post { view.cc.setVolume(vol); view.cc.setTile(CcLogic.T_WIFI, wifi); view.cc.setTile(CcLogic.T_BT, bt) }
+                ui.post { view.cc.setVolume(vol); view.cc.setTile(CcLogic.T_WIFI, wifi) }
             } finally { polling.set(false) }
         }
     }

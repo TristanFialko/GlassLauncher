@@ -1,12 +1,67 @@
 {
-  "version": 1,
+  "version": 2,
   "featured": [
-    { "name": "SmartTube", "category": "Video" },
-    { "name": "VLC", "category": "Video" },
-    { "name": "Nova Video Player", "category": "Video" },
-    { "name": "Kodi", "category": "Media centre" },
-    { "name": "TiviMate", "category": "Live TV" },
-    { "name": "Sparkle TV", "category": "Live TV" },
-    { "name": "Files / Local Media", "category": "Utilities" }
+    {
+      "name": "SmartTube",
+      "category": "Video",
+      "packageId": "com.teamsmart.videomanager.tv",
+      "desc": "Ad-free YouTube client built for Android TV",
+      "repo": "yuliskov/SmartTube",
+      "apkMatch": "smarttube_stable"
+    },
+    {
+      "name": "VLC for Android",
+      "category": "Video",
+      "packageId": "org.videolan.vlc",
+      "desc": "Universal media player for local & network streams",
+      "url": "https://get.videolan.org/vlc-android/3.6.0/VLC-Android-3.6.0-armeabi-v7a.apk"
+    },
+    {
+      "name": "Kodi",
+      "category": "Media centre",
+      "packageId": "org.xbmc.kodi",
+      "desc": "Open-source home theatre and add-on platform",
+      "repo": "xbmc/xbmc",
+      "apkMatch": "armeabi-v7a.apk"
+    },
+    {
+      "name": "Nova Video Player",
+      "category": "Video",
+      "packageId": "org.courville.nova",
+      "desc": "Poster wall, SMB/UPnP & subtitle-ready TV player",
+      "repo": "nova-video-player/aos-AVP",
+      "apkMatch": ".apk"
+    },
+    {
+      "name": "Nuvio",
+      "category": "Streaming",
+      "packageId": "com.nuvio.app",
+      "desc": "Modern Android TV streaming client",
+      "repo": "Tapframe/NuvioStreaming",
+      "apkMatch": ".apk"
+    },
+    {
+      "name": "Artemis",
+      "category": "Game Streaming",
+      "packageId": "com.limelight.noir",
+      "desc": "Low-latency Moonlight fork for PC game streaming",
+      "repo": "ClassicOldSong/Apollo",
+      "apkMatch": ".apk"
+    },
+    {
+      "name": "Projectivy",
+      "category": "Utilities",
+      "packageId": "com.spocky.projengmenu",
+      "desc": "TV display tools & launcher utilities",
+      "repo": "spocky/miproja1",
+      "apkMatch": ".apk"
+    },
+    {
+      "name": "Downloader",
+      "category": "Utilities",
+      "packageId": "com.esaba.downloader",
+      "desc": "TV web browser and APK sideloader",
+      "url": ""
+    }
   ]
 }
