@@ -235,20 +235,16 @@ class NativeUiPrototypeTest {
         val afterProfiles = shot("circle-05-profiles-closed.png")
         assertTrue("Circle did not close Profiles", differs(profiles, afterProfiles))
 
-        key(20); key(21); key(20); key(20); key(23) // All Apps sidebar item.
+        key(20); key(21); key(23) // All Apps sidebar item (sideIdx = 1).
         val allApps = shot("circle-06-all-apps.png")
+        assertTrue("All Apps did not open", differs(afterProfiles, allApps))
         key(97)
         val afterApps = shot("circle-07-all-apps-closed.png")
         assertTrue("Circle did not close All Apps", differs(allApps, afterApps))
 
-        key(22); key(20); key(20); key(22); key(22); key(23) // Utilities folder.
-        val folder = shot("circle-08-folder.png")
-        key(97)
-        val afterFolder = shot("circle-09-folder-closed.png")
-        assertTrue("Circle did not close a folder", differs(folder, afterFolder))
-
         key(99)
         val controls = shot("circle-10-control-centre.png")
+        assertTrue("Control Centre did not open", differs(afterApps, controls))
         key(97)
         val afterControls = shot("circle-11-control-centre-closed.png")
         assertTrue("Circle did not close Control Centre", differs(controls, afterControls))

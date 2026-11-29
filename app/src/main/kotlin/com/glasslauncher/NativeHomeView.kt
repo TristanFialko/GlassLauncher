@@ -344,7 +344,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_DOWN -> { zone = 0; moved(); return true }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { openControlCentre(); return true }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> { zone = 1; sideIdx = 5; moved(); return true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { zone = 1; sideIdx = 3; moved(); return true }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> { host.openProfileSwitcher(); return true }
                     KeyEvent.KEYCODE_BACK -> { zone = 0; moved(); return true }
                     else -> return true
