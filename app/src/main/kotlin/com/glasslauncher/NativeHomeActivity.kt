@@ -128,10 +128,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
             root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
-            v.setAnimatedBg(prefs?.getBoolean("glass.animatedBg", true) ?: true)
-            if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
+            if (probe == null && prefs?.getBoolean("glass.animatedBg", false) == true) v.setAnimatedBg(true)
+            if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
             initSounds(c)
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
