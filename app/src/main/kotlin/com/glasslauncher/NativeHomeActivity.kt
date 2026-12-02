@@ -1,8 +1,11 @@
 package com.glasslauncher
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
@@ -16,6 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Trace
+import android.provider.MediaStore
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -849,7 +853,61 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         try { startActivityForResult(intent, REQUEST_IDLE_VIDEO) }
-        catch (_: Throwable) { view?.showToast("A video picker is not available on this device") }
+        catch (_: Throwable) { openMediaStoreScreensaverPicker() }
+    }
+
+    private fun openMediaStoreScreensaverPicker() {
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQUEST_IDLE_VIDEO_STORAGE)
+            return
+        }
+        view?.showToast("Looking for local MP4 and MOV videos…")
+        worker.execute {
+            val videos = mutableListOf<Pair<Uri, String>>()
+            try {
+                val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                val projection = arrayOf(
+                    MediaStore.Video.Media._ID,
+                    MediaStore.Video.Media.DISPLAY_NAME,
+                    MediaStore.Video.Media.MIME_TYPE,
+                    MediaStore.Video.Media.DURATION
+                )
+                contentResolver.query(collection, projection, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                    val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+                    val mimeColumn = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
+                    val durationColumn = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                    while (cursor.moveToNext() && videos.size < MAX_IDLE_VIDEO_CHOICES) {
+                        val name = cursor.getString(nameColumn).orEmpty()
+                        val mime = if (mimeColumn >= 0) cursor.getString(mimeColumn).orEmpty().lowercase(java.util.Locale.ROOT) else ""
+                        val lowerName = name.lowercase(java.util.Locale.ROOT)
+                        if (!lowerName.endsWith(".mp4") && !lowerName.endsWith(".mov") && mime != "video/mp4" && mime != "video/quicktime") continue
+                        val id = cursor.getLong(idColumn)
+                        val durationMs = if (durationColumn >= 0) cursor.getLong(durationColumn).coerceAtLeast(0L) else 0L
+                        val duration = if (durationMs > 0L) " · ${formatVideoDuration(durationMs)}" else ""
+                        videos.add(Uri.withAppendedPath(collection, id.toString()) to "$name$duration")
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "local screensaver video scan failed", t)
+            }
+            ui.post {
+                if (videos.isEmpty()) {
+                    view?.showToast("No local MP4 or MOV videos found")
+                    return@post
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Choose Screensaver Video")
+                    .setItems(videos.map { it.second }.toTypedArray()) { _, index -> saveScreensaverVideo(videos[index].first) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun saveScreensaverVideo(uri: Uri) {
+        prefs?.edit()?.putString(PREF_IDLE_VIDEO, uri.toString())?.apply()
+        view?.showToast("Screensaver video saved")
     }
 
     @Suppress("DEPRECATION")
@@ -973,7 +1031,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     // ---- Control Centre hooks (ControlCentreController) ----
     private var cc: ControlCentreController? = null
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, perms, results); cc?.onPermissionResult()
+        super.onRequestPermissionsResult(code, perms, results)
+        cc?.onPermissionResult()
+        if (code == REQUEST_IDLE_VIDEO_STORAGE) {
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) openMediaStoreScreensaverPicker()
+            else view?.showToast("Allow media access to browse local screensaver videos")
+        }
     }
 
     override fun exitPrototype() { if (!asHome) finish() }
@@ -1103,8 +1166,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val PREF_GIANT_CLOCK = "screensaver.giantClock"
         private const val PREF_IDLE_VIDEO = "screensaver.videoUri"
         private const val REQUEST_IDLE_VIDEO = 7204
+        private const val REQUEST_IDLE_VIDEO_STORAGE = 7205
+        private const val MAX_IDLE_VIDEO_CHOICES = 200
         private val HIDDEN_HOME_PACKAGES = setOf("com.retroarch", "com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
+
+        private fun formatVideoDuration(durationMs: Long): String {
+            val seconds = durationMs / 1000L
+            return if (seconds >= 3600L) "%d:%02d:%02d".format(seconds / 3600L, (seconds / 60L) % 60L, seconds % 60L)
+            else "%d:%02d".format(seconds / 60L, seconds % 60L)
+        }
 
         /** A HOME or Leanback-launcher intent makes this the launcher root: Back at the root then does nothing. */
         @JvmStatic fun isHomeLaunch(intent: Intent?): Boolean =
