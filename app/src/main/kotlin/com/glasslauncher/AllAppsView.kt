@@ -20,7 +20,15 @@ class AllAppsView(
     private val onLaunch: (App) -> Unit,
     private val onClose: () -> Unit,
 ) : View(context) {
-    data class App(val packageName: String, val label: String, val icon: Bitmap?, val accent: Int = 0xFF547096.toInt(), val banner: Bitmap? = null)
+    data class App(
+        val packageName: String,
+        val label: String,
+        val icon: Bitmap?,
+        val accent: Int = 0xFF547096.toInt(),
+        val banner: Bitmap? = null,
+        val category: String = "Utilities",
+        val firstInstallTime: Long = 0L,
+    )
 
     companion object {
         const val COLUMNS = 5
@@ -33,17 +41,36 @@ class AllAppsView(
         const val GAP_X = 28f
         const val GAP_Y = 24f
         const val ROW_STRIDE = CARD_H + GAP_Y
+        const val CATEGORY_TOP = 172f
+        const val CATEGORY_BOTTOM = 212f
+        private const val CATEGORY_HIT_BASE = -1000
         const val VISIBLE_ROWS = 4
         const val DEADZONE = 0.26f
         const val NAV_THROTTLE_MS = 175L
+        val CATEGORIES = arrayOf("All", "Streaming", "Music & Audio", "Games", "Utilities", "Recently Added", "A–Z")
+
+        fun classifyCategory(label: String, packageName: String, deviceCategory: Int = -1): String {
+            val value = (label + " " + packageName).lowercase(java.util.Locale.ROOT)
+                .replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+            fun hasAny(vararg terms: String) = terms.any { " $value ".contains(" $it ") }
+            if (deviceCategory == android.content.pm.ApplicationInfo.CATEGORY_GAME ||
+                hasAny("game", "games", "arcade", "emulator", "retroarch", "moonlight", "geforce now", "steam link")) return "Games"
+            if (hasAny("netflix", "youtube", "prime video", "disney", "plex", "stremio", "kodi", "hulu", "max", "paramount", "peacock", "tubi", "crunchyroll", "google tv", "apple tv")) return "Streaming"
+            if (hasAny("spotify", "music", "audio", "tidal", "deezer", "pandora", "podcast", "radio")) return "Music & Audio"
+            return "Utilities"
+        }
     }
 
-    private data class Item(val app: App, val title: String, val initials: String)
+    private data class Item(val app: App, val title: String)
 
     private val items = ArrayList<Item>()
+    private var allApps = emptyList<App>()
     private var countLabel = "0 apps"
     private var headerTitle = "All apps"
     private var pageLabels = emptyArray<String>()
+    private val categoryRects = Array(CATEGORIES.size) { RectF() }
+    private var categoryIndex = 0
+    private var categoryMode = false
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
     private val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -80,18 +107,36 @@ class AllAppsView(
 
     fun setApps(apps: List<App>, title: String = "All apps") {
         headerTitle = title
-        val sorted = apps.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        allApps = apps
+        categoryIndex = 0
+        categoryMode = false
+        rebuildItems()
+        invalidate()
+    }
+
+    private fun rebuildItems() {
+        val category = CATEGORIES[categoryIndex]
+        val filtered = when (category) {
+            "All", "A–Z", "Recently Added" -> allApps
+            else -> allApps.filter { it.category == category }
+        }
+        val sorted = if (category == "Recently Added") {
+            filtered.sortedWith(Comparator { a, b ->
+                val newestFirst = b.firstInstallTime.compareTo(a.firstInstallTime)
+                if (newestFirst != 0) newestFirst else String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label)
+            })
+        } else filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         items.clear()
         for (app in sorted) {
             val label = TextUtils.ellipsize(app.label, this.title, CARD_W - 148f, TextUtils.TruncateAt.END).toString()
-            items.add(Item(app, label, NativeHomeConfig.initials(app.label)))
+            items.add(Item(app, label))
         }
         val pageCount = (items.size + COLUMNS - 1) / COLUMNS
         countLabel = "$pageCount rows · ${items.size} apps"
         pageLabels = Array(pageCount) { page -> "${page + 1} / $pageCount" }
-        selected = selected.coerceIn(0, maxOf(0, items.lastIndex))
+        selected = 0
+        firstRow = 0
         ensureVisible()
-        invalidate()
     }
 
     fun show(isDark: Boolean) {
@@ -117,14 +162,16 @@ class AllAppsView(
                 keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { onClose(); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontal(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontal(1)
-            KeyEvent.KEYCODE_DPAD_UP -> moveVertical(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> moveVertical(1)
-            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_BUTTON_L1 -> movePage(-1)
-            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> movePage(1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1)
+            KeyEvent.KEYCODE_DPAD_UP -> if (!categoryMode && firstRow == 0 && selected / COLUMNS == 0) { categoryMode = true; invalidate() } else moveVertical(-1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (categoryMode) { categoryMode = false; invalidate() } else moveVertical(1)
+            KeyEvent.KEYCODE_PAGE_UP -> movePage(-1)
+            KeyEvent.KEYCODE_PAGE_DOWN -> movePage(1)
+            KeyEvent.KEYCODE_BUTTON_L1 -> selectCategory(categoryIndex - 1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> selectCategory(categoryIndex + 1)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_BUTTON_A -> launchSelected()
+            KeyEvent.KEYCODE_BUTTON_A -> if (categoryMode) { categoryMode = false; invalidate() } else launchSelected()
             else -> return false
         }
         return true
@@ -135,8 +182,8 @@ class AllAppsView(
         override fun run() {
             if (heldStickDir != 0 && isOpen()) {
                 when (heldStickDir) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontal(-1)
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontal(1)
+                    KeyEvent.KEYCODE_DPAD_LEFT -> if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1)
                     KeyEvent.KEYCODE_DPAD_UP -> moveVertical(-1)
                     KeyEvent.KEYCODE_DPAD_DOWN -> moveVertical(1)
                 }
@@ -151,7 +198,8 @@ class AllAppsView(
             val now = event.eventTime
             if (now - lastWheelAt >= 220L) {
                 lastWheelAt = now
-                moveVertical(if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) 1 else -1)
+                if (categoryMode) selectCategory(categoryIndex + if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) 1 else -1)
+                else moveVertical(if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) 1 else -1)
             }
             return true
         }
@@ -177,8 +225,8 @@ class AllAppsView(
             heldStickDir = dir
             removeCallbacks(stickRepeat)
             when (dir) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> moveHorizontal(-1)
-                KeyEvent.KEYCODE_DPAD_RIGHT -> moveHorizontal(1)
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1)
                 KeyEvent.KEYCODE_DPAD_UP -> moveVertical(-1)
                 KeyEvent.KEYCODE_DPAD_DOWN -> moveVertical(1)
             }
@@ -194,7 +242,9 @@ class AllAppsView(
             MotionEvent.ACTION_DOWN -> { downIndex = hit(event.x / scale, event.y / scale); return true }
             MotionEvent.ACTION_UP -> {
                 val index = hit(event.x / scale, event.y / scale)
-                if (index >= 0 && index == downIndex) { selected = index; ensureVisible(); launchSelected() }
+                if (index == downIndex && index <= CATEGORY_HIT_BASE && index > CATEGORY_HIT_BASE - CATEGORIES.size) {
+                    selectCategory(CATEGORY_HIT_BASE - index)
+                } else if (index >= 0 && index == downIndex) { selected = index; ensureVisible(); launchSelected() }
                 downIndex = -1
                 return true
             }
@@ -220,6 +270,7 @@ class AllAppsView(
         canvas.drawText(headerTitle, LEFT, 112f, header)
         meta.color = if (dark) 0xB8D4DCE8.toInt() else 0xFF4E5A69.toInt()
         canvas.drawText(countLabel, LEFT, 150f, meta)
+        drawCategories(canvas)
         if (items.isEmpty()) {
             meta.color = if (dark) Color.WHITE else 0xFF182231.toInt()
             canvas.drawText("No launchable apps found", LEFT, TOP + 60f, meta)
@@ -267,10 +318,7 @@ class AllAppsView(
             else {
                 fill.color = if (dark) 0xFF304255.toInt() else 0xFFE8EDF3.toInt()
                 canvas.drawRoundRect(icon, 20f, 20f, fill)
-                title.color = if (dark) Color.WHITE else 0xFF1D2B3B.toInt()
-                title.textAlign = Paint.Align.CENTER
-                canvas.drawText(items[index].initials, icon.centerX(), icon.centerY() + 10f, title)
-                title.textAlign = Paint.Align.LEFT
+                NativeIcons.grid(canvas, icon.centerX(), icon.centerY(), 20f, if (dark) Color.WHITE else 0xFF1D2B3B.toInt(), 1f)
             }
             title.color = if (dark) 0xFFF5F7FA.toInt() else 0xFF182231.toInt()
             canvas.drawText(items[index].title, x + 138f, y + 91f, title)
@@ -320,7 +368,49 @@ class AllAppsView(
 
     private fun launchSelected() { items.getOrNull(selected)?.app?.let(onLaunch) }
 
+    private fun selectCategory(index: Int) {
+        val next = index.coerceIn(0, CATEGORIES.lastIndex)
+        if (next == categoryIndex) return
+        categoryIndex = next
+        categoryMode = true
+        rebuildItems()
+        invalidate()
+    }
+
+    private fun drawCategories(canvas: Canvas) {
+        var x = LEFT
+        title.textSize = 18f
+        for (i in CATEGORIES.indices) {
+            val label = CATEGORIES[i]
+            val w = title.measureText(label) + 30f
+            categoryRects[i].set(x, CATEGORY_TOP, x + w, CATEGORY_BOTTOM)
+            val focused = categoryMode && i == categoryIndex
+            fill.color = when {
+                focused -> if (dark) Color.WHITE else 0xFF28364A.toInt()
+                i == categoryIndex -> if (dark) 0x665C718D else 0x2234475E
+                else -> if (dark) 0x331E2A3C else 0x11000000
+            }
+            canvas.drawRoundRect(categoryRects[i], 19f, 19f, fill)
+            stroke.strokeWidth = 1.2f
+            stroke.color = if (focused) (if (dark) 0xBFFFFFFF.toInt() else 0x9B28364A.toInt()) else if (dark) 0x24FFFFFF else 0x18000000
+            canvas.drawRoundRect(categoryRects[i], 19f, 19f, stroke)
+            title.textAlign = Paint.Align.CENTER
+            title.color = if (focused) (if (dark) 0xFF17202C.toInt() else Color.WHITE) else if (dark) 0xFFF1F4F8.toInt() else 0xFF263447.toInt()
+            canvas.drawText(label, categoryRects[i].centerX(), CATEGORY_TOP + 25f, title)
+            x += w + 12f
+        }
+        title.textAlign = Paint.Align.LEFT; title.textSize = 27f
+        meta.textAlign = Paint.Align.RIGHT; meta.textSize = 17f
+        meta.color = if (dark) 0x99D4DCE8.toInt() else 0xFF667181.toInt()
+        canvas.drawText("L1 / R1 · Change category", DESIGN_W - LEFT, CATEGORY_TOP + 25f, meta)
+        meta.textAlign = Paint.Align.LEFT; meta.textSize = 21f
+    }
+
     private fun hit(x: Float, y: Float): Int {
+        if (y >= CATEGORY_TOP && y <= CATEGORY_BOTTOM) {
+            for (i in categoryRects.indices) if (categoryRects[i].contains(x, y)) return CATEGORY_HIT_BASE - i
+            return -1
+        }
         if (x < LEFT || y < TOP) return -1
         val col = ((x - LEFT) / (CARD_W + GAP_X)).toInt()
         val row = ((y - TOP) / ROW_STRIDE).toInt() + firstRow

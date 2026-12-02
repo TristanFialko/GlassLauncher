@@ -62,7 +62,9 @@ class AppDiscovery(private val ctx: Context) {
         for (p in pm.getInstalledPackages(0)) {
             if (!launchable.contains(p.packageName)) continue
             val info = p.applicationInfo ?: throw IllegalStateException("no ApplicationInfo for " + p.packageName)
-            a.put(JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString()).put("show", true))
+            val deviceCategory = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) info.category else -1
+            a.put(JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString()).put("show", true)
+                .put("deviceCategory", deviceCategory).put("firstInstallTime", p.firstInstallTime))
         }
     }
 

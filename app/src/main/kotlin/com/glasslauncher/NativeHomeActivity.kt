@@ -55,6 +55,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val pm: ExecutorService = Executors.newSingleThreadExecutor()
     /** Immutable snapshot, id -> label in Android's order; replaced wholesale on every refresh. */
     @Volatile private var installed: Map<String, String> = emptyMap()
+    /** Category and install-time metadata used by the App Library and folders. */
+    @Volatile private var installedCatalogMetadata: Map<String, Pair<String, Long>> = emptyMap()
     @Volatile private var recent: RecentApp? = null
     private var prefs: SharedPreferences? = null
     private var activeProfile = "Tristan"
@@ -301,11 +303,18 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         try {
             val a = JSONArray(apps!!.installedAppsJson())
             val m = LinkedHashMap<String, String>()
+            val metadata = LinkedHashMap<String, Pair<String, Long>>()
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                if (o.optBoolean("show", true)) m[o.getString("id")] = o.optString("name")
+                if (o.optBoolean("show", true)) {
+                    val id = o.getString("id")
+                    val name = o.optString("name")
+                    m[id] = name
+                    metadata[id] = AllAppsView.classifyCategory(name, id, o.optInt("deviceCategory", -1)) to o.optLong("firstInstallTime", 0L)
+                }
             }
             installed = m
+            installedCatalogMetadata = metadata
             val drawerApps = ArrayList<AllAppsView.App>()
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
@@ -315,7 +324,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
                 val accent = if (bitmap != null) dominantAccent(bitmap, 0xFF547096.toInt()) else 0xFF547096.toInt()
                 val banner = loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f)
-                drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner))
+                val (category, firstInstallTime) = metadata[pkg] ?: ("Utilities" to 0L)
+                drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
             }
             ui.post { allApps?.setApps(drawerApps) }
             apps?.warmIntents(m.keys)
@@ -577,7 +587,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val members = folder.ids.mapNotNull { id ->
                 val label = installed[id] ?: return@mapNotNull null
                 val icon = source.iconPng(id)?.let { NativeArt.decodeBytes(it, 96, 96) }
-                AllAppsView.App(id, label, icon)
+                val (category, firstInstallTime) = installedCatalogMetadata[id] ?: ("Utilities" to 0L)
+                AllAppsView.App(id, label, icon, category = category, firstInstallTime = firstInstallTime)
             }
             ui.post { drawer.setApps(members, folder.name); drawer.show(view?.dark ?: true) }
         }

@@ -208,7 +208,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
         val pillCx = profCx - 66f
         fill.color = Color.argb((240 * mix).toInt(), 255, 255, 255)
         c.drawCircle(pillCx, hy, 26f, fill)
-        NativeIcons.sliders(c, pillCx, hy, 15f, 0xFF171B24.toInt(), mix)
+        NativeIcons.controlCentre(c, pillCx, hy, 15f, 0xFF171B24.toInt(), mix)
 
         text.textAlign = Paint.Align.RIGHT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
         text.textSize = 40f
@@ -283,7 +283,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
                 val hasSub = subLines[i].isNotEmpty() && subLines[i][0].isNotEmpty()
                 val topY = if (hasSub || hasBar) y + h * .43f else y + h * .55f
                 setText(semi, 24f, (245 + 10 * f) * a, Color.WHITE)
-                c.drawText(CcLogic.TITLES[i], txX, topY, text)
+                val tileTitle = if (i == CcLogic.T_WIFI && t.icon == CcIcon.ETHERNET) "Ethernet" else CcLogic.TITLES[i]
+                c.drawText(tileTitle, txX, topY, text)
                 if (t.value.isNotEmpty() && i == CcLogic.T_VOL) {
                     text.textAlign = Paint.Align.RIGHT
                     setText(semi, 20f, 209 * a, Color.WHITE)
@@ -320,15 +321,15 @@ class NativeControlCentre(private val home: NativeHomeView) {
             CcIcon.ETHERNET -> NativeIcons.ethernet(c, cx, cy, s, ink, a)
             CcIcon.BLUETOOTH -> NativeIcons.bluetooth(c, cx, cy, s, ink, a, true)
             CcIcon.BLUETOOTH_OFF -> NativeIcons.bluetooth(c, cx, cy, s, ink, a, false)
-            CcIcon.VOLUME -> NativeIcons.airplay(c, cx, cy, s, ink, a)
+            CcIcon.VOLUME -> NativeIcons.speaker(c, cx, cy, s, ink, a, false)
             CcIcon.VOLUME_MUTED -> NativeIcons.speaker(c, cx, cy, s, ink, a, true)
             CcIcon.SLEEP -> NativeIcons.timer(c, cx, cy, s, ink, a)
             CcIcon.CONTROLLER -> NativeIcons.gamepad(c, cx, cy, s, ink, a)
             CcIcon.ACCESSIBILITY -> NativeIcons.accessibility(c, cx, cy, s, ink, a)
-            CcIcon.PROFILES -> NativeIcons.personLock(c, cx, cy, s, ink, a)
+            CcIcon.PROFILES -> NativeIcons.personCircle(c, cx, cy, s, ink, a)
             CcIcon.SETTINGS -> NativeIcons.gear(c, cx, cy, s, ink, a)
             CcIcon.SEARCH -> NativeIcons.search(c, cx, cy, s, ink, a)
-            CcIcon.THEME -> NativeIcons.moon(c, cx, cy, s, ink, a)
+            CcIcon.THEME -> if (home.dark) NativeIcons.moon(c, cx, cy, s, ink, a) else NativeIcons.sun(c, cx, cy, s, ink, a)
             else -> NativeIcons.device(c, cx, cy, s, ink, a)
         }
     }

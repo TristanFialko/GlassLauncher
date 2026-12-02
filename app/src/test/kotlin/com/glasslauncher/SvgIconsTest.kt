@@ -41,7 +41,7 @@ class SvgIconsTest {
     @Test fun everyIconParsesAndUnknownKeysFallBackToSettings() {
         for ((k, shapes) in SvgIcons.ICONS) assertTrue(k, shapes.isNotEmpty() && shapes.all { it.cmds.isNotEmpty() })
         assertEquals(SvgIcons.ICONS.getValue("settings"), SvgIcons.shapes("nope"))
-        for (k in listOf("search", "controls", "wifi", "bluetooth", "volume", "themeDark", "device", "display", "settings", "apps", "storage", "clock", "keyboard", "access", "backspace", "shift", "shiftOn"))
+        for (k in listOf("search", "controls", "wifi", "ethernet", "speaker.wave.2.fill", "moon.fill", "sun.max.fill", "timer", "gamecontroller.fill", "accessibility", "person.crop.circle", "magnifyingglass", "power", "bluetooth", "volume", "themeDark", "device", "display", "settings", "apps", "storage", "clock", "keyboard", "access", "backspace", "shift", "shiftOn"))
             assertTrue(k, SvgIcons.ICONS.containsKey(k))
     }
 
