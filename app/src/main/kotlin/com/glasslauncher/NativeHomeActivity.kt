@@ -681,7 +681,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 .distinct()
         }
         val pins = HomePins.normalize(candidates, snapshot.keys, capacity)
-        if (saved == null || pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
+        if (saved != null && pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
         return pins
     }
 
