@@ -112,9 +112,22 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;34.0.0"
+      # The historical baseline has its own Gradle version/configuration. Cache its dependencies too so repeat CI
+      # runs don't redownload the old Android plugin graph from Maven Central and hit its rate limits.
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build baseline debug APK
         # The baseline pins a JDK 25 daemon, which only breaks release lint; the debug build is unaffected.
-        run: chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+        shell: bash
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon assembleDebug; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Baseline build attempt $attempt failed; retrying after Maven Central's transient rate limit."
+              sleep $((attempt * 10))
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: glasslauncher-baseline-1.5-debug-apk
