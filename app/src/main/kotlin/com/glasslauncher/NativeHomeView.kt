@@ -745,6 +745,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             c.save()
             c.scale(k, k)
             drawBackdrop(c)
+            if (aerialPreviewMode) {
+                c.restore()
+                return
+            }
             val uiFade = 1f - idleMix
             if (uiFade > 0.01f) {
                 val layer = uiFade < 1f
@@ -764,6 +768,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroBitmap: Bitmap? = null
     private var heroTitle: String? = null
     private var heroSub: String? = null
+    private var aerialPreviewMode = false
     var videoActive = false
         private set
     var idleMode = false
@@ -772,6 +777,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var aIdle: ValueAnimator? = null
 
     fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
+    fun setAerialPreviewMode(active: Boolean) { aerialPreviewMode = active; invalidate() }
 
     fun setIdle(idle: Boolean) {
         if (idleMode == idle) return

@@ -45,6 +45,7 @@ class TvOsSettingsView(
     private var dark = true
     private var aerialPreview = false
     private var aerialIndex = 0
+    private var aerialPreviewId: String? = null
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
     var statusProvider: ((Int, Int) -> String?)? = null
@@ -52,6 +53,8 @@ class TvOsSettingsView(
     init { isFocusable = true; isFocusableInTouchMode = true }
 
     fun show(themeDark: Boolean, initialKind: String = "main") {
+        aerialPreview = false
+        aerialPreviewId = null
         dark = themeDark
         category = when (initialKind) {
             "profiles" -> 1
@@ -81,14 +84,23 @@ class TvOsSettingsView(
     fun beginAerialPreview(currentId: String?) {
         val items = AerialCatalog.ITEMS
         aerialIndex = items.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        aerialPreviewId = items.getOrNull(aerialIndex)?.id
         aerialPreview = true
         invalidate()
     }
 
     fun setAerialItems(currentId: String?) {
-        if (aerialPreview) aerialIndex = AerialCatalog.ITEMS.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        if (aerialPreview) {
+            val id = aerialPreviewId ?: currentId
+            aerialIndex = AerialCatalog.ITEMS.indexOfFirst { it.id == id }.coerceAtLeast(0)
+            aerialPreviewId = AerialCatalog.ITEMS.getOrNull(aerialIndex)?.id
+        }
         invalidate()
     }
+
+    fun isAerialPreview() = aerialPreview
+    fun previewAerialId(): String? = if (aerialPreview) aerialPreviewId else null
+    fun endAerialPreview() { aerialPreview = false; aerialPreviewId = null; invalidate() }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
@@ -97,20 +109,24 @@ class TvOsSettingsView(
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
                     aerialPreview = false
+                    aerialPreviewId = null
                     onAction("Wallpaper", "Cancel")
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     aerialIndex = (aerialIndex - 1 + items.size) % items.size
+                    aerialPreviewId = items[aerialIndex].id
                     onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     aerialIndex = (aerialIndex + 1) % items.size
+                    aerialPreviewId = items[aerialIndex].id
                     onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (event.repeatCount == 0) {
                         val selected = items.getOrNull(aerialIndex) ?: return true
                         aerialPreview = false
+                        aerialPreviewId = null
                         onAction("Wallpaper", "Apply:${selected.id}")
                     }
                 }

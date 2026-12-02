@@ -36,6 +36,7 @@ import java.util.concurrent.Executors
  */
 class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    private val aerialExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
     private var view: NativeHomeView? = null
     private var allApps: AllAppsView? = null
@@ -46,6 +47,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var mediaPlayer: android.media.MediaPlayer? = null
     private var videoSurface: android.view.Surface? = null
     private var currentVideoUrl: String? = null
+    private var videoGeneration = 0
+    @Volatile private var previewAerialId: String? = null
     private val idleRunnable = Runnable { view?.setIdle(true) }
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
@@ -164,10 +167,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).videoUrl?.let { startAerialVideo(it) }
             }
             if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
-            worker.execute {
-                AerialCatalog.refreshLatest()
-                val selectedId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
-                ui.post { settingsView?.setAerialItems(selectedId) }
+            aerialExecutor.execute {
+                val store = prefs ?: return@execute
+                val selectedId = store.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+                AerialCatalog.restoreCached(store)
+                ui.post {
+                    settingsView?.setAerialItems(selectedId)
+                    if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
+                }
+                AerialCatalog.refreshLatest(store) { previewAerialId ?: selectedId }
+                ui.post {
+                    settingsView?.setAerialItems(selectedId)
+                    if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
+                }
             }
             initSounds(c)
             val dark0 = v.dark
@@ -477,10 +489,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun closeProfileSwitcher() { profileView?.visibility = View.GONE; view?.requestFocus() }
-    private fun closeSettingsScreen() { settingsView?.visibility = View.GONE; view?.requestFocus() }
+    private fun closeSettingsScreen() {
+        if (settingsView?.isAerialPreview() == true) cancelAerialPreview()
+        settingsView?.visibility = View.GONE
+        view?.requestFocus()
+    }
 
     private fun openSettingsScreen(kind: String) {
         val home = view ?: return
+        if (settingsView?.isAerialPreview() == true) cancelAerialPreview()
         search?.close(); allApps?.visibility = View.GONE; profileView?.visibility = View.GONE; storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         settingsView?.show(home.dark, kind)
@@ -489,10 +506,20 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
-            option == "Preview & Select Aerial Wallpaper" -> settingsView?.beginAerialPreview(prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id))
-            category == "Wallpaper" && option.startsWith("Preview:") -> previewAerial(option.removePrefix("Preview:"))
+            option == "Preview & Select Aerial Wallpaper" -> {
+                val id = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+                previewAerialId = id
+                settingsView?.beginAerialPreview(id)
+                view?.setAerialPreviewMode(true)
+                syncAerialPlayback(id)
+            }
+            category == "Wallpaper" && option.startsWith("Preview:") -> {
+                val id = option.removePrefix("Preview:")
+                previewAerialId = id
+                previewAerial(id)
+            }
             category == "Wallpaper" && option.startsWith("Apply:") -> applyAerial(option.removePrefix("Apply:"))
-            category == "Wallpaper" && option == "Cancel" -> previewAerial(prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id) ?: AerialCatalog.ITEMS.first().id)
+            category == "Wallpaper" && option == "Cancel" -> cancelAerialPreview()
             option == "Toggle TMDB / Top Movies Hero" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", false) ?: false)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
@@ -524,12 +551,36 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun previewAerial(id: String) {
         val background = AerialCatalog.byId(id)
-        if (background.videoUrl == null) stopAerialVideo() else startAerialVideo(background.videoUrl)
+        if (background.videoUrl == null) {
+            stopAerialVideo()
+            currentVideoUrl = null
+        } else if (currentVideoUrl != background.videoUrl || mediaPlayer == null) startAerialVideo(background.videoUrl)
+    }
+
+    private fun syncAerialPlayback(id: String?) {
+        val background = AerialCatalog.byId(id)
+        if (background.videoUrl == null) {
+            if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
+            currentVideoUrl = null
+        } else if (background.videoUrl != currentVideoUrl || mediaPlayer == null) {
+            startAerialVideo(background.videoUrl)
+        }
+    }
+
+    private fun cancelAerialPreview() {
+        val selectedId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id) ?: AerialCatalog.ITEMS.first().id
+        settingsView?.endAerialPreview()
+        previewAerialId = null
+        view?.setAerialPreviewMode(false)
+        syncAerialPlayback(selectedId)
     }
 
     private fun applyAerial(id: String) {
         val selected = AerialCatalog.byId(id)
         prefs?.edit()?.putString("glass.bgId", selected.id)?.apply()
+        settingsView?.endAerialPreview()
+        previewAerialId = null
+        view?.setAerialPreviewMode(false)
         previewAerial(selected.id)
         settingsView?.show(view?.dark ?: true, "display")
         view?.showToast("Wallpaper selected: ${selected.title}")
@@ -631,24 +682,43 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         currentVideoUrl = url
         val surf = videoSurface ?: return
         stopAerialVideo()
+        val generation = videoGeneration
+        val player = android.media.MediaPlayer()
+        mediaPlayer = player
         try {
-            mediaPlayer = android.media.MediaPlayer().apply {
-                setSurface(surf)
-                setDataSource(url)
-                isLooping = true
-                setVolume(0f, 0f)
-                setOnPreparedListener { mp -> mp.start(); ui.post { view?.setVideoActive(true) } }
-                setOnErrorListener { _, _, _ -> ui.post { view?.setVideoActive(false) }; true }
-                prepareAsync()
+            player.setSurface(surf)
+            player.setDataSource(url)
+            player.isLooping = true
+            player.setVolume(0f, 0f)
+            player.setOnPreparedListener { mp ->
+                if (generation != videoGeneration || mediaPlayer !== mp) { try { mp.release() } catch (_: Throwable) {}; return@setOnPreparedListener }
+                try { mp.start(); view?.setVideoActive(true) } catch (_: Throwable) { stopAerialVideo() }
             }
+            player.setOnErrorListener { mp, _, _ ->
+                if (generation == videoGeneration && mediaPlayer === mp) {
+                    mediaPlayer = null
+                    try { mp.release() } catch (_: Throwable) {}
+                    view?.setVideoActive(false)
+                }
+                true
+            }
+            player.prepareAsync()
         } catch (_: Throwable) {
-            view?.setVideoActive(false)
+            if (generation == videoGeneration && mediaPlayer === player) {
+                mediaPlayer = null
+                try { player.release() } catch (_: Throwable) {}
+                view?.setVideoActive(false)
+            }
         }
     }
 
     private fun stopAerialVideo() {
-        try { mediaPlayer?.release() } catch (_: Throwable) {}
+        videoGeneration++
+        val oldPlayer = mediaPlayer
         mediaPlayer = null
+        try { oldPlayer?.setOnPreparedListener(null) } catch (_: Throwable) {}
+        try { oldPlayer?.setOnErrorListener(null) } catch (_: Throwable) {}
+        try { oldPlayer?.release() } catch (_: Throwable) {}
         view?.setVideoActive(false)
     }
 
@@ -858,6 +928,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         ui.removeCallbacks(packageRefresh)
         if (receiverOn) { receiverOn = false; try { unregisterReceiver(packageReceiver) } catch (e: IllegalArgumentException) { Log.w(TAG, "receiver", e) } }
         searchExec.shutdownNow()
+        aerialExecutor.shutdownNow()
         worker.shutdownNow()
         pm.shutdownNow()
         sounds?.release()
