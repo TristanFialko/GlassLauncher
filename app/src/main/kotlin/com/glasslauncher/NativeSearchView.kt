@@ -74,7 +74,7 @@ class NativeSearchView(
         val EASE = PathInterpolator(.2f, .8f, .2f, 1f)         // --ease
         private val CSS_EASE = PathInterpolator(.25f, .1f, .25f, 1f)
         private const val OPEN_MS = 420L
-        private val HINTS = arrayOf("OK" to "Select", "Left" to "Results", "Back" to "Close")
+        private val HINTS = arrayOf("×" to "Select", "□" to "Delete", "△" to "Space", "○" to "Close", "L1/R1" to "Switch")
         private val MEDIUM = NativeTypography.medium
         private val REGULAR = NativeTypography.regular
         private val BOLD = NativeTypography.bold
@@ -255,7 +255,11 @@ class NativeSearchView(
             a.cancel()
             if (animate) { t = 0f; a.start() } else { t = 1f; from = -1 }
         }
-        fun amt(id: Int): Float = if (id == to) 1f else 0f
+        fun amt(id: Int): Float = when (id) {
+            to -> t.coerceIn(0f, 1f)
+            from -> 1f - t.coerceIn(0f, 1f)
+            else -> 0f
+        }
         fun cancel() { a.cancel() }
     }
     private val keyFocus = FocusAnim(85)
@@ -382,7 +386,8 @@ class NativeSearchView(
         if (what and (SearchController.FOCUS or SearchController.KEYS or SearchController.OPEN) != 0) syncFocus(what and SearchController.OPEN == 0)
         if (what and SearchController.PRESS != 0) {
             // Subtle key press feedback without flashing the whole key white
-            pressRow = controller.kb.row; pressIdx = controller.kb.index; pressUntil = 0L
+            pressRow = controller.kb.row; pressIdx = controller.kb.index
+            pressUntil = SystemClock.uptimeMillis() + 130L
         }
         invalidate()
     }
@@ -666,8 +671,13 @@ class NativeSearchView(
         val base = if (shiftOn) gKeyShift else if (key.fn) gKeyFn else gKey
         m.setTranslate(0f, y); base.setLocalMatrix(m); pFill.shader = base
         c.drawRoundRect(r, 27f, 27f, pFill)
-        pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
+        if (amt > 0f && !shiftOn) {
+            pFill.shader = null
+            pFill.color = Color.argb((54 * amt).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, 27f, 27f, pFill)
+        }
         pFill.shader = null
+        pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
         if (amt > 0f) {
             // Smooth translucent Liquid Glass pill instead of a bright white flash
             pFill.color = Color.argb((74 * amt).toInt(), 255, 255, 255)
@@ -687,6 +697,7 @@ class NativeSearchView(
             c.drawText(labels[ri][i], cx, cy - (fm.ascent + fm.descent) / 2, tp)
         }
         c.restore()
+        if (pressed && now < pressUntil) postInvalidateOnAnimation()
     }
 
     private fun drawHint(c: Canvas) {

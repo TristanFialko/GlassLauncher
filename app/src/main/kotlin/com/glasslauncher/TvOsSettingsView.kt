@@ -23,7 +23,7 @@ class TvOsSettingsView(
         private val OPTIONS = arrayOf(
             arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
-            arrayOf("Toggle Light / Dark Appearance", "Preview & Select Aerial Wallpaper"),
+            arrayOf("Toggle Light / Dark Appearance", "Preview & Select Aerial Wallpaper", "Toggle Giant Liquid Glass Clock", "Choose Local Screensaver Video", "Use Aerial Wallpaper for Screensaver"),
             arrayOf("Sound Settings", "Volume"),
             arrayOf("Change Wi-Fi Network...", "Bluetooth"),
             arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
@@ -105,6 +105,7 @@ class TvOsSettingsView(
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
         if (aerialPreview) {
+            if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1 || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
             val items = AerialCatalog.ITEMS
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
@@ -112,12 +113,12 @@ class TvOsSettingsView(
                     aerialPreviewId = null
                     onAction("Wallpaper", "Cancel")
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> {
                     aerialIndex = (aerialIndex - 1 + items.size) % items.size
                     aerialPreviewId = items[aerialIndex].id
                     onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
                 }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1 -> {
                     aerialIndex = (aerialIndex + 1) % items.size
                     aerialPreviewId = items[aerialIndex].id
                     onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
@@ -144,6 +145,13 @@ class TvOsSettingsView(
             KeyEvent.KEYCODE_DPAD_DOWN -> if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { pane = 0; option = 0 }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { pane = 1; option = 0 }
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (event.repeatCount == 0) {
+                    val delta = if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
+                    category = (category + delta + CATEGORIES.size) % CATEGORIES.size
+                    option = option.coerceAtMost(OPTIONS[category].lastIndex)
+                }
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) {
                     if (pane == 0) { pane = 1; option = 0 }
@@ -169,7 +177,7 @@ class TvOsSettingsView(
             canvas.drawText(selected?.title ?: "Apple TV Aerial", W / 2f, H - 212f, title)
             hint.color = 0xE6FFFFFF.toInt(); hint.textAlign = Paint.Align.CENTER
             canvas.drawText("${aerialIndex + 1} of ${AerialCatalog.ITEMS.size} · ${selected?.subtitle.orEmpty()}", W / 2f, H - 162f, hint)
-            canvas.drawText("‹   ›  Preview     OK  Apply     Back  Cancel", W / 2f, H - 98f, hint)
+            canvas.drawText("← / L1     → / R1  Preview     ×  Apply     ○  Cancel", W / 2f, H - 98f, hint)
             hint.textAlign = Paint.Align.LEFT
             canvas.restore()
             return
@@ -241,7 +249,7 @@ class TvOsSettingsView(
         }
 
         hint.color = if (dark) 0x99E4EAF2.toInt() else 0xFF566273.toInt()
-        canvas.drawText(if (pane == 0) "OK to open · Circle to close" else "OK to select · Circle to go back", rx + 12f, 956f, hint)
+        canvas.drawText("× · Select     ○ · Back     L1 / R1 · Categories", rx + 12f, 956f, hint)
         canvas.restore()
     }
 

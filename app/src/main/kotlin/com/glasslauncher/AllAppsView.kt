@@ -19,6 +19,7 @@ class AllAppsView(
     context: Context,
     private val onLaunch: (App) -> Unit,
     private val onClose: () -> Unit,
+    private val onTogglePin: (App) -> Boolean = { false },
 ) : View(context) {
     data class App(
         val packageName: String,
@@ -71,6 +72,7 @@ class AllAppsView(
     private val categoryRects = Array(CATEGORIES.size) { RectF() }
     private var categoryIndex = 0
     private var categoryMode = false
+    private val pinnedIds = HashSet<String>()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
     private val title = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -104,6 +106,8 @@ class AllAppsView(
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
+
+    fun setPinnedIds(ids: Collection<String>) { pinnedIds.clear(); pinnedIds.addAll(ids); invalidate() }
 
     fun setApps(apps: List<App>, title: String = "All apps") {
         headerTitle = title
@@ -158,18 +162,19 @@ class AllAppsView(
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
-        if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+        if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_BUTTON_Y || keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
                 keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { onClose(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU -> { if (event.repeatCount == 0) toggleSelectedPin(); return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1)
             KeyEvent.KEYCODE_DPAD_UP -> if (!categoryMode && firstRow == 0 && selected / COLUMNS == 0) { categoryMode = true; invalidate() } else moveVertical(-1)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (categoryMode) { categoryMode = false; invalidate() } else moveVertical(1)
             KeyEvent.KEYCODE_PAGE_UP -> movePage(-1)
             KeyEvent.KEYCODE_PAGE_DOWN -> movePage(1)
-            KeyEvent.KEYCODE_BUTTON_L1 -> selectCategory(categoryIndex - 1)
-            KeyEvent.KEYCODE_BUTTON_R1 -> selectCategory(categoryIndex + 1)
+            KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) selectCategory(categoryIndex - 1) }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) selectCategory(categoryIndex + 1) }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
             KeyEvent.KEYCODE_BUTTON_A -> if (categoryMode) { categoryMode = false; invalidate() } else launchSelected()
             else -> return false
@@ -289,6 +294,14 @@ class AllAppsView(
         meta.textAlign = Paint.Align.RIGHT
         if (pageLabels.isNotEmpty()) canvas.drawText(pageLabels[firstRow], DESIGN_W - LEFT, 108f, meta)
         meta.textAlign = Paint.Align.LEFT
+        val selectedApp = items.getOrNull(selected)?.app
+        if (headerTitle == "All apps" && selectedApp != null) {
+            meta.textAlign = Paint.Align.CENTER
+            meta.color = if (dark) 0xB8D4DCE8.toInt() else 0xFF4E5A69.toInt()
+            val pinAction = if (selectedApp.packageName in pinnedIds) "Unpin from Home" else "Pin to Home"
+            canvas.drawText("△ / Options · $pinAction    × · Open    ○ · Back", DESIGN_W / 2f, DESIGN_H - 52f, meta)
+            meta.textAlign = Paint.Align.LEFT
+        }
         canvas.restore()
     }
 
@@ -367,6 +380,13 @@ class AllAppsView(
     }
 
     private fun launchSelected() { items.getOrNull(selected)?.app?.let(onLaunch) }
+
+    private fun toggleSelectedPin() {
+        if (headerTitle != "All apps") return
+        val app = items.getOrNull(selected)?.app ?: return
+        if (onTogglePin(app)) pinnedIds.add(app.packageName) else pinnedIds.remove(app.packageName)
+        invalidate()
+    }
 
     private fun selectCategory(index: Int) {
         val next = index.coerceIn(0, CATEGORIES.lastIndex)

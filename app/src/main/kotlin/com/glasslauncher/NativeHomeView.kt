@@ -136,6 +136,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     @JvmField var dockShadow: Bitmap? = null
     @JvmField var tileShadow: Bitmap? = null
     @JvmField var clock = ""
+    @JvmField var idleClock = "12:00"
     @JvmField var date = ""
     @JvmField var ccTime = ""
     private var toast: String? = null
@@ -223,6 +224,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var maskGrad: LinearGradient? = null
     private val pSheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pShine = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pIdleClock = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+        textSize = 292f
+        letterSpacing = -.025f
+        setShadowLayer(24f, 0f, 5f, 0x55FFFFFF)
+    }
+    private val pIdleDate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = NativeTypography.medium
+        textSize = 28f
+        letterSpacing = .04f
+    }
     private val r = RectF()
     private val lm = Matrix()
     private val tiltMatrix = Matrix()
@@ -279,6 +291,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     fun tick() {
         val c = Calendar.getInstance()
         clock = HomeClock.clock(c)
+        idleClock = if (clock.length < 5) clock.padStart(5, '0') else clock
         date = HomeClock.date(c)
         ccTime = HomeClock.ccTime(c)
         val night = isNight(c)
@@ -348,7 +361,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (event.repeatCount == 0) openControlCentre()
                 return true
             }
-            if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_L1) { host.openSearch(); return true }
+            if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_L1) { if (event.repeatCount == 0) host.openSearch(); return true }
             if (zone == 1) return sidebarKey(code)
             if (zone == 2) {
                 when (code) {
@@ -417,7 +430,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun enterEdit() {
         if (zone != 0) { zone = 0; vpos = 0; col[0] = 0 }
         editMode = true; editSourceRow = vpos; editSourceCol = col[vpos]
-        showToast("Edit ${cfg.rows[vpos].cards[col[vpos]].name}: move to a slot and press OK")
+        showToast("Edit ${cfg.rows[vpos].cards[col[vpos]].name}: move to a slot · × Drop · ○ Cancel")
         invalidate()
     }
 
@@ -428,8 +441,36 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     private fun persistLayout() { host.persistHomeLayout(NativeHomeConfig.encode(cfg)) }
 
+    fun homeAppSlotCount(): Int = cfg.rows.sumOf { row -> row.cards.count { it.action.isEmpty() || it.action == "empty_slot" } }
+
+    fun setPinnedApps(apps: List<AllAppsView.App>) {
+        var appIndex = 0
+        for (ri in cfg.rows.indices) for (ci in cfg.rows[ri].cards.indices) {
+            val card = cfg.rows[ri].cards[ci]
+            if (card.action.isNotEmpty() && card.action != "empty_slot") continue
+            val app = apps.getOrNull(appIndex++)
+            if (app == null) {
+                card.name = "Add App"; card.id = ""; card.match = ""; card.action = "empty_slot"
+                card.ids.clear(); card.icon = ""; card.dark = ""; card.placeholder = true; card.useAppIcon = false
+                artLight[ri][ci] = null; artDark[ri][ci] = null; cardIcon[ri][ci] = null
+                labels[ri][ci] = card.name
+                continue
+            }
+            val keepArtwork = !card.placeholder && card.action.isEmpty() && card.id == app.packageName
+            card.name = app.label; card.id = app.packageName; card.action = ""; card.match = ""
+            card.ids.clear(); card.placeholder = false; card.accent = app.accent
+            if (!keepArtwork) {
+                card.icon = ""; card.dark = ""; card.useAppIcon = true
+                artLight[ri][ci] = null; artDark[ri][ci] = null
+            }
+            cardIcon[ri][ci] = app.icon
+            labels[ri][ci] = card.name
+        }
+        invalidate()
+    }
+
     private fun reorder(sr: Int, sc: Int, tr: Int, tc: Int) {
-        if (sc !in cfg.rows[tr].cards.indices || tc !in cfg.rows[sr].cards.indices) {
+        if (sc !in cfg.rows[sr].cards.indices || tc !in cfg.rows[tr].cards.indices) {
             showToast("That row has no matching card slot"); cancelEdit(); return
         }
         val a = cfg.rows[sr].cards[sc]; cfg.rows[sr].cards[sc] = cfg.rows[tr].cards[tc]; cfg.rows[tr].cards[tc] = a
@@ -749,6 +790,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 c.restore()
                 return
             }
+            if (idleMix > .005f && giantIdleClockEnabled) drawIdleClock(c)
             val uiFade = 1f - idleMix
             if (uiFade > 0.01f) {
                 val layer = uiFade < 1f
@@ -775,6 +817,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         private set
     private var idleMix = 0f
     private var aIdle: ValueAnimator? = null
+    var giantIdleClockEnabled = true
+        private set
 
     fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
     fun setAerialPreviewMode(active: Boolean) { aerialPreviewMode = active; invalidate() }
@@ -783,6 +827,30 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (idleMode == idle) return
         idleMode = idle
         aIdle = anim(aIdle, idleMix, if (idle) 1f else 0f, 650, EASE, Setter { idleMix = it })
+    }
+
+    fun setGiantIdleClockEnabled(enabled: Boolean) {
+        if (giantIdleClockEnabled == enabled) return
+        giantIdleClockEnabled = enabled
+        invalidate()
+    }
+
+    private fun drawIdleClock(c: Canvas) {
+        val alpha = idleMix.coerceIn(0f, 1f)
+        val x = 86f; val y = 208f; val w = 820f; val h = 590f
+        drawGlass(c, x, y, w, h, 66f, if (darkMix >= .5f) blurDark else blurLight)
+        r.set(x, y, x + w, y + h)
+        pFill.shader = null
+        pFill.color = Color.argb((36 * alpha).toInt(), 210, 226, 245)
+        c.drawRoundRect(r, 66f, 66f, pFill)
+        pStroke.shader = null; pStroke.style = Paint.Style.STROKE; pStroke.strokeWidth = 1.6f
+        pStroke.color = Color.argb((138 * alpha).toInt(), 255, 255, 255)
+        r.inset(.8f, .8f); c.drawRoundRect(r, 65f, 65f, pStroke); r.inset(-.8f, -.8f)
+        pIdleClock.color = Color.argb((222 * alpha).toInt(), 255, 255, 255)
+        c.drawText(idleClock, x + 58f, y + 374f, pIdleClock)
+        pIdleDate.color = Color.argb((197 * alpha).toInt(), 244, 248, 255)
+        c.drawText(date, x + 72f, y + 454f, pIdleDate)
+        pStroke.style = Paint.Style.STROKE
     }
 
     fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) {

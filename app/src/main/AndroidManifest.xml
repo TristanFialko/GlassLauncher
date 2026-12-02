@@ -37,7 +37,8 @@
         <package android:name="com.android.tv.settings"/>
         <package android:name="com.android.settings"/>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Glass Launcher" android:usesCleartextTraffic="true" android:allowBackup="false">
+    <application android:theme="@style/AppTheme" android:label="Glass Launcher" android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config" android:allowBackup="false">
         <!-- N6: the native UI is the only activity and the HOME / Leanback launcher entry. No WebView exists in this APK
              (enforced by tools/audit/apk_audit.py in CI). It keeps its own process (:native): benchmarks, gfxinfo/meminfo
              tooling and the instrumented tests address com.glasslauncher:native, and Rust/JNI has only been validated

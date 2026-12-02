@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Bundle
@@ -48,8 +49,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var videoSurface: android.view.Surface? = null
     private var currentVideoUrl: String? = null
     private var videoGeneration = 0
+    private var idleVideoOverride = false
     @Volatile private var previewAerialId: String? = null
-    private val idleRunnable = Runnable { view?.setIdle(true) }
+    private val idleRunnable = Runnable { enterIdleScreensaver() }
     private var cfg: NativeHomeConfig? = null
     private var apps: AppDiscovery? = null
     private var sys: SystemControls? = null
@@ -60,6 +62,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     @Volatile private var installed: Map<String, String> = emptyMap()
     /** Category and install-time metadata used by the App Library and folders. */
     @Volatile private var installedCatalogMetadata: Map<String, Pair<String, Long>> = emptyMap()
+    @Volatile private var appCatalog: List<AllAppsView.App> = emptyList()
+    @Volatile private var homePins: List<String> = emptyList()
+    @Volatile private var homeArtworkReady = false
     @Volatile private var recent: RecentApp? = null
     private var prefs: SharedPreferences? = null
     private var activeProfile = "Tristan"
@@ -109,10 +114,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val savedTheme = prefs?.getBoolean(themeKey(activeProfile), v.dark)
             if (savedTheme != null && savedTheme != v.dark) v.setDark(savedTheme)
             view = v
+            v.setGiantIdleClockEnabled(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
             val drawer = AllAppsView(this, onLaunch = { app ->
                 closeAllApps()
                 launchApp(app.packageName, app.label)
-            }, onClose = { closeAllApps() })
+            }, onClose = { closeAllApps() }, onTogglePin = { app -> toggleHomePin(app) })
             drawer.visibility = View.GONE
             allApps = drawer
             cc = ControlCentreController(this, v, sys!!, settings!!, worker, ui) { playNav() }
@@ -129,6 +135,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) "On" else "Off"
                     cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
                     cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).title
+                    cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
+                    cat == 2 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
+                    cat == 2 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already using Aerial" else "Custom video selected"
                     cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
                 }
@@ -175,7 +184,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     settingsView?.setAerialItems(selectedId)
                     if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
                 }
-                AerialCatalog.refreshLatest(store) { previewAerialId ?: selectedId }
+                val loaded = AerialCatalog.refreshLatest(store) { previewAerialId ?: selectedId }
+                Log.i(TAG, "Apple Aerial catalog refresh=$loaded items=${AerialCatalog.ITEMS.size}")
                 ui.post {
                     settingsView?.setAerialItems(selectedId)
                     if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
@@ -225,7 +235,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             Log.i(TAG, "assets ready")
         } catch (t: Throwable) {
             Log.e(TAG, "assets", t)
-        } finally { Trace.endSection() }
+        } finally {
+            Trace.endSection()
+            ui.post { homeArtworkReady = true; applyHomePins() }
+        }
     }
 
     private fun loadArt(cfg: NativeHomeConfig, view: NativeHomeView, dark: Boolean) {
@@ -342,7 +355,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val (category, firstInstallTime) = metadata[pkg] ?: ("Utilities" to 0L)
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
             }
-            ui.post { allApps?.setApps(drawerApps) }
+            appCatalog = drawerApps
+            homePins = resolveHomePins(m, drawerApps)
+            val currentPins = homePins
+            ui.post {
+                allApps?.setApps(drawerApps)
+                allApps?.setPinnedIds(currentPins)
+                applyHomePins()
+            }
             apps?.warmIntents(m.keys)
         } catch (t: Throwable) {
             // like the WebView when the bridge fails: an empty list, so launches still try the configured id
@@ -475,6 +495,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     override fun persistHomeLayout(json: String) {
         prefs?.edit()?.putString(layoutKey(activeProfile), json)?.apply()
+        if (loaded) {
+            val config = try { NativeHomeConfig.parse(json) } catch (_: Exception) { null } ?: return
+            val order = config.rows.flatMap { row -> row.cards.filter { it.action.isEmpty() && !it.placeholder && it.id.isNotBlank() }.map { it.id } }
+            homePins = HomePins.normalize(order, installed.keys, view?.homeAppSlotCount() ?: order.size)
+            prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
+            allApps?.setPinnedIds(homePins)
+        }
     }
 
     override fun activeProfileName(): String = activeProfile
@@ -513,6 +540,17 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 view?.setAerialPreviewMode(true)
                 syncAerialPlayback(id)
             }
+            option == "Toggle Giant Liquid Glass Clock" -> {
+                val next = !(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
+                prefs?.edit()?.putBoolean(PREF_GIANT_CLOCK, next)?.apply()
+                view?.setGiantIdleClockEnabled(next)
+                view?.showToast(if (next) "Giant Liquid Glass Clock enabled" else "Giant Liquid Glass Clock disabled")
+            }
+            option == "Choose Local Screensaver Video" -> openScreensaverVideoPicker()
+            option == "Use Aerial Wallpaper for Screensaver" -> {
+                prefs?.edit()?.remove(PREF_IDLE_VIDEO)?.apply()
+                view?.showToast("Aerial wallpaper will play when the screensaver starts")
+            }
             category == "Wallpaper" && option.startsWith("Preview:") -> {
                 val id = option.removePrefix("Preview:")
                 previewAerialId = id
@@ -528,7 +566,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
             option == "Reset Home Layout" -> {
-                val edit = prefs?.edit()?.remove(layoutKey(activeProfile))
+                val edit = prefs?.edit()?.remove(layoutKey(activeProfile))?.remove(pinsKey(activeProfile))
                 if (activeProfile == "Tristan") edit?.remove(PREF_LAYOUT)
                 edit?.apply(); recreate()
             }
@@ -542,7 +580,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option == "Date & Time" -> openSystemSettings("datetime")
             option == "Controller Shortcuts" -> {
                 val svc = if (GlassControllerService.isRunning()) "OS-wide DS4 ON" else "Enable in Accessibility"
-                view?.showToast("PS: Home · Hold PS: Sleep TV · R1/Options: Controls · L1: Search · $svc")
+                view?.showToast("× Select · ○ Back · △ Search (Pin in All Apps) · L1 Search · R1 / Options Controls · Hold PS Sleep TV · $svc")
             }
             option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust")
             option == "Volume" -> view?.showToast("Use Left / Right on Audio in Control Centre or TV remote")
@@ -621,8 +659,55 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun layoutKey(profile: String) = "layout.profile.$profile"
+    private fun pinsKey(profile: String) = "home.pins.profile.$profile"
     private fun recentKey(profile: String) = "recent.profile.$profile"
     private fun themeKey(profile: String) = "theme.profile.$profile"
+
+    private fun resolveHomePins(snapshot: Map<String, String>, catalog: List<AllAppsView.App>): List<String> {
+        val config = cfg ?: return emptyList()
+        val capacity = config.rows.sumOf { row -> row.cards.count { it.action.isEmpty() || it.action == "empty_slot" } }
+        val key = pinsKey(activeProfile)
+        val saved = prefs?.getString(key, null)
+        val candidates = if (saved != null) {
+            try { val array = JSONArray(saved); (0 until array.length()).map { array.optString(it) } } catch (_: Exception) { emptyList() }
+        } else {
+            val defaults = config.rows.flatMap { it.cards }
+                .filter { it.action.isEmpty() && !it.placeholder }
+                .mapNotNull { NativeHomeConfig.resolve(it, snapshot) }
+                .distinct().toMutableList()
+            catalog.filter { it.category != "Utilities" }
+                .sortedWith(compareBy<AllAppsView.App> { it.category }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+                .forEach { if (it.packageName !in defaults) defaults.add(it.packageName) }
+            defaults
+        }
+        val pins = HomePins.normalize(candidates, snapshot.keys, capacity)
+        if (saved == null || pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
+        return pins
+    }
+
+    private fun applyHomePins() {
+        if (!homeArtworkReady) return
+        val home = view ?: return
+        val pinned = homePins.toHashSet()
+        home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
+        val config = cfg ?: return
+        if (!pm.isShutdown) pm.execute { try { loadCardIcons(config, home) } catch (t: Throwable) { Log.w(TAG, "pinned home icons", t) } }
+    }
+
+    private fun toggleHomePin(app: AllAppsView.App): Boolean {
+        val current = homePins
+        val next = HomePins.toggle(current, app.packageName, installed.keys, view?.homeAppSlotCount() ?: 0)
+        if (next == null) {
+            if (app.packageName !in current) view?.showToast("Home is full. Unpin an app first.")
+            return app.packageName in current
+        }
+        homePins = next
+        prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(next).toString())?.apply()
+        allApps?.setPinnedIds(next)
+        applyHomePins()
+        view?.showToast(if (app.packageName in next) "${app.label} pinned to Home" else "${app.label} removed from Home")
+        return app.packageName in next
+    }
 
     private fun normalizeHomeConfig(config: NativeHomeConfig) {
         val row = config.rows.getOrNull(1) ?: return
@@ -687,7 +772,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         mediaPlayer = player
         try {
             player.setSurface(surf)
-            player.setDataSource(url)
+            val mediaUri = Uri.parse(url)
+            if (mediaUri.scheme == "content" || mediaUri.scheme == "file") player.setDataSource(this, mediaUri)
+            else player.setDataSource(url)
             player.isLooping = true
             player.setVolume(0f, 0f)
             player.setOnPreparedListener { mp ->
@@ -699,6 +786,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     mediaPlayer = null
                     try { mp.release() } catch (_: Throwable) {}
                     view?.setVideoActive(false)
+                    restoreIdleVideoFallback()
                 }
                 true
             }
@@ -708,6 +796,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 mediaPlayer = null
                 try { player.release() } catch (_: Throwable) {}
                 view?.setVideoActive(false)
+                restoreIdleVideoFallback()
             }
         }
     }
@@ -722,9 +811,68 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         view?.setVideoActive(false)
     }
 
+    private fun restoreIdleVideoFallback() {
+        if (!idleVideoOverride || view?.idleMode != true) return
+        idleVideoOverride = false
+        syncAerialPlayback(prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id))
+    }
+
     private fun resetIdleTimer() {
         ui.removeCallbacks(idleRunnable)
         if (probe == null) ui.postDelayed(idleRunnable, 5 * 60_000L)
+    }
+
+    private fun enterIdleScreensaver() {
+        val home = view ?: return
+        home.setIdle(true)
+        val uri = prefs?.getString(PREF_IDLE_VIDEO, null)?.takeIf { it.isNotBlank() } ?: return
+        idleVideoOverride = true
+        startAerialVideo(uri)
+    }
+
+    private fun leaveIdleScreensaver() {
+        val home = view ?: return
+        if (!home.idleMode) return
+        home.setIdle(false)
+        if (idleVideoOverride) {
+            idleVideoOverride = false
+            val selected = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+            syncAerialPlayback(selected)
+        }
+    }
+
+    private fun openScreensaverVideoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/mp4", "video/quicktime"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, REQUEST_IDLE_VIDEO) }
+        catch (_: Throwable) { view?.showToast("A video picker is not available on this device") }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IDLE_VIDEO || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Throwable) { null }.orEmpty().lowercase(java.util.Locale.ROOT)
+        val mime = try { contentResolver.getType(uri)?.lowercase(java.util.Locale.ROOT) } catch (_: Throwable) { null }
+        val supported = name.endsWith(".mp4") || name.endsWith(".mov") || mime == "video/mp4" || mime == "video/quicktime"
+        if (!supported) { view?.showToast("Choose an MP4 or MOV video"); return }
+        try {
+            val flags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Throwable) {
+            // Some providers grant a durable document URI without exposing persistable-permission support.
+        }
+        prefs?.edit()?.putString(PREF_IDLE_VIDEO, uri.toString())?.apply()
+        view?.showToast("Screensaver video saved")
     }
 
     private fun openAllApps() {
@@ -866,7 +1014,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val volumeKey = e.keyCode == KeyEvent.KEYCODE_VOLUME_UP || e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || e.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
         resetIdleTimer()
         if (view?.idleMode == true) {
-            if (e.action == KeyEvent.ACTION_DOWN) view?.setIdle(false)
+            if (e.action == KeyEvent.ACTION_DOWN) leaveIdleScreensaver()
             return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && volumeKey) cc?.onVolumeKey()
@@ -952,6 +1100,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val PREF_LAYOUT = "layout.default"
         private const val PREF_PROFILES = "profiles"
         private const val PREF_ACTIVE_PROFILE = "profile.active"
+        private const val PREF_GIANT_CLOCK = "screensaver.giantClock"
+        private const val PREF_IDLE_VIDEO = "screensaver.videoUri"
+        private const val REQUEST_IDLE_VIDEO = 7204
         private val HIDDEN_HOME_PACKAGES = setOf("com.retroarch", "com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
 

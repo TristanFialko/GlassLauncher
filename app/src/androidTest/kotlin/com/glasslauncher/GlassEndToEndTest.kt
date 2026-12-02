@@ -3,6 +3,7 @@ package com.glasslauncher
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.security.NetworkSecurityPolicy
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,6 +42,14 @@ class GlassEndToEndTest {
             }
             return a.toString()
         }
+    }
+
+    /** Apple legacy media endpoints get the narrow HTTP exception; cleartext remains denied for all other hosts. */
+    @Test fun appleAerialCleartextIsHostScoped() {
+        val policy = NetworkSecurityPolicy.getInstance()
+        assertTrue(policy.isCleartextTrafficPermitted("sylvan.apple.com"))
+        assertTrue(policy.isCleartextTrafficPermitted("a1.phobos.apple.com"))
+        assertTrue(!policy.isCleartextTrafficPermitted("example.com"))
     }
 
     /** Glass 2.0 app discovery (3 package-wide queries) must return exactly what the 1.5 per-package algorithm returned. */

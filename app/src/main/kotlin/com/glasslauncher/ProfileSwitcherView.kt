@@ -61,6 +61,8 @@ class ProfileSwitcherView(
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> selected = (selected - 1).coerceAtLeast(0)
             KeyEvent.KEYCODE_DPAD_RIGHT -> selected = (selected + 1).coerceAtMost(profiles.size)
+            KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) selected = (selected - 1).coerceAtLeast(0) }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) selected = (selected + 1).coerceAtMost(profiles.size) }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return true
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) if (selected == profiles.size) onAdd() else onSelect(profiles[selected])
@@ -131,7 +133,7 @@ class ProfileSwitcherView(
         }
         label.textAlign = Paint.Align.LEFT
         hint.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF596574.toInt()
-        canvas.drawText("← / → to choose     OK to switch     Circle to close", px1 + 48f, 492f, hint)
+        canvas.drawText("← / → or L1 / R1 · Choose     × · Switch     ○ · Close", px1 + 48f, 492f, hint)
         canvas.restore()
     }
 }
