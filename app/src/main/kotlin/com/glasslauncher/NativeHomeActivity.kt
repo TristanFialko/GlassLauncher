@@ -360,7 +360,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
             }
             appCatalog = drawerApps
-            homePins = resolveHomePins(m, drawerApps)
+            homePins = resolveHomePins(m)
             val currentPins = homePins
             ui.post {
                 allApps?.setApps(drawerApps)
@@ -667,7 +667,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun recentKey(profile: String) = "recent.profile.$profile"
     private fun themeKey(profile: String) = "theme.profile.$profile"
 
-    private fun resolveHomePins(snapshot: Map<String, String>, catalog: List<AllAppsView.App>): List<String> {
+    private fun resolveHomePins(snapshot: Map<String, String>): List<String> {
         val config = cfg ?: return emptyList()
         val capacity = config.rows.sumOf { row -> row.cards.count { it.action.isEmpty() || it.action == "empty_slot" } }
         val key = pinsKey(activeProfile)
@@ -675,14 +675,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val candidates = if (saved != null) {
             try { val array = JSONArray(saved); (0 until array.length()).map { array.optString(it) } } catch (_: Exception) { emptyList() }
         } else {
-            val defaults = config.rows.flatMap { it.cards }
+            config.rows.flatMap { it.cards }
                 .filter { it.action.isEmpty() && !it.placeholder }
                 .mapNotNull { NativeHomeConfig.resolve(it, snapshot) }
-                .distinct().toMutableList()
-            catalog.filter { it.category != "Utilities" }
-                .sortedWith(compareBy<AllAppsView.App> { it.category }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-                .forEach { if (it.packageName !in defaults) defaults.add(it.packageName) }
-            defaults
+                .distinct()
         }
         val pins = HomePins.normalize(candidates, snapshot.keys, capacity)
         if (saved == null || pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
@@ -692,6 +688,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
+        // Keep the shipped home cards unchanged until the user edits their pin set.
+        // Otherwise an empty first-run pin list turns every configured card into "Add App".
+        if (prefs?.contains(pinsKey(activeProfile)) != true) return
         val pinned = homePins.toHashSet()
         home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
         val config = cfg ?: return
