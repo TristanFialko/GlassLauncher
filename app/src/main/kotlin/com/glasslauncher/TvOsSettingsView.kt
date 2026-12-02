@@ -23,7 +23,7 @@ class TvOsSettingsView(
         private val OPTIONS = arrayOf(
             arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
-            arrayOf("Toggle Light / Dark Appearance", "Choose Aerial / Background", "Toggle Animated Background"),
+            arrayOf("Toggle Light / Dark Appearance", "Preview & Select Aerial Wallpaper"),
             arrayOf("Sound Settings", "Volume"),
             arrayOf("Change Wi-Fi Network...", "Bluetooth"),
             arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
@@ -43,6 +43,8 @@ class TvOsSettingsView(
     private var option = 0
     private var pane = 0
     private var dark = true
+    private var aerialPreview = false
+    private var aerialIndex = 0
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
     var statusProvider: ((Int, Int) -> String?)? = null
@@ -76,8 +78,47 @@ class TvOsSettingsView(
 
     fun isOpen() = visibility == VISIBLE
 
+    fun beginAerialPreview(currentId: String?) {
+        val items = AerialCatalog.ITEMS
+        aerialIndex = items.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        aerialPreview = true
+        invalidate()
+    }
+
+    fun setAerialItems(currentId: String?) {
+        if (aerialPreview) aerialIndex = AerialCatalog.ITEMS.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        invalidate()
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
+        if (aerialPreview) {
+            val items = AerialCatalog.ITEMS
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    aerialPreview = false
+                    onAction("Wallpaper", "Cancel")
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    aerialIndex = (aerialIndex - 1 + items.size) % items.size
+                    onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    aerialIndex = (aerialIndex + 1) % items.size
+                    onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (event.repeatCount == 0) {
+                        val selected = items.getOrNull(aerialIndex) ?: return true
+                        aerialPreview = false
+                        onAction("Wallpaper", "Apply:${selected.id}")
+                    }
+                }
+                else -> return true
+            }
+            invalidate()
+            return true
+        }
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
                 if (pane == 1) { pane = 0; invalidate(); return true }
@@ -103,6 +144,20 @@ class TvOsSettingsView(
         val scale = width / W
         val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
+
+        if (aerialPreview) {
+            fill.color = Color.argb((96 * p).toInt(), 5, 8, 16)
+            canvas.drawRect(0f, 0f, W, H, fill)
+            val selected = AerialCatalog.ITEMS.getOrNull(aerialIndex)
+            title.color = Color.WHITE; title.textSize = 43f
+            canvas.drawText(selected?.title ?: "Apple TV Aerial", W / 2f, H - 212f, title)
+            hint.color = 0xE6FFFFFF.toInt(); hint.textAlign = Paint.Align.CENTER
+            canvas.drawText("${aerialIndex + 1} of ${AerialCatalog.ITEMS.size} · ${selected?.subtitle.orEmpty()}", W / 2f, H - 162f, hint)
+            canvas.drawText("‹   ›  Preview     OK  Apply     Back  Cancel", W / 2f, H - 98f, hint)
+            hint.textAlign = Paint.Align.LEFT
+            canvas.restore()
+            return
+        }
 
         rect.set(0f, 0f, W, H)
         home.drawBlurBackdrop(canvas, rect, 0f, 0f, 0f, p)

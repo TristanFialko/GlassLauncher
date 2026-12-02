@@ -770,10 +770,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         private set
     private var idleMix = 0f
     private var aIdle: ValueAnimator? = null
-    var animatedBg = false
-        private set
-    private var bgPhase = 0f
-    private var aBg: ValueAnimator? = null
 
     fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
 
@@ -781,25 +777,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (idleMode == idle) return
         idleMode = idle
         aIdle = anim(aIdle, idleMix, if (idle) 1f else 0f, 650, EASE, Setter { idleMix = it })
-    }
-
-    fun setAnimatedBg(enabled: Boolean) {
-        animatedBg = enabled
-        if (enabled) {
-            if (aBg == null) {
-                aBg = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 14000L
-                    repeatCount = ValueAnimator.INFINITE
-                    repeatMode = ValueAnimator.REVERSE
-                    addUpdateListener { bgPhase = it.animatedValue as Float; if (animatedBg) invalidate() }
-                }
-            }
-            if (aBg?.isRunning != true) aBg?.start()
-        } else {
-            aBg?.cancel()
-            bgPhase = 0f
-        }
-        invalidate()
     }
 
     fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) {
@@ -815,8 +792,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val wl = wallLight
         val wd = wallDark
         val hb = heroBitmap
-        val pad = if (animatedBg) 24f * bgPhase else 0f
-        r.set(-pad, -pad * 0.56f, W + pad, H + pad * 0.56f)
+        r.set(0f, 0f, W, H)
         if (hb != null) {
             c.drawBitmap(hb, null, r, pBmp)
             c.drawRect(0f, 0f, W, H, pShade)
@@ -826,12 +802,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 pBmp.alpha = (255 * darkMix).toInt(); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
             }
             if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
-        }
-        if (animatedBg) {
-            pFill.color = Color.argb(38, 70, 145, 255)
-            c.drawCircle(W * (0.28f + 0.22f * bgPhase), H * (0.25f + 0.12f * bgPhase), 520f, pFill)
-            pFill.color = Color.argb(30, 175, 95, 255)
-            c.drawCircle(W * (0.78f - 0.18f * bgPhase), H * (0.68f - 0.14f * bgPhase), 460f, pFill)
         }
     }
 

@@ -126,7 +126,6 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) "On" else "Off"
                     cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
                     cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).title
-                    cat == 2 && opt == 2 -> if (v.animatedBg) "On" else "Off"
                     cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
                 }
@@ -161,11 +160,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             setContentView(root)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
-            if (probe == null && prefs?.getBoolean("glass.animatedBg", false) == true) v.setAnimatedBg(true)
             if (probe == null) {
                 AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).videoUrl?.let { startAerialVideo(it) }
             }
             if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
+            worker.execute {
+                AerialCatalog.refreshLatest()
+                val selectedId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+                ui.post { settingsView?.setAerialItems(selectedId) }
+            }
             initSounds(c)
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
@@ -486,20 +489,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
-            option == "Choose Aerial / Background" -> {
-                val cur = AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai"))
-                val nextIdx = (AerialCatalog.ITEMS.indexOfFirst { it.id == cur.id } + 1) % AerialCatalog.ITEMS.size
-                val next = AerialCatalog.ITEMS[nextIdx]
-                prefs?.edit()?.putString("glass.bgId", next.id)?.apply()
-                if (next.videoUrl != null) startAerialVideo(next.videoUrl) else stopAerialVideo()
-                view?.showToast("Background: ${next.title}")
-            }
-            option == "Toggle Animated Background" -> view?.let {
-                val next = !it.animatedBg
-                it.setAnimatedBg(next)
-                prefs?.edit()?.putBoolean("glass.animatedBg", next)?.apply()
-                it.showToast(if (next) "Animated Liquid Glass background enabled" else "Animated background disabled")
-            }
+            option == "Preview & Select Aerial Wallpaper" -> settingsView?.beginAerialPreview(prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id))
+            category == "Wallpaper" && option.startsWith("Preview:") -> previewAerial(option.removePrefix("Preview:"))
+            category == "Wallpaper" && option.startsWith("Apply:") -> applyAerial(option.removePrefix("Apply:"))
+            category == "Wallpaper" && option == "Cancel" -> previewAerial(prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id) ?: AerialCatalog.ITEMS.first().id)
             option == "Toggle TMDB / Top Movies Hero" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", false) ?: false)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
@@ -527,6 +520,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust")
             option == "Volume" -> view?.showToast("Use Left / Right on Audio in Control Centre or TV remote")
         }
+    }
+
+    private fun previewAerial(id: String) {
+        val background = AerialCatalog.byId(id)
+        if (background.videoUrl == null) stopAerialVideo() else startAerialVideo(background.videoUrl)
+    }
+
+    private fun applyAerial(id: String) {
+        val selected = AerialCatalog.byId(id)
+        prefs?.edit()?.putString("glass.bgId", selected.id)?.apply()
+        previewAerial(selected.id)
+        settingsView?.show(view?.dark ?: true, "display")
+        view?.showToast("Wallpaper selected: ${selected.title}")
     }
 
     private fun openSystemSettings(kind: String) {
