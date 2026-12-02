@@ -40,9 +40,14 @@ class AppDiscovery(private val ctx: Context) {
      * by three package-wide queries (the categories getLeanbackLaunchIntentForPackage / getLaunchIntentForPackage
      * resolve) instead of up to three Binder calls per installed package. A failure returns what was gathered so far.
      */
-    fun installedAppsJson(): String {
+    fun installedAppsJson(): String = installedAppsJson(includeCatalogMetadata = false)
+
+    /** Catalog snapshot for launcher surfaces that need category and install-time metadata. */
+    fun installedAppsCatalogJson(): String = installedAppsJson(includeCatalogMetadata = true)
+
+    private fun installedAppsJson(includeCatalogMetadata: Boolean): String {
         val a = JSONArray()
-        try { addInstalledApps(a) } catch (e: Exception) { }
+        try { addInstalledApps(a, includeCatalogMetadata) } catch (e: Exception) { }
         return a.toString()
     }
 
@@ -51,20 +56,21 @@ class AppDiscovery(private val ctx: Context) {
     @Throws(Exception::class)
     fun installedAppsJsonOrThrow(): String {
         val a = JSONArray()
-        addInstalledApps(a)
+        addInstalledApps(a, includeCatalogMetadata = false)
         return a.toString()
     }
 
     @Suppress("DEPRECATION")
-    private fun addInstalledApps(a: JSONArray) {
+    private fun addInstalledApps(a: JSONArray, includeCatalogMetadata: Boolean) {
         val pm = ctx.packageManager
         val launchable = launchablePackages(pm)
         for (p in pm.getInstalledPackages(0)) {
             if (!launchable.contains(p.packageName)) continue
             val info = p.applicationInfo ?: throw IllegalStateException("no ApplicationInfo for " + p.packageName)
             val deviceCategory = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) info.category else -1
-            a.put(JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString()).put("show", true)
-                .put("deviceCategory", deviceCategory).put("firstInstallTime", p.firstInstallTime))
+            val app = JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString()).put("show", true)
+            if (includeCatalogMetadata) app.put("deviceCategory", deviceCategory).put("firstInstallTime", p.firstInstallTime)
+            a.put(app)
         }
     }
 

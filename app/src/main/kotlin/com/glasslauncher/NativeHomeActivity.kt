@@ -304,7 +304,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun loadInstalled() {
         Trace.beginSection("Glass:nativeInstalledApps")
         try {
-            val a = JSONArray(apps!!.installedAppsJson())
+            val a = JSONArray(apps!!.installedAppsCatalogJson())
             val m = LinkedHashMap<String, String>()
             val metadata = LinkedHashMap<String, Pair<String, Long>>()
             for (i in 0 until a.length()) {

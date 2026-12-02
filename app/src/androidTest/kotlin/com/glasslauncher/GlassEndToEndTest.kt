@@ -64,6 +64,28 @@ class GlassEndToEndTest {
         assertTrue(JSONArray(current).length() > 0)
     }
 
+    /** Launcher catalog metadata is available separately without changing the legacy Search/parity JSON contract. */
+    @Test fun appDiscoveryCatalogIncludesMetadataAndPreservesLegacyFields() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val discovery = AppDiscovery(ctx)
+        val legacy = JSONArray(discovery.installedAppsJson())
+        val catalog = JSONArray(discovery.installedAppsCatalogJson())
+        assertEquals(legacy.length(), catalog.length())
+        assertTrue("no launchable apps in catalog", catalog.length() > 0)
+        for (i in 0 until catalog.length()) {
+            val app = catalog.getJSONObject(i)
+            val old = legacy.getJSONObject(i)
+            assertEquals(old.getString("id"), app.getString("id"))
+            assertEquals(old.getString("name"), app.getString("name"))
+            assertEquals(old.getBoolean("show"), app.getBoolean("show"))
+            assertTrue("legacy JSON unexpectedly exposes deviceCategory", !old.has("deviceCategory"))
+            assertTrue("legacy JSON unexpectedly exposes firstInstallTime", !old.has("firstInstallTime"))
+            assertTrue("missing deviceCategory for ${app.getString("id")}", app.has("deviceCategory"))
+            assertTrue("missing firstInstallTime for ${app.getString("id")}", app.has("firstInstallTime"))
+            assertTrue(app.getLong("firstInstallTime") >= 0L)
+        }
+    }
+
     /** Native icon path: every launchable app's icon encodes to PNG off the UI thread. Measurement plus a sanity check. */
     @Test fun nativeIconsEncode() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
