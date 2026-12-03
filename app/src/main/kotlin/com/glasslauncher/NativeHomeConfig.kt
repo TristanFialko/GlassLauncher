@@ -34,8 +34,9 @@ class NativeHomeConfig {
     @JvmField val rows = ArrayList<Row>()
     /** apps.js ICON_OVERRIDES: package id -> image path (visual only). */
     @JvmField val overrides = LinkedHashMap<String, String>()
-    @JvmField var wallpaperLight = "wallpaper.jpg"
-    @JvmField var wallpaperDark = "wallpaper2.jpg"
+    // Backdrops are streamed Apple Aerials. Empty values intentionally prevent legacy static art from returning.
+    @JvmField var wallpaperLight = ""
+    @JvmField var wallpaperDark = ""
     @JvmField var soundEnabled = true
     @JvmField var soundVolume = 0.2f
     /** apps.js SOUND.keyVolume: on-screen keyboard typing sounds. */
@@ -85,8 +86,8 @@ class NativeHomeConfig {
             }
             val ov = o.optJSONObject("overrides")
             if (ov != null) for (key in ov.keys()) { val p = ov.optString(key); if (p.isNotEmpty()) c.overrides[key] = p }
-            c.wallpaperLight = o.optString("wallpaperLight", "wallpaper.jpg")
-            c.wallpaperDark = o.optString("wallpaperDark", "wallpaper2.jpg")
+            c.wallpaperLight = o.optString("wallpaperLight", "")
+            c.wallpaperDark = o.optString("wallpaperDark", "")
             c.soundEnabled = o.optBoolean("soundEnabled", true)
             c.soundVolume = o.optDouble("soundVolume", 0.2).toFloat()
             c.keyVolume = o.optDouble("keyVolume", 0.3).toFloat()

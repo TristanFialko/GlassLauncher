@@ -12,6 +12,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.KeyEvent
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 
 /**
  * Control Centre (S4) drawn natively: controlcentre.css geometry (right-hand panel 800 px wide, 32 px inset, 52 px
@@ -25,8 +28,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
         const val INSET = 32f
         const val PR = 52f
         const val TILE_R = 48f
-        private const val GRID_X = 38f      // border 1 + padding 32 + grid padding 5
-        private const val GRID_TOP = 148f
+        const val GRID_X = 38f
+        const val GRID_TOP = 148f
         private const val PAD_X = 24f
         private const val CHIP = 66f
         private const val TXT_GAP = 18f
@@ -34,8 +37,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
         private const val BIG = 0
         private const val WIDE = 1
         private const val MINI = 3
-        private val CLASS = intArrayOf(BIG, WIDE, WIDE, WIDE, WIDE, MINI, MINI, MINI, MINI)
-        private val SUB_LINES = intArrayOf(0, 1, 1, 1, 1, 0, 0, 0, 0)
+        private val CLASS = intArrayOf(BIG, WIDE, WIDE, WIDE, WIDE, MINI, MINI, MINI)
+        private val SUB_LINES = intArrayOf(0, 1, 1, 1, 1, 0, 0, 0)
     }
 
     var isOpen = false
@@ -54,7 +57,6 @@ class NativeControlCentre(private val home: NativeHomeView) {
         CcTile("Off", "Timer off", false, CcIcon.SLEEP),
         CcTile("", "", false, CcIcon.CONTROLLER),
         CcTile("", "", false, CcIcon.ACCESSIBILITY),
-        CcTile("", "", false, CcIcon.PROFILES),
         CcTile("", "", false, CcIcon.SEARCH),
     )
     private val subLines = Array(CcLogic.COUNT) { arrayOf("") }
@@ -73,8 +75,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
     private val focusSheen = LinearGradient(0f, 0f, 300f, 210f, 0x4AFFFFFF, 0x29FFFFFF, Shader.TileMode.CLAMP)
     private val lm = Matrix()
     private val r = RectF()
-    private var aSel: ValueAnimator? = null
-    private val setSel = NativeHomeView.Setter { selAmt = it }
+    private var selectionSpring: SpringAnimation? = null
+    private val selectionValue = FloatValueHolder(1f)
     private var tintColor = 0
     private var tintFilter: PorterDuffColorFilter? = null
 
@@ -175,7 +177,13 @@ class NativeControlCentre(private val home: NativeHomeView) {
     private fun selectNav(to: Int) {
         sel = to
         home.host.playNav()
-        aSel = home.anim(aSel, 0f, 1f, 115, NativeHomeView.EASE, setSel)
+        selectionSpring?.cancel()
+        selectionValue.value = 0f
+        selectionSpring = SpringAnimation(selectionValue).apply {
+            spring = SpringForce(1f).setStiffness(SpringForce.STIFFNESS_MEDIUM).setDampingRatio(.62f)
+            addUpdateListener { _, value, _ -> selAmt = value; home.invalidate() }
+            animateToFinalPosition(1f)
+        }
     }
 
     // ---------------- drawing ----------------
@@ -184,35 +192,13 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, scrim)
         val x = NativeHomeView.W - INSET - PW + (1f - mix) * (PW + INSET + 60)
         val y = INSET
-        val h = GRID_TOP + CcLogic.rowY(3) + CcLogic.ROW_H[3] + 38f
         c.save()
         c.translate(x, y)
-        r.set(0f, 0f, PW, h)
-        home.drawBlurBackdrop(c, r, PR, x, y, mix)
-        fill.shader = null; fill.color = Color.argb((96 * mix).toInt(), 20, 24, 34)
-        c.drawRoundRect(r, PR, PR, fill)
-        fill.shader = panelSheen; fill.alpha = (180 * mix).toInt()
-        c.drawRoundRect(r, PR, PR, fill)
-        fill.shader = null
-        stroke.strokeWidth = 1.2f; stroke.color = Color.argb((64 * mix).toInt(), 255, 255, 255)
-        c.drawRoundRect(r, PR, PR, stroke)
-
-        // Top-right tvOS 27 header bar: Time, Home badge, active Control Centre pill, Profile initials
+        // Floating Control Centre controls sit directly over the active wallpaper.
         val hy = 72f
-        val profCx = PW - 64f
-        fill.color = Color.argb((196 * mix).toInt(), 64, 80, 108)
-        c.drawCircle(profCx, hy, 28f, fill)
-        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 20f; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
-        c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), profCx, hy + 7f, text)
-
-        val pillCx = profCx - 66f
-        fill.color = Color.argb((240 * mix).toInt(), 255, 255, 255)
-        c.drawCircle(pillCx, hy, 26f, fill)
-        NativeIcons.controlCentre(c, pillCx, hy, 15f, 0xFF171B24.toInt(), mix)
-
         text.textAlign = Paint.Align.RIGHT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
         text.textSize = 40f
-        c.drawText(home.ccTime, pillCx - 50f, hy + 13f, text)
+        c.drawText(home.ccTime, PW - 32f, hy + 13f, text)
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),
@@ -235,25 +221,12 @@ class NativeControlCentre(private val home: NativeHomeView) {
         val tw = if (cls == MINI) minOf(w, h) else w
         val radius = when (cls) { BIG -> 56f; WIDE -> h / 2f; else -> tw / 2f }
         r.set(tx, y, tx + tw, y + h)
-        lm.setTranslate(tx, y)
-        tileSheen.setLocalMatrix(lm); focusSheen.setLocalMatrix(lm)
-
-        if (cls == MINI && f > 0.05f) {
-            fill.shader = null
-            fill.color = Color.argb((242 * a * f).toInt(), 255, 255, 255)
-            c.drawRoundRect(r, radius, radius, fill)
-        } else {
-            fill.shader = tileSheen; fill.alpha = (235 * a * (1f - f * .5f)).toInt()
-            c.drawRoundRect(r, radius, radius, fill)
-            if (f > 0f) {
-                fill.shader = focusSheen; fill.alpha = (255 * a * f).toInt()
-                c.drawRoundRect(r, radius, radius, fill)
-            }
+        // The shape and refraction come from a LiquidGlassView behind this sharp content pass.
+        if (f > .01f) {
+            stroke.strokeWidth = 2.2f
+            stroke.color = Color.argb((190 * a * f).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, radius, radius, stroke)
         }
-        fill.shader = null
-        stroke.strokeWidth = 1.4f
-        stroke.color = Color.argb(((56 + 135 * f) * a).toInt(), 255, 255, 255)
-        c.drawRoundRect(r, radius, radius, stroke)
 
         val ink = if (cls == MINI && f > 0.5f) 0xFF171B24.toInt() else Color.WHITE
         when (cls) {

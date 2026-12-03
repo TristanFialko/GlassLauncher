@@ -36,5 +36,5 @@ object NativeIcons {
     fun device(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) = NativeSymbols.draw(c, "tv", cx, cy, s, color, alpha)
     fun ethernet(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) = NativeSymbols.draw(c, "ethernet", cx, cy, s, color, alpha)
     fun grid(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) = NativeSymbols.draw(c, "square.grid.2x2", cx, cy, s, color, alpha)
-    fun store(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) = NativeSymbols.draw(c, "bag", cx, cy, s, color, alpha)
+    fun store(c: Canvas, cx: Float, cy: Float, s: Float, color: Int, alpha: Float) = NativeSymbols.draw(c, "appstore", cx, cy, s, color, alpha)
 }

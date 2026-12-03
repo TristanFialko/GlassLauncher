@@ -38,20 +38,19 @@ object CcLogic {
     const val T_SLEEP = 4
     const val T_CTRL = 5
     const val T_ACCESS = 6
-    const val T_PROF = 7
-    const val T_SRCH = 8
-    const val COUNT = 9
+    const val T_SRCH = 7
+    const val COUNT = 8
 
     const val DOT = "  \u00b7  "
 
-    val IDS = arrayOf("power", "wifi", "theme", "vol", "sleep", "ctrl", "access", "prof", "srch")
-    val TITLES = arrayOf("Power Off", "Wi-Fi", "Dark Mode", "Audio", "Sleep Timer", "Controller", "Accessibility", "Profiles", "Search")
+    val IDS = arrayOf("power", "wifi", "theme", "vol", "sleep", "ctrl", "access", "srch")
+    val TITLES = arrayOf("Power Off", "Wi-Fi", "Dark Mode", "Audio", "Sleep Timer", "Controller", "Accessibility", "Search")
 
     /** Grid area per tile: row start, column start, row end, column end (1-based, end exclusive). */
     val AREA = arrayOf(
         intArrayOf(1, 1, 3, 3), intArrayOf(1, 3, 2, 5), intArrayOf(2, 3, 3, 5),
         intArrayOf(3, 1, 4, 3), intArrayOf(3, 3, 4, 5),
-        intArrayOf(4, 1, 5, 2), intArrayOf(4, 2, 5, 3), intArrayOf(4, 3, 5, 4), intArrayOf(4, 4, 5, 5),
+        intArrayOf(4, 1, 5, 2), intArrayOf(4, 2, 5, 3), intArrayOf(4, 3, 5, 4),
     )
     val ROW_H = floatArrayOf(136f, 136f, 126f, 126f)
     const val GAP = 20f
@@ -59,7 +58,7 @@ object CcLogic {
 
     fun colX(col0: Int): Float = col0 * (COL_W + GAP)
     fun rowY(row0: Int): Float { var y = 0f; for (r in 0 until row0) y += ROW_H[r] + GAP; return y }
-    fun tileX(i: Int): Float = colX(AREA[i][1] - 1)
+    fun tileX(i: Int): Float = if (i >= T_CTRL) 131f + colX(i - T_CTRL) else colX(AREA[i][1] - 1)
     fun tileY(i: Int): Float = rowY(AREA[i][0] - 1)
     fun tileW(i: Int): Float { val n = AREA[i][3] - AREA[i][1]; return n * COL_W + (n - 1) * GAP }
     fun tileH(i: Int): Float {

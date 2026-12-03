@@ -16,6 +16,7 @@ import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
@@ -28,6 +29,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.PathInterpolator
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import java.util.Calendar
 
 /**
@@ -64,10 +68,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         // ---- geometry (px at 1920x1080) ----
         const val W = 1920f
         const val H = 1080f
-        const val TILE_W = 260f
-        const val TILE_H = 156f
+        const val TILE_W = 272f
+        const val TILE_H = 153f
         const val TILE_R = 22f
-        const val GAP = 24f
+        const val GAP = 12f
         const val PAD_X = 72f
         const val PAD_Y = 24f
         const val DOCK_W = 1760f
@@ -132,6 +136,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     @JvmField val artDark: Array<Array<Bitmap?>> = Array(cfg.rows.size) { arrayOfNulls<Bitmap>(cfg.rows[it].cards.size) }
     /** Theme-independent card images (overrides / installed-app icons), already composited at tile size. */
     @JvmField val cardIcon: Array<Array<Bitmap?>> = Array(cfg.rows.size) { arrayOfNulls<Bitmap>(cfg.rows[it].cards.size) }
+    /** Catalog-sourced app marks for each background theme; native PackageManager art remains the offline fallback. */
+    @JvmField val cardLogoLight: Array<Array<Bitmap?>> = Array(cfg.rows.size) { arrayOfNulls<Bitmap>(cfg.rows[it].cards.size) }
+    @JvmField val cardLogoDark: Array<Array<Bitmap?>> = Array(cfg.rows.size) { arrayOfNulls<Bitmap>(cfg.rows[it].cards.size) }
+    /** Android TV's live 16:9 application banners, kept separate from square launcher icons. */
+    @JvmField val cardBanner: Array<Array<Bitmap?>> = Array(cfg.rows.size) { arrayOfNulls<Bitmap>(cfg.rows[it].cards.size) }
     private val labels: Array<Array<String>> = Array(cfg.rows.size) { r -> Array(cfg.rows[r].cards.size) { HomeArt.label(cfg.rows[r].cards[it]) } }
     @JvmField var dockShadow: Bitmap? = null
     @JvmField var tileShadow: Bitmap? = null
@@ -180,14 +189,18 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var shine = 1f
     private var btnAmt = 1f
     private var ccMix = 0f
+    private var profileSwitcherOpen = false
     private var toastMix = 0f
     private var aDark: ValueAnimator? = null
     private var aScroll: ValueAnimator? = null
-    private var aFocus: ValueAnimator? = null
+    private var focusSpring: SpringAnimation? = null
+    private var tiltSpring: SpringAnimation? = null
+    private var ccSpring: SpringAnimation? = null
+    private val focusValue = FloatValueHolder(1f)
+    private val tiltValue = FloatValueHolder(0f)
+    private val ccValue = FloatValueHolder(0f)
     private var aShine: ValueAnimator? = null
     private var aBtn: ValueAnimator? = null
-    private var aTilt: ValueAnimator? = null
-    private var aCc: ValueAnimator? = null
     private var aToast: ValueAnimator? = null
     private var aScrollTarget = 0f
     /** The theme flipped but its wallpaper is still being decoded: the crossfade starts in [wallpaperLoaded]. */
@@ -214,6 +227,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     private val pBmp = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val posterClipPath = Path()
     private val pFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pStroke = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pText = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -224,17 +238,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var maskGrad: LinearGradient? = null
     private val pSheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pShine = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pIdleClock = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-        textSize = 292f
-        letterSpacing = -.025f
-        setShadowLayer(24f, 0f, 5f, 0x55FFFFFF)
-    }
-    private val pIdleDate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = NativeTypography.medium
-        textSize = 28f
-        letterSpacing = .04f
-    }
+    /** The screensaver clock is drawn by a glyph-masked LiquidGlassView over the live Aerial backdrop. */
+    var idleClockOverlay: ((String, Boolean, Float) -> Unit)? = null
     private val r = RectF()
     private val lm = Matrix()
     private val tiltMatrix = Matrix()
@@ -296,12 +301,14 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         ccTime = HomeClock.ccTime(c)
         val night = isNight(c)
         if (night != autoNight) { autoNight = night; setDark(night) }
+        syncIdleClockOverlay()
         invalidate()
     }
 
     fun setDark(d: Boolean) {
         if (d == dark) return
         dark = d
+        syncIdleClockOverlay()
         cc.setTile(CcLogic.T_THEME, CcTile(if (d) "On" else "Off", if (d) "Dark appearance" else "Light appearance", d, CcIcon.THEME))
         host.saveProfileTheme(d)
         // the theme off screen has no full-size wallpaper (PSS): the host decodes it and the crossfade starts when it arrives
@@ -382,15 +389,30 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     private fun rowsKey(code: Int, e: KeyEvent): Boolean {
         val cards = cfg.rows[vpos].cards
+        val visible = visibleCardIndices(vpos)
+        val selectedPosition = visible.indexOf(col[vpos])
         when (code) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> { if (col[vpos] > 0) { col[vpos]--; moved(-1, 0) } else { zone = 1; sideIdx = 1; moved() }; return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (col[vpos] < cards.size - 1) { col[vpos]++; moved(1, 0) }; return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (selectedPosition > 0) { col[vpos] = visible[selectedPosition - 1]; moved(-1, 0) }
+                else { zone = 1; sideIdx = 1; moved() }
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (selectedPosition >= 0 && selectedPosition < visible.lastIndex) { col[vpos] = visible[selectedPosition + 1]; moved(1, 0) }
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (vpos < cfg.rows.size - 1) { val c = col[vpos]; vpos++; col[vpos] = minOf(c, cfg.rows[vpos].cards.size - 1); moved(0, 1) }
+                if (vpos < cfg.rows.size - 1 && visibleCardIndices(vpos + 1).isNotEmpty()) {
+                    val c = selectedPosition.coerceAtLeast(0); vpos++
+                    val next = visibleCardIndices(vpos); col[vpos] = next[minOf(c, next.lastIndex)]; moved(0, 1)
+                }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (vpos > 0) { val c = col[vpos]; vpos--; col[vpos] = minOf(c, cfg.rows[vpos].cards.size - 1); moved(0, -1) }
+                if (vpos > 0 && visibleCardIndices(vpos - 1).isNotEmpty()) {
+                    val c = selectedPosition.coerceAtLeast(0); vpos--
+                    val previous = visibleCardIndices(vpos); col[vpos] = previous[minOf(c, previous.lastIndex)]; moved(0, -1)
+                }
                 else { zone = 2; moved() }
                 return true
             }
@@ -402,10 +424,22 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                     return true
                 }
                 if (e.repeatCount > 0) return true                  // main.js: held OK never repeats outside Search
-                host.playClick(); host.launch(cards[col[vpos]]); return true
+                host.playClick()
+                val selected = cards[col[vpos]]
+                if (selected.placeholder || selected.action == "empty_slot") {
+                    host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" })
+                } else host.launch(selected)
+                return true
             }
             else -> return false
         }
+    }
+
+    /** Keep all six tvOS positions stable; unused positions are explicit Add App slots, never invented app tiles. */
+    private fun visibleCardIndices(row: Int): List<Int> {
+        val cards = cfg.rows[row].cards
+        val hasPinnedApp = cards.any { !it.placeholder && it.action != "empty_slot" }
+        return if (hasPinnedApp || editMode) cards.indices.toList() else emptyList()
     }
 
     private fun sidebarKey(code: Int): Boolean {
@@ -453,6 +487,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 card.name = "Add App"; card.id = ""; card.match = ""; card.action = "empty_slot"
                 card.ids.clear(); card.icon = ""; card.dark = ""; card.placeholder = true; card.useAppIcon = false
                 artLight[ri][ci] = null; artDark[ri][ci] = null; cardIcon[ri][ci] = null
+                cardLogoLight[ri][ci] = null; cardLogoDark[ri][ci] = null; cardBanner[ri][ci] = null
                 labels[ri][ci] = card.name
                 continue
             }
@@ -464,7 +499,13 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 artLight[ri][ci] = null; artDark[ri][ci] = null
             }
             cardIcon[ri][ci] = app.icon
+            cardLogoLight[ri][ci] = null; cardLogoDark[ri][ci] = null
+            cardBanner[ri][ci] = app.banner
             labels[ri][ci] = card.name
+        }
+        for (ri in col.indices) {
+            val visible = visibleCardIndices(ri)
+            col[ri] = visible.firstOrNull() ?: 0
         }
         invalidate()
     }
@@ -474,7 +515,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             showToast("That row has no matching card slot"); cancelEdit(); return
         }
         val a = cfg.rows[sr].cards[sc]; cfg.rows[sr].cards[sc] = cfg.rows[tr].cards[tc]; cfg.rows[tr].cards[tc] = a
-        swap(artLight[sr], sc, artLight[tr], tc); swap(artDark[sr], sc, artDark[tr], tc); swap(cardIcon[sr], sc, cardIcon[tr], tc)
+        swap(artLight[sr], sc, artLight[tr], tc); swap(artDark[sr], sc, artDark[tr], tc)
+        swap(cardIcon[sr], sc, cardIcon[tr], tc); swap(cardBanner[sr], sc, cardBanner[tr], tc)
+        swap(cardLogoLight[sr], sc, cardLogoLight[tr], tc); swap(cardLogoDark[sr], sc, cardLogoDark[tr], tc)
         val label = labels[sr][sc]; labels[sr][sc] = labels[tr][tc]; labels[tr][tc] = label
         editSourceRow = tr; editSourceCol = tc
         persistLayout(); moved()
@@ -502,8 +545,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         target.ids.clear(); target.ids.addAll(members.distinct())
         source.name = ""; source.id = ""; source.match = ""; source.action = "empty_slot"; source.ids.clear()
         source.icon = ""; source.dark = ""; source.placeholder = true; source.useAppIcon = false
-        artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null
-        artLight[tr][tc] = null; artDark[tr][tc] = null; cardIcon[tr][tc] = null
+        artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null; cardBanner[sr][sc] = null
+        cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null
+        artLight[tr][tc] = null; artDark[tr][tc] = null; cardIcon[tr][tc] = null; cardBanner[tr][tc] = null
+        cardLogoLight[tr][tc] = null; cardLogoDark[tr][tc] = null
         labels[sr][sc] = ""; labels[tr][tc] = target.name
         persistLayout(); cancelEdit(); showToast("Folder created")
     }
@@ -708,9 +753,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     /** Jump every focus-driven animation to its end state (after returning from another app; focus itself is untouched). */
     fun settle() {
-        aScroll?.cancel(); aFocus?.cancel(); aShine?.cancel(); aBtn?.cancel(); aTilt?.cancel()
+        aScroll?.cancel(); focusSpring?.cancel(); aShine?.cancel(); aBtn?.cancel(); tiltSpring?.cancel(); ccSpring?.cancel()
         scroll = if (zone == 0) vpos.toFloat() else 0f
         focusAmt = 1f; shine = 1f; btnAmt = 1f; navTiltMix = 0f
+        focusValue.value = 1f; tiltValue.value = 0f; ccValue.value = ccMix
         invalidate()
     }
 
@@ -719,11 +765,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         host.playNav()
         if (zone == 0) {
             trendingMode = false
-            aFocus = anim(aFocus, 0f, 1f, 270, FOCUS_SPRING, setFocus)
+            focusSpring = spring(focusSpring, focusValue, focusAmt, 1f, setFocus, SpringForce.STIFFNESS_MEDIUM, .72f)
             aShine = anim(aShine, 0f, 1f, 520, null, setShine)
             if (dx != 0 || dy != 0) {
                 navTiltX = dx.toFloat(); navTiltY = dy.toFloat(); navTiltMix = 1f
-                aTilt = anim(aTilt, 1f, 0f, 440, FOCUS_SPRING, setTilt)
+                tiltSpring = spring(tiltSpring, tiltValue, navTiltMix, 0f, setTilt, SpringForce.STIFFNESS_LOW, .76f)
             }
         }
         aBtn = anim(aBtn, 0f, 1f, 125, EASE, setBtn)
@@ -736,8 +782,22 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         invalidate()
     }
 
-    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); aCc = anim(aCc, ccMix, 1f, 420, EASE, setCc) }
-    fun closeControlCentre() { cc.isOpen = false; aCc = anim(aCc, ccMix, 0f, 420, EASE, setCc); host.playNav() }
+    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
+    fun openControlCentre(focusTile: Int) { cc.open(focusTile); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
+    fun closeControlCentre() { cc.isOpen = false; ccSpring = spring(ccSpring, ccValue, ccMix, 0f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f); host.playNav() }
+
+    private fun spring(
+        old: SpringAnimation?, holder: FloatValueHolder, from: Float, to: Float, setter: Setter,
+        stiffness: Float, damping: Float,
+    ): SpringAnimation {
+        old?.cancel()
+        holder.value = from
+        return SpringAnimation(holder).apply {
+            spring = SpringForce(to).setStiffness(stiffness).setDampingRatio(damping)
+            addUpdateListener { _, value, _ -> setter.set(value); invalidate() }
+            animateToFinalPosition(to)
+        }
+    }
 
     // Search overlay (NativeSearchView sits above this view): body.searchopen dims the home like body.ccopen.
     private var searchMix = 0f
@@ -745,9 +805,28 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private val setSearch = Setter { searchMix = it }
     /** Draws the toast above Search; null means this view draws it itself. */
     var toastLayer: View? = null
+    var glassSurfaceSync: (() -> Unit)? = null
+    @Volatile private var glassForegroundView: View? = null
+
+    internal fun attachGlassForeground(view: View) {
+        glassForegroundView = view
+        view.invalidate()
+    }
+
+    override fun invalidate() {
+        super.invalidate()
+        glassForegroundView?.invalidate()
+    }
 
     fun setSearchOpen(open: Boolean) { aSearch = anim(aSearch, searchMix, if (open) 1f else 0f, 300, EASE, setSearch) }
     private fun dimMix() = if (ccMix > searchMix) ccMix else searchMix
+
+    internal fun glassScrollOffset(): Float = scroll
+    internal fun glassFocusAmount(): Float = focusAmt
+    internal fun glassControlProgress(): Float = ccMix
+    internal fun glassProfileOpen(): Boolean = profileSwitcherOpen
+    internal fun glassVisibleCardIndices(row: Int): List<Int> = visibleCardIndices(row)
+    fun setProfileSwitcherOpen(open: Boolean) { profileSwitcherOpen = open; invalidate() }
 
     /** Called by the toast layer's onDraw. */
     fun drawToastLayer(c: Canvas) {
@@ -786,6 +865,18 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             c.save()
             c.scale(k, k)
             drawBackdrop(c)
+            glassSurfaceSync?.invoke()
+            c.restore()
+        } finally { Trace.endSection() }
+    }
+
+    /** The content pass is above the real LiquidGlassView surfaces; this keeps app marks and text razor sharp. */
+    fun drawForeground(c: Canvas) {
+        Trace.beginSection("Glass:nativeForeground")
+        try {
+            val k = width / W
+            c.save()
+            c.scale(k, k)
             if (aerialPreviewMode) {
                 c.restore()
                 return
@@ -797,7 +888,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (layer) c.saveLayerAlpha(0f, 0f, W, H, (255 * uiFade).toInt())
                 drawHero(c)
                 drawSidebar(c)
-                drawHead(c)
+                if (!profileSwitcherOpen && ccMix < .015f) drawHead(c)
                 drawRowsMasked(c, if (searchMix > 0f) (255 * (1f - .5f * searchMix)).toInt() else 255)   // searchopen #stage .5
                 if (ccMix > 0f) cc.draw(c, ccMix)
                 if (toastLayer == null) drawToast(c)
@@ -807,9 +898,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         } finally { Trace.endSection() }
     }
 
-    private var heroBitmap: Bitmap? = null
+    private var heroBackdrop: Bitmap? = null
+    private var heroPoster: Bitmap? = null
     private var heroTitle: String? = null
     private var heroSub: String? = null
+    private var heroTrailerActive = false
     private var aerialPreviewMode = false
     var videoActive = false
         private set
@@ -821,43 +914,50 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         private set
 
     fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
+    fun setHeroTrailerActive(active: Boolean) { heroTrailerActive = active; invalidate() }
     fun setAerialPreviewMode(active: Boolean) { aerialPreviewMode = active; invalidate() }
 
     fun setIdle(idle: Boolean) {
         if (idleMode == idle) return
         idleMode = idle
-        aIdle = anim(aIdle, idleMix, if (idle) 1f else 0f, 650, EASE, Setter { idleMix = it })
+        val target = if (idle) 1f else 0f
+        if (!idle) idleClockOverlay?.invoke(idleClock, dark, 0f)
+        aIdle = anim(aIdle, idleMix, target, 650, EASE, Setter { idleMix = it; syncIdleClockOverlay() })
     }
 
     fun setGiantIdleClockEnabled(enabled: Boolean) {
         if (giantIdleClockEnabled == enabled) return
         giantIdleClockEnabled = enabled
+        syncIdleClockOverlay()
         invalidate()
     }
 
-    private fun drawIdleClock(c: Canvas) {
-        val alpha = idleMix.coerceIn(0f, 1f)
-        val x = 86f; val y = 208f; val w = 820f; val h = 590f
-        drawGlass(c, x, y, w, h, 66f, if (darkMix >= .5f) blurDark else blurLight)
-        r.set(x, y, x + w, y + h)
-        pFill.shader = null
-        pFill.color = Color.argb((36 * alpha).toInt(), 210, 226, 245)
-        c.drawRoundRect(r, 66f, 66f, pFill)
-        pStroke.shader = null; pStroke.style = Paint.Style.STROKE; pStroke.strokeWidth = 1.6f
-        pStroke.color = Color.argb((138 * alpha).toInt(), 255, 255, 255)
-        r.inset(.8f, .8f); c.drawRoundRect(r, 65f, 65f, pStroke); r.inset(-.8f, -.8f)
-        pIdleClock.color = Color.argb((222 * alpha).toInt(), 255, 255, 255)
-        c.drawText(idleClock, x + 58f, y + 374f, pIdleClock)
-        pIdleDate.color = Color.argb((197 * alpha).toInt(), 244, 248, 255)
-        c.drawText(date, x + 72f, y + 454f, pIdleDate)
-        pStroke.style = Paint.Style.STROKE
+    private fun drawIdleClock(@Suppress("UNUSED_PARAMETER") c: Canvas) = syncIdleClockOverlay()
+
+    private fun syncIdleClockOverlay() {
+        val alpha = if (idleMode && giantIdleClockEnabled) idleMix.coerceIn(0f, 1f) else 0f
+        idleClockOverlay?.invoke(idleClock, dark, alpha)
     }
 
-    fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) {
-        heroTitle = title; heroSub = subtitle; heroBitmap = bmp; invalidate()
+    fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) = setHeroSlide(title, subtitle, null, bmp)
+
+    fun setHeroSlide(title: String?, subtitle: String?, poster: Bitmap?, backdrop: Bitmap?) {
+        heroTitle = title; heroSub = subtitle; heroPoster = poster; heroBackdrop = backdrop; invalidate()
     }
 
     private fun drawBackdrop(c: Canvas) {
+        if (heroTrailerActive && !idleMode) return
+        if (!idleMode) {
+            val hb = heroBackdrop
+            if (hb != null) {
+                r.set(0f, 0f, W, H)
+                c.drawBitmap(hb, null, r, pBmp)
+                pShade.shader = heroShade
+                c.drawRect(0f, 0f, W, H, pShade)
+                pShade.shader = null
+                return
+            }
+        }
         if (videoActive) {
             if (idleMix < 1f) c.drawColor(Color.argb((72 * (1f - idleMix)).toInt(), 6, 10, 18))
             return
@@ -865,76 +965,30 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.drawColor(0xFF0B0B14.toInt())
         val wl = wallLight
         val wd = wallDark
-        val hb = heroBitmap
         r.set(0f, 0f, W, H)
-        if (hb != null) {
-            c.drawBitmap(hb, null, r, pBmp)
-            c.drawRect(0f, 0f, W, H, pShade)
-        } else {
-            if (wl != null && darkMix < 1f) c.drawBitmap(wl, null, r, pBmp)
-            if (wd != null && darkMix > 0f) {
-                pBmp.alpha = (255 * darkMix).toInt(); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
-            }
-            if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
+        if (wl != null && darkMix < 1f) c.drawBitmap(wl, null, r, pBmp)
+        if (wd != null && darkMix > 0f) {
+            pBmp.alpha = (255 * darkMix).toInt(); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
         }
+        if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
     }
 
     private fun drawHead(c: Canvas) {
+        if (ccMix > .01f || profileSwitcherOpen) return
         val selected = zone == 2
-        r.set(1444f, 32f, 1878f, 116f)
-        drawGlass(c, r.left, r.top, r.width(), r.height(), 42f, if (darkMix >= .5f) blurDark else blurLight)
-        pFill.color = if (selected) Color.WHITE else 0x33131721
-        c.drawRoundRect(r, 42f, 42f, pFill)
-        pText.shader = null; pText.typeface = NativeTypography.semibold; pText.textSize = 25f
-        pText.color = if (selected) 0xFF171B24.toInt() else Color.WHITE; pText.textAlign = Paint.Align.LEFT
+        pText.shader = null; pText.typeface = NativeTypography.semibold; pText.textSize = 27f
+        pText.color = Color.WHITE; pText.textAlign = Paint.Align.RIGHT
         pText.setShadowLayer(if (selected) 0f else 3f, 0f, 2f, 0x99000000.toInt())
-        c.drawText(clock, 1482f, 85f, pText)
+        c.drawText(clock, 1802f, 83f, pText)
         pFill.color = if (selected) 0xFF303846.toInt() else 0xFF94B7D8.toInt()
-        c.drawCircle(1662f, 74f, 25f, pFill)
-        pText.textAlign = Paint.Align.CENTER; pText.textSize = 19f; pText.color = if (selected) Color.WHITE else 0xFF16202C.toInt()
-        c.drawText(profileInitials, 1662f, 81f, pText)
-        pText.textAlign = Paint.Align.LEFT; pText.textSize = 22f
-        pText.color = if (selected) 0xFF171B24.toInt() else Color.WHITE
-        var name = profileName
-        while (name.isNotEmpty() && pText.measureText(name) > 124f) name = name.dropLast(1)
-        if (name != profileName && name.length > 1) name = name.dropLast(1) + "…"
-        c.drawText(name, 1700f, 81f, pText)
-        NativeIcons.wifi(c, 1840f, 73f, 20f, if (selected) 0xFF263243.toInt() else Color.WHITE, 1f, true)
+        c.drawCircle(1840f, 74f, 25f, pFill)
+        pText.textAlign = Paint.Align.CENTER; pText.textSize = 19f; pText.color = 0xFF16202C.toInt()
+        c.drawText(profileInitials, 1840f, 81f, pText)
         pText.clearShadowLayer(); pText.typeface = REGULAR
     }
 
     private fun drawHero(c: Canvas) {
-        if (trendingMode) {
-            pText.shader = null; pText.textAlign = Paint.Align.LEFT; pText.typeface = NativeTypography.bold
-            pText.textSize = 60f; pText.color = Color.WHITE; pText.setShadowLayer(8f, 0f, 3f, 0xCC000000.toInt())
-            c.drawText("Trending on Glass", 340f, 390f, pText)
-            pText.clearShadowLayer(); pText.typeface = NativeTypography.medium; pText.textSize = 25f; pText.color = 0xEFFFFFFF.toInt()
-            c.drawText("Your pinned streaming apps", 344f, 438f, pText)
-            val row = cfg.rows[0]
-            for (i in 0 until minOf(3, row.cards.size)) {
-                val art = artDark[0][i] ?: artLight[0][i] ?: cardIcon[0][i]
-                val left = 950f + i * 260f
-                if (art != null) { r.set(left, 210f, left + 230f, 560f); c.drawBitmap(art, null, r, pBmp) }
-                pText.textSize = 20f; pText.color = Color.WHITE
-                c.drawText(row.cards[i].name, left + 2f, 596f, pText)
-            }
-            pText.typeface = REGULAR
-            return
-        }
-        val ht = heroTitle
-        if (ht != null) {
-            pText.shader = null; pText.textAlign = Paint.Align.LEFT; pText.typeface = NativeTypography.bold
-            pText.textSize = 48f; pText.color = Color.WHITE; pText.setShadowLayer(8f, 0f, 3f, 0xCC000000.toInt())
-            c.drawText(ht, 340f, 380f, pText)
-            val hs = heroSub
-            if (!hs.isNullOrEmpty()) {
-                pText.clearShadowLayer(); pText.typeface = NativeTypography.medium; pText.textSize = 22f; pText.color = 0xE6FFFFFF.toInt()
-                c.drawText(hs, 342f, 424f, pText)
-            }
-            pText.typeface = REGULAR
-            return
-        }
-        // Clean minimal hero at rest (no duplicate app card or "Press OK to open").
+        // Apple TV hero trailers and scenic wallpapers are full-bleed; no duplicate title/subtitle overlay.
     }
 
     private fun drawSidebar(c: Canvas) {
@@ -943,7 +997,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val expanded = zone == 1
         val left = 36f - (1f - sbAlpha) * 60f; val top = 248f; val width = if (expanded) 258f else 78f; val height = 354f
         c.save()
-        drawGlass(c, left, top, width, height, if (expanded) 44f else 39f, if (darkMix >= .5f) blurDark else blurLight)
         for (i in sidebarNames.indices) {
             val cy = top + 52f + i * 82f
             if (expanded && sideIdx == i) {
@@ -1029,17 +1082,22 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val blur = if (darkMix >= .5f) blurDark else blurLight
         for (ri in 0 until cfg.rows.size) {
             val row = cfg.rows[ri]
+            val visible = visibleCardIndices(ri)
+            if (visible.isEmpty()) { y += DOCK_H + ROW_GAP; continue }
             // no row labels: home.js builds both rows with makeRow('', ...) (LAYOUT.showLabels is false)
-            val left = (W - DOCK_W) / 2f
-            drawGlass(c, left, y, DOCK_W, DOCK_H, DOCK_R, blur)
-            val n = row.cards.size
-            val tilesW = n * TILE_W + (n - 1) * GAP
+            val tilesW = visible.size * TILE_W + (visible.size - 1) * GAP
+            val dockW = DOCK_W
+            val left = (W - dockW) / 2f
+            drawGlass(c, left, y, dockW, DOCK_H, DOCK_R, blur)
             val tx = (W - tilesW) / 2f
             val ty = y + 1 + PAD_Y
             // unfocused cards first, the focused one last so its scaled halo sits on top (z-index:3)
-            for (ci in 0 until n) if (!(zone == 0 && vpos == ri && col[ri] == ci)) drawCard(c, ri, ci, tx + ci * (TILE_W + GAP), ty, 0f)
-            if (zone == 0 && vpos == ri) {
-                val fx = tx + col[ri] * (TILE_W + GAP)
+            for (position in visible.indices) {
+                val ci = visible[position]
+                if (!(zone == 0 && vpos == ri && col[ri] == ci)) drawCard(c, ri, ci, tx + position * (TILE_W + GAP), ty, 0f)
+            }
+            if (zone == 0 && vpos == ri && col[ri] in visible) {
+                val fx = tx + visible.indexOf(col[ri]) * (TILE_W + GAP)
                 drawCard(c, ri, col[ri], fx, ty, focusAmt)
             }
             y += DOCK_H + ROW_GAP
@@ -1047,35 +1105,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     /** .glass: blurred + saturated backdrop, tint, 135deg sheen, hairline edge, soft shadow (baked). */
-    private fun drawGlass(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, blur: Bitmap?) {
+    private fun drawGlass(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, @Suppress("UNUSED_PARAMETER") blur: Bitmap?) {
         val ds = dockShadow
         if (ds != null && w == DOCK_W && h == DOCK_H) {
             pShadow.color = 0x42000000
             val pad = (ds.width - w) / 2f
             c.drawBitmap(ds, x - pad, y - pad + 36, pShadow)
         }
-        // Quiet ambient elevation separates the glass from the moving artwork beneath it.
+        // The LiquidGlassView layer between backdrop and foreground owns the material. Keep only elevation here.
         r.set(x, y + 8f, x + w, y + h + 8f)
         pFill.shader = null; pFill.color = if (darkMix >= .5f) 0x42000000 else 0x30000000
         c.drawRoundRect(r, rad + 2f, rad + 2f, pFill)
-        r.set(x, y, x + w, y + h)
-        if (blur != null) {
-            pGlass.shader = blurShader(blur); pGlass.colorFilter = saturate
-            c.drawRoundRect(r, rad, rad, pGlass)
-            pGlass.shader = null; pGlass.colorFilter = null
-        }
-        pFill.shader = null
-        pFill.color = if (darkMix >= .5f) 0x620A0C12 else 0x42181B24
-        c.drawRoundRect(r, rad, rad, pFill)
-        lm.setTranslate(x, y); dockSheen.setLocalMatrix(lm)
-        pSheen.shader = dockSheen
-        c.drawRoundRect(r, rad, rad, pSheen)
-        // Scale the shared directional gradient to each control's size without allocating shaders in onDraw.
-        lm.setScale(w / DOCK_W, h / DOCK_H); lm.postTranslate(x, y); dockRim.setLocalMatrix(lm)
-        pStroke.strokeWidth = 1f; pStroke.color = Color.WHITE; pStroke.alpha = 255; pStroke.shader = dockRim
-        r.inset(.5f, .5f)
-        c.drawRoundRect(r, rad, rad, pStroke)
-        pStroke.shader = null; pStroke.strokeWidth = 1f
     }
 
     private fun drawCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, f: Float) {
@@ -1102,14 +1142,15 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val card = cfg.rows[ri].cards[ci]
         var art = (if (night) artDark else artLight)[ri][ci]
         if (art == null) art = (if (night) artLight else artDark)[ri][ci]
-        if (art == null) art = cardIcon[ri][ci]
+        val logo = if (night) cardLogoDark[ri][ci] ?: cardLogoLight[ri][ci] else cardLogoLight[ri][ci] ?: cardLogoDark[ri][ci]
+        if (art == null) art = logo ?: cardIcon[ri][ci]
         if (card.placeholder) drawPlaceholder(c, card, x, y)
         else if (art != null && !card.useAppIcon) c.drawBitmap(art, x, y, pBmp)
         else if (card.action.isNotEmpty()) drawActionCard(c, card, x, y, night)
-        else if (card.useAppIcon) drawUnifiedAppCard(c, ri, ci, x, y, night, cardIcon[ri][ci], f)
+        else if (card.useAppIcon) drawUnifiedAppCard(c, ri, ci, x, y, night, logo ?: cardIcon[ri][ci], f)
         else {
             // Missing packages use the same app-surface treatment as discovered icons, never a raw single-letter box.
-            drawUnifiedAppCard(c, ri, ci, x, y, night, cardIcon[ri][ci], f)
+            drawUnifiedAppCard(c, ri, ci, x, y, night, logo ?: cardIcon[ri][ci], f)
         }
         if (f > 0f) {
             r.set(x, y, x + TILE_W, y + TILE_H)
@@ -1126,13 +1167,29 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.restore()
     }
 
+    /** Full-bleed, rounded 16:9 artwork from the installed Android TV app's banner metadata. */
+    private fun drawPackageBanner(c: Canvas, banner: Bitmap, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean) {
+        c.drawBitmap(banner, x, y, pBmp)
+        r.set(x, y, x + TILE_W, y + TILE_H)
+        pFill.shader = null
+        pFill.color = Color.argb(if (night) 20 else 12, 0, 0, 0)
+        if (!night) pFill.color = Color.argb(10, 255, 255, 255)
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.color = Color.argb(if (night) 18 else 12, Color.red(card.accent), Color.green(card.accent), Color.blue(card.accent))
+        r.inset(2f, 2f); c.drawRoundRect(r, TILE_R - 2f, TILE_R - 2f, pFill); r.inset(-2f, -2f)
+        pStroke.shader = null; pStroke.strokeWidth = 1f
+        pStroke.color = if (night) 0x42FFFFFF else 0x35FFFFFF
+        c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
+    }
+
     /** App icons are presented as contained marks on the same coherent 16:9 surfaces as the supplied branded cards. */
     private fun drawUnifiedAppCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, night: Boolean, icon: Bitmap?, focus: Float) {
         r.set(x, y, x + TILE_W, y + TILE_H)
         pFill.shader = if (night) appCardDark[ri][ci] else appCardLight[ri][ci]
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill); pFill.shader = null
+        pFill.alpha = if (focus > .01f) 74 else 150
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill); pFill.shader = null; pFill.alpha = 255
         val accent = cfg.rows[ri].cards[ci].accent
-        pFill.color = Color.argb(if (night) 29 else 24, Color.red(accent), Color.green(accent), Color.blue(accent))
+        pFill.color = Color.argb(if (focus > .01f) 20 else if (night) 42 else 30, Color.red(accent), Color.green(accent), Color.blue(accent))
         r.set(x + 18f, y + 14f, x + TILE_W - 18f, y + TILE_H - 14f)
         c.drawRoundRect(r, TILE_R - 6f, TILE_R - 6f, pFill)
         if (icon != null) {
@@ -1142,13 +1199,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             r.set(x + (TILE_W - size) / 2f + px, y + (TILE_H - size) / 2f + py,
                 x + (TILE_W + size) / 2f + px, y + (TILE_H + size) / 2f + py)
             c.drawBitmap(icon, null, r, pBmp)
-        } else {
-            NativeIcons.grid(c, x + TILE_W / 2f, y + TILE_H / 2f, 28f,
-                if (night) 0xFFE9EEF6.toInt() else 0xFF35465B.toInt(), 1f)
-            pText.textAlign = Paint.Align.CENTER; pText.typeface = NativeTypography.semibold; pText.textSize = 18f
-            pText.color = if (night) 0xE8FFFFFF.toInt() else 0xFF35465B.toInt()
-            c.drawText(cfg.rows[ri].cards[ci].name, x + TILE_W / 2f, y + TILE_H - 18f, pText)
-            pText.textAlign = Paint.Align.LEFT; pText.typeface = REGULAR
         }
     }
 
@@ -1165,18 +1215,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         when (card.action) {
             "search" -> NativeIcons.search(c, cx, cy, 34f, ink, 1f)
             "settings" -> NativeIcons.gear(c, cx, cy, 34f, ink, 1f)
-            "store" -> NativeIcons.device(c, cx, cy, 34f, ink, 1f)
+            "store" -> NativeIcons.store(c, cx, cy, 34f, ink, 1f)
             "folder" -> {
                 fillFolder(c, cx, cy, card.accent)
             }
-            else -> {
-                val side = 14f; val gap = 8f
-                for (row in 0..1) for (col in 0..1) {
-                    val left = cx - side - gap / 2 + col * (side + gap)
-                    val top = cy - side - gap / 2 + row * (side + gap)
-                    r.set(left, top, left + side, top + side); pFill.color = ink; c.drawRoundRect(r, 4f, 4f, pFill)
-                }
-            }
+            else -> Unit
         }
     }
 
@@ -1223,17 +1266,24 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     /** `.tile.ph`: dashed outline, "+" above the name (a configured placeholder slot). */
     private fun drawPlaceholder(c: Canvas, k: NativeHomeConfig.Card, x: Float, y: Float) {
         r.set(x, y, x + TILE_W, y + TILE_H)
-        pFill.shader = null; pFill.color = 0x12FFFFFF
+        pFill.shader = if (darkMix >= .5f) appCardDark[0][0] else appCardLight[0][0]
+        pFill.alpha = if (editMode) 180 else 118
         c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = null; pFill.alpha = 255
         r.inset(1f, 1f)
-        pDash.color = 0x59FFFFFF
-        c.drawRoundRect(r, TILE_R - 1f, TILE_R - 1f, pDash)
+        if (editMode) {
+            pDash.color = 0x59FFFFFF
+            c.drawRoundRect(r, TILE_R - 1f, TILE_R - 1f, pDash)
+        } else {
+            pStroke.shader = null; pStroke.strokeWidth = 1f; pStroke.color = 0x28FFFFFF
+            c.drawRoundRect(r, TILE_R - 1f, TILE_R - 1f, pStroke)
+        }
         val cx = x + TILE_W / 2f
-        pText.textAlign = Paint.Align.CENTER; pText.color = 0xB3FFFFFF.toInt()
-        pText.typeface = lightFace; pText.textSize = 48f
-        c.drawText("+", cx, y + 83f, pText)
-        pText.typeface = BOLD; pText.textSize = 20f
-        c.drawText(k.name, cx, y + 119f, pText)
+        pText.textAlign = Paint.Align.CENTER; pText.color = if (editMode) 0xD9FFFFFF.toInt() else 0x75FFFFFF
+        pText.typeface = lightFace; pText.textSize = if (editMode) 42f else 36f
+        c.drawText("+", cx, y + 78f, pText)
+        pText.typeface = BOLD; pText.textSize = if (editMode) 18f else 16f
+        c.drawText(if (k.name.isBlank()) "Add App" else k.name, cx, y + 116f, pText)
         pText.typeface = REGULAR
     }
 

@@ -13,16 +13,24 @@ object AerialCatalog {
     data class Background(val id: String, val title: String, val subtitle: String, val videoUrl: String?)
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"
-    private const val LIVE_HTTPS = "https://sylvan.apple.com/Aerials/2x/entries.json"
-    private const val LIVE_HTTP = "http://sylvan.apple.com/Aerials/2x/entries.json"
+    // SourceList.swift in JohnCoates/Aerial: current collection and the latest full Apple TV catalog in that repo.
+    private const val TVOS26 = "https://sylvan.apple.com/itunes-assets/Aerials126/v4/82/2e/34/822e344c-f5d2-878c-3d56-508d5b09ed61/resources-26-0-1.tar"
+    private const val TVOS15 = "https://sylvan.apple.com/itunes-assets/Aerials126/v4/82/2e/34/822e344c-f5d2-878c-3d56-508d5b09ed61/resources-15-0-2.tar"
+    private const val TVOS14 = "https://sylvan.apple.com/itunes-assets/Aerials126/v4/82/2e/34/822e344c-f5d2-878c-3d56-508d5b09ed61/resources-14-0-10.tar"
+    private const val TVOS16 = "https://sylvan.apple.com/Aerials/resources-16.tar"
+    private const val TVOS13 = "https://sylvan.apple.com/Aerials/resources-13.tar"
+    private const val TVOS12 = "https://sylvan.apple.com/Aerials/resources.tar"
+    private const val TVOS11 = "https://sylvan.apple.com/Aerials/2x/entries.json"
     private const val CLASSIC_HTTP = "http://a1.phobos.apple.com/us/r1000/000/Features/atv/AutumnResources/videos/entries.json"
     private val appleHosts = setOf("sylvan.apple.com", "a1.phobos.apple.com")
+    private const val MAX_MANIFEST_BYTES = 32 * 1024 * 1024
     private val ambient = Background("ambient_glass", "Liquid Glass Ambient", "Glass gradient · no video", null)
 
     @Volatile var ITEMS: List<Background> = listOf(
-        Background("aerial_dubai", "Dubai", "Apple TV Aerial · offline fallback", "https://sylvan.apple.com/Aerials/2x/Videos/DB_D011_C009_2K_SDR_HEVC.mov"),
-        Background("aerial_cali", "California Coast", "Apple TV Aerial · offline fallback", "https://sylvan.apple.com/Aerials/2x/Videos/A114_C001_0305OT_2K_SDR_AVC.mov"),
-        Background("aerial_greenland", "Greenland", "Apple TV Aerial · offline fallback", "https://sylvan.apple.com/Aerials/2x/Videos/GL_G004_C010_2K_SDR_AVC.mov"),
+        // Start with an Apple-hosted H.264 stream: many Android TV devices do not decode HEVC MOVs in MediaPlayer.
+        Background("aerial_cali", "California Coast", "Apple TV Aerial · H.264", "https://sylvan.apple.com/Aerials/2x/Videos/A114_C001_0305OT_2K_SDR_AVC.mov"),
+        Background("aerial_dubai", "Dubai", "Apple TV Aerial · HEVC", "https://sylvan.apple.com/Aerials/2x/Videos/DB_D011_C009_2K_SDR_HEVC.mov"),
+        Background("aerial_greenland", "Greenland", "Apple TV Aerial · H.264", "https://sylvan.apple.com/Aerials/2x/Videos/GL_G004_C010_2K_SDR_AVC.mov"),
         ambient,
     )
         private set
@@ -40,23 +48,34 @@ object AerialCatalog {
     }
 
     /**
-     * Loads the modern feed over verified HTTPS first, uses its Apple-hosted HTTP mirror only when TLS fails, and
-     * merges tvOS's classic H.264 AutumnResources feed. HTTP is limited to Apple's two feed/media hosts in the app's
-     * network security configuration; arbitrary manifest URLs are never accepted.
+     * Loads every verified Apple source in JohnCoates/Aerial's SourceList, newest first, then merges the
+     * legacy Apple H.264 catalogs. tvOS 27 has no published manifest in that verified source list yet.
      */
     fun refreshLatest(prefs: SharedPreferences, selectedId: () -> String?): Boolean {
-        val modernJson = requestFeed(LIVE_HTTPS) ?: requestFeed(LIVE_HTTP)
-        val classicJson = requestFeed(CLASSIC_HTTP)
-        val modern = parseFeed(modernJson, "Apple TV Aerial")
-        val classic = parseFeed(classicJson, "Classic Apple TV Aerial")
-        if (modern.isEmpty() && classic.isEmpty()) return false
-
         val merged = LinkedHashMap<String, Background>()
-        modern.forEach { merged[it.id] = it }
-        classic.forEach { legacy ->
-            val current = merged[legacy.id]
-            if (current == null || (isAvc(legacy.videoUrl) && !isAvc(current.videoUrl))) merged[legacy.id] = legacy
+        val catalogs = listOf(
+            TVOS26 to "Apple TV Aerial · tvOS 26",
+            TVOS16 to "Apple TV Aerial · tvOS 16",
+            TVOS15 to "Apple TV Aerial · tvOS 15",
+            TVOS14 to "Apple TV Aerial · tvOS 14",
+            TVOS13 to "Apple TV Aerial · tvOS 13",
+            TVOS12 to "Apple TV Aerial · tvOS 12",
+            TVOS11 to "Apple TV Aerial · tvOS 11",
+            CLASSIC_HTTP to "Apple TV Aerial · H.264 archive",
+        )
+        var loadedAny = false
+        for ((url, label) in catalogs) {
+            val json = requestManifest(url) ?: continue
+            val entries = parseFeed(json, label)
+            if (entries.isEmpty()) continue
+            loadedAny = true
+            entries.forEach { candidate ->
+                val current = merged[candidate.id]
+                // Prefer an actual 1080p H.264 stream over HEVC for Android TV decoder coverage.
+                if (current == null || (isAvc(candidate.videoUrl) && !isAvc(current.videoUrl))) merged[candidate.id] = candidate
+            }
         }
+        if (!loadedAny) return false
         ITEMS.firstOrNull { it.id == selectedId() }?.let { merged.putIfAbsent(it.id, it) }
         merged[ambient.id] = ambient
         val refreshed = merged.values.toList()
@@ -123,26 +142,67 @@ object AerialCatalog {
         it.contains("AVC", ignoreCase = true) || it.contains("H264", ignoreCase = true) || "a1.phobos.apple.com" in it
     } == true
 
-    private fun requestFeed(value: String): String? {
+    private fun requestManifest(value: String): String? {
         if (!isAllowedAppleUrl(value)) return null
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(value).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000
-                instanceFollowRedirects = false
+                instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
             }
             if (connection!!.responseCode !in 200..299) return null
             connection!!.inputStream.use { stream ->
-                val bytes = stream.readBytes()
-                if (bytes.size > 1_000_000) null else String(bytes, Charsets.UTF_8)
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(32 * 1024)
+                var total = 0
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_MANIFEST_BYTES) return null
+                    out.write(buffer, 0, count)
+                }
+                val bytes = out.toByteArray()
+                if (value.endsWith(".tar", ignoreCase = true)) extractTarEntry(bytes, "entries.json")?.let { String(it, Charsets.UTF_8) }
+                else String(bytes, Charsets.UTF_8)
             }
         } catch (_: Throwable) {
             null
         } finally {
             connection?.disconnect()
         }
+    }
+
+    /** Extracts one regular file from an Apple ustar manifest without unpacking unrelated assets. */
+    internal fun extractTarEntry(archive: ByteArray, wantedName: String): ByteArray? {
+        var offset = 0
+        while (offset + 512 <= archive.size) {
+            val header = archive.copyOfRange(offset, offset + 512)
+            if (header.all { it == 0.toByte() }) return null
+            val name = readTarString(header, 0, 100)
+            val prefix = readTarString(header, 345, 155)
+            val fullName = if (prefix.isEmpty()) name else "$prefix/$name"
+            val type = header[156].toInt().toChar()
+            val sizeText = readTarString(header, 124, 12).trim()
+            val size = sizeText.toLongOrNull(8)?.coerceAtMost(MAX_MANIFEST_BYTES.toLong())?.toInt() ?: return null
+            val contentStart = offset + 512
+            if ((type == '\u0000' || type == '0') && (fullName == wantedName || fullName.endsWith("/$wantedName"))) {
+                if (size > MAX_MANIFEST_BYTES || contentStart + size > archive.size) return null
+                return archive.copyOfRange(contentStart, contentStart + size)
+            }
+            val blocks = (size + 511) / 512
+            offset = contentStart + blocks * 512
+        }
+        return null
+    }
+
+    private fun readTarString(bytes: ByteArray, offset: Int, length: Int): String {
+        var end = offset
+        val limit = minOf(bytes.size, offset + length)
+        while (end < limit && bytes[end] != 0.toByte()) end++
+        return String(bytes, offset, end - offset, Charsets.UTF_8)
     }
 
     private fun decode(json: String?): List<Background> {
@@ -162,4 +222,10 @@ object AerialCatalog {
     }.toString()
 
     fun byId(id: String?): Background = ITEMS.firstOrNull { it.id == id } ?: ITEMS.firstOrNull { it.videoUrl != null } ?: ambient
+
+    /** Prefer a known Android-friendly Apple H.264 aerial when the selected stream fails. */
+    fun compatibleFallback(excluding: Set<String>): String? = ITEMS.firstOrNull { item ->
+        val url = item.videoUrl ?: return@firstOrNull false
+        url !in excluding && (url.contains("AVC", true) || url.contains("H264", true) || "a1.phobos.apple.com" in url)
+    }?.videoUrl ?: ITEMS.firstOrNull { it.videoUrl != null && it.videoUrl !in excluding }?.videoUrl
 }

@@ -7,9 +7,12 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
+import java.net.HttpURLConnection
+import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 /**
  * Finds launchable apps, launches them and renders their real icons for the native Home rows and Search.
@@ -18,6 +21,7 @@ import java.io.ByteArrayOutputStream
  */
 class AppDiscovery(private val ctx: Context) {
     private val pngCache = LruCache<String, ByteArray>(96)
+    private val dashboardCache = LruCache<String, ByteArray>(64)
 
     private val intentCache = java.util.concurrent.ConcurrentHashMap<String, Intent>()
 
@@ -68,7 +72,10 @@ class AppDiscovery(private val ctx: Context) {
             if (!launchable.contains(p.packageName)) continue
             val info = p.applicationInfo ?: throw IllegalStateException("no ApplicationInfo for " + p.packageName)
             val deviceCategory = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) info.category else -1
-            val app = JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString()).put("show", true)
+            val systemApp = info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 &&
+                info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
+            val app = JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString())
+                .put("show", true).put("systemApp", systemApp)
             if (includeCatalogMetadata) app.put("deviceCategory", deviceCategory).put("firstInstallTime", p.firstInstallTime)
             a.put(app)
         }
@@ -103,6 +110,44 @@ class AppDiscovery(private val ctx: Context) {
             b.recycle()
             bos.toByteArray().also { pngCache.put(pkg, it) }
         } catch (e: Throwable) { null }
+    }
+
+    /** Optional light/dark logo from dashboard-icons, resolved only from the installed app's display name. */
+    fun dashboardLogoPng(label: String, darkBackground: Boolean): ByteArray? {
+        val slug = label.lowercase(Locale.ROOT).replace("+", " ").replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        if (slug.isBlank()) return null
+        val preferred = if (darkBackground) "$slug-light" else "$slug-dark"
+        for (candidate in listOf(preferred, slug).distinct()) {
+            val key = "$candidate.png"
+            dashboardCache.get(key)?.let { return it }
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/$key").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 3500; readTimeout = 4500; instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+                }
+                if (connection.responseCode !in 200..299 || connection.contentLength > 2 * 1024 * 1024) continue
+                connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 2 * 1024 * 1024) break
+                        output.write(buffer, 0, count)
+                    }
+                    val bytes = output.toByteArray()
+                    if (bytes.isNotEmpty() && total <= 2 * 1024 * 1024) {
+                        dashboardCache.put(key, bytes)
+                        return bytes
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally { connection?.disconnect() }
+        }
+        return null
     }
 
     companion object {

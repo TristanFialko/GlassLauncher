@@ -15,12 +15,16 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.text.Html
 import android.util.LruCache
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,7 +38,7 @@ class GlassStoreView(
     private val worker: ExecutorService,
     private val onLaunch: (String, String) -> Unit,
     private val onClose: () -> Unit,
-) : View(context) {
+) : LiquidGlassView(context) {
 
     data class Item(
         val name: String,
@@ -46,6 +50,8 @@ class GlassStoreView(
         val apkMatch: String,
         val url: String,
         val iconUrl: String = "",
+        val previewUrl: String = "",
+        val rating: String = "",
         var installed: Boolean = false,
         var status: String = "",
         var progress: Int = -1,
@@ -55,7 +61,7 @@ class GlassStoreView(
         private const val W = NativeHomeView.W
         private const val H = NativeHomeView.H
         private const val COLS = 2
-        private val CATEGORIES = arrayOf("All", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
+        private val CATEGORIES = arrayOf("Google Play", "All", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -71,12 +77,24 @@ class GlassStoreView(
     private val rect = RectF()
     private val iconCache = LruCache<String, Bitmap>(64)
     private val iconLoading = HashSet<String>()
+    private val previewCache = LruCache<String, Bitmap>(32)
+    private val previewLoading = HashSet<String>()
 
     private var allItems: List<Item> = emptyList()
     private var searchItems: List<Item> = emptyList()
     private var visibleItems: List<Item> = emptyList()
     private var lastQuery = ""
-    private var catIndex = 0
+    private var searchOverlay = false
+    private var searchQuery = ""
+    private var searchRow = 0
+    private var searchCol = 0
+    private val searchKeys = arrayOf(
+        arrayOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        arrayOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        arrayOf("z", "x", "c", "v", "b", "n", "m", "-", "'"),
+        arrayOf("SPACE", "DELETE", "CLEAR", "CANCEL", "SEARCH"),
+    )
+    private var catIndex = 1
     private var selected = 0
     private var scrollRow = 0
     private var dark = true
@@ -96,6 +114,38 @@ class GlassStoreView(
     init {
         isFocusable = true
         isFocusableInTouchMode = true
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(8, 248, 250, 255)
+        blurAmount = .10f; saturation = 128f; displacementScale = 16f
+        bevelWidth = 20f; refractionHeight = 38f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        downsampleScale = 3
+        globalDownsampleFactor = .25f
+        enablePressEffect = false; enableSensorHighlight = false
+    }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+    private val backdropThrottler = GlassBackdropThrottler(this, moving = {
+        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+    })
+
+    fun bindBackdrop(root: View) { backdropProvider = null; movingBackdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) {
+        backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource()
+    }
+    private fun bindBackdropSource(source: View) {
+        if (boundBackdrop === source) return
+        boundBackdrop = source; backdropSource = source
+        invalidate()
+    }
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+        backdropThrottler.setActive(moving && isOpen())
     }
 
     fun isOpen(): Boolean = visibility == VISIBLE
@@ -111,9 +161,10 @@ class GlassStoreView(
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 260L
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
+            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
             start()
         }
+        backdropThrottler.start()
     }
 
     private fun loadCatalog(installedPackages: Set<String>) {
@@ -145,6 +196,11 @@ class GlassStoreView(
                 }
             } catch (_: Exception) {
             }
+            loaded.add(0, Item(
+                name = "Google Play Store", category = "Google Play", packageId = "", accent = 0xFF168B52.toInt(),
+                desc = "Browse and install apps from the Play Store on this TV",
+                repo = "", apkMatch = "", url = "market://home",
+            ))
             allItems = loaded
         }
         refreshItemStatus(allItems, installedPackages)
@@ -156,11 +212,16 @@ class GlassStoreView(
             if (it.progress < 0) {
                 it.status = when {
                     it.installed -> "Installed · OK to Open"
+                    it.url == "market://home" -> "Open Google Play"
+                    it.url.startsWith("market://") -> "Search in Google Play"
+                    it.category == "Google Play" && it.rating.isNotBlank() -> "★ ${it.rating} · Open in Google Play"
+                    it.category == "Google Play" -> "Open in Google Play to install"
                     it.repo.isNotEmpty() || it.url.isNotEmpty() -> "OK to Download & Install"
                     else -> "OK to Open in Play Store"
                 }
             }
             requestItemIcon(it)
+            requestItemPreview(it)
         }
     }
 
@@ -194,9 +255,29 @@ class GlassStoreView(
         }
     }
 
+    private fun requestItemPreview(item: Item) {
+        if (item.previewUrl.isBlank()) return
+        val key = item.packageId.ifEmpty { item.name }
+        if (previewCache.get(key) != null || !previewLoading.add(key)) return
+        worker.execute {
+            val bitmap = try {
+                val connection = (URL(item.previewUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000; readTimeout = 6000; instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+                }
+                connection.inputStream.use { BitmapFactory.decodeStream(it) }.also { connection.disconnect() }
+            } catch (_: Throwable) { null }
+            ui.post {
+                previewLoading.remove(key)
+                if (bitmap != null) { previewCache.put(key, bitmap); invalidate() }
+            }
+        }
+    }
+
     private fun filterCategory() {
         val cat = CATEGORIES[catIndex]
         visibleItems = when (cat) {
+            "Google Play" -> allItems.filter { it.category == "Google Play" }
             "All" -> allItems
             "Search" -> searchItems
             else -> allItems.filter { it.category.equals(cat, ignoreCase = true) }
@@ -206,24 +287,15 @@ class GlassStoreView(
     }
 
     private fun promptSearch() {
-        val input = EditText(context).apply {
-            hint = "Search any app (e.g. Stremio, VLC, Firefox...)"
-            setText(lastQuery)
-            setSingleLine(true)
-        }
-        AlertDialog.Builder(context)
-            .setTitle("Search App Store")
-            .setView(input)
-            .setPositiveButton("Search") { _, _ ->
-                val q = input.text?.toString()?.trim().orEmpty()
-                if (q.isNotEmpty()) runLiveSearch(q)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        searchOverlay = true
+        searchQuery = lastQuery
+        searchRow = 0; searchCol = 0
+        invalidate()
     }
 
     private fun runLiveSearch(query: String) {
         lastQuery = query
+        searchOverlay = false
         catIndex = CATEGORIES.lastIndex
         searchItems = listOf(Item(name = "Searching \"$query\"...", category = "Search", packageId = "", accent = 0xFF2684FF.toInt(), desc = "Querying F-Droid & GitHub TV releases...", repo = "", apkMatch = "", url = ""))
         filterCategory()
@@ -262,7 +334,9 @@ class GlassStoreView(
                     }
                 }
             } catch (_: Throwable) {}
-            // 3. GitHub Android TV repos
+            // 3. Public Google Play results are searchable in this window; the action opens the matching Store listing.
+            found.addAll(searchGooglePlay(query).filter { candidate -> found.none { it.packageId == candidate.packageId } }.take(10))
+            // 4. GitHub Android TV repos
             try {
                 val enc = URLEncoder.encode("$query android tv", "UTF-8")
                 val conn = (URL("https://api.github.com/search/repositories?q=$enc&per_page=8").openConnection() as HttpURLConnection).apply {
@@ -293,23 +367,75 @@ class GlassStoreView(
                 }
             } catch (_: Throwable) {}
             ui.post {
-                searchItems = if (found.isEmpty()) listOf(
-                    Item(
-                        name = "Search \"$query\" on Play Store",
-                        category = "Play Store",
-                        packageId = "",
-                        accent = 0xFF0F9D58.toInt(),
-                        desc = "Open Google Play Store results for $query",
-                        repo = "",
-                        apkMatch = "",
-                        url = "market://search?q=${URLEncoder.encode(query, "UTF-8")}",
-                    )
-                ) else found
+                searchItems = found
+                searchOverlay = false
                 refreshItemStatus(searchItems, installedPkgs)
                 filterCategory()
                 invalidate()
             }
         }
+    }
+
+    /** Parses Google's public Android Apps search page; actions still hand installation to the official Play app. */
+    private fun searchGooglePlay(query: String): List<Item> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val connection = try {
+            (URL("https://play.google.com/store/search?q=$encoded&c=apps&hl=en&gl=US").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000; readTimeout = 9000; instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 11; Android TV) AppleWebKit/537.36 Chrome/120 Safari/537.36")
+            }
+        } catch (_: Throwable) { return emptyList() }
+        val html = try {
+            if (connection.responseCode !in 200..299) return emptyList()
+            connection.inputStream.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 2 * 1024 * 1024) break
+                    out.write(buffer, 0, count)
+                }
+                String(out.toByteArray(), Charsets.UTF_8)
+            }
+        } catch (_: Throwable) { "" } finally { connection.disconnect() }
+        if (html.isEmpty()) return emptyList()
+
+        val anchor = Regex("""(?is)<a\b([^>]*href="/store/apps/details\?id=([^"&]+)[^"]*"[^>]*)>(.*?)</a>""")
+        val image = Regex("""(?is)<img\b[^>]*src="([^"]+)"[^>]*>""")
+        val label = Regex("""(?i)aria-label="([^"]+)"""")
+        val textBlock = Regex("""(?is)<div[^>]*class="Epkrse"[^>]*>(.*?)</div>""")
+        val preview = Regex("""(?i)https://i\.ytimg\.com/vi/[^"'\\ ]+""")
+        val ratingPattern = Regex("""(?<!\d)([0-5]\.\d)\s*(?:★|stars?)?""", RegexOption.IGNORE_CASE)
+        val out = LinkedHashMap<String, Item>()
+        for (match in anchor.findAll(html)) {
+            val attrs = match.groupValues[1]
+            val pkg = match.groupValues[2].trim()
+            if (pkg.isBlank() || pkg in out) continue
+            val body = match.groupValues[3]
+            val rawName = label.find(attrs)?.groupValues?.get(1)
+                ?: textBlock.find(body)?.groupValues?.get(1)?.replace(Regex("<[^>]+>"), " ")
+            val visible = Html.fromHtml(body, Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
+            val name = rawName?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }
+                ?.takeIf { it.isNotBlank() }
+                ?: visible.split("  ", "\n").firstOrNull()?.takeIf { it.isNotBlank() }
+                ?: pkg.substringAfterLast('.').replace(Regex("([a-z])([A-Z])"), "$1 $2")
+            val iconUrl = image.find(body)?.groupValues?.get(1)?.replace("&amp;", "&").orEmpty()
+            val shotUrl = preview.find(body)?.value?.replace("&amp;", "&").orEmpty()
+            val rating = ratingPattern.find(visible)?.groupValues?.get(1).orEmpty()
+            val description = visible.split(" · ", "\n").firstOrNull { it.isNotBlank() && !it.contains(name, true) }
+                ?.take(120)?.ifBlank { "Google Play listing · Open in Play Store to install" }
+                ?: "Google Play listing · Open in Play Store to install"
+            out[pkg] = Item(
+                name = name.take(64), category = "Google Play", packageId = pkg, accent = 0xFF168B52.toInt(),
+                desc = description, repo = "", apkMatch = "", url = "market://details?id=${Uri.encode(pkg)}",
+                iconUrl = iconUrl, previewUrl = shotUrl, rating = rating,
+            )
+            if (out.size >= 12) break
+        }
+        return out.values.toList()
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
@@ -342,6 +468,7 @@ class GlassStoreView(
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
+        if (searchOverlay) return handleStoreSearchKey(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
             KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_SEARCH -> { if (event.repeatCount == 0) promptSearch(); return true }
@@ -377,6 +504,36 @@ class GlassStoreView(
         return true
     }
 
+    private fun handleStoreSearchKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount > 0 && keyCode !in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) return true
+        when (keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { searchOverlay = false; invalidate(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { searchRow = (searchRow - 1).coerceAtLeast(0); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { searchRow = (searchRow + 1).coerceAtMost(searchKeys.lastIndex); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> searchCol = (searchCol - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> searchCol = (searchCol + 1).coerceAtMost(searchKeys[searchRow].lastIndex)
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> searchQuery = searchQuery.dropLast(1)
+            KeyEvent.KEYCODE_BUTTON_Y -> searchQuery += " "
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                when (searchKeys[searchRow][searchCol]) {
+                    "SPACE" -> searchQuery += " "
+                    "DELETE" -> searchQuery = searchQuery.dropLast(1)
+                    "CLEAR" -> searchQuery = ""
+                    "CANCEL" -> { searchOverlay = false; invalidate(); return true }
+                    "SEARCH" -> { if (searchQuery.isNotBlank()) runLiveSearch(searchQuery.trim()); return true }
+                    else -> searchQuery += searchKeys[searchRow][searchCol]
+                }
+            }
+            else -> {
+                val codePoint = event.unicodeChar
+                if (codePoint >= 0x20 && codePoint != 0x7f && (codePoint and KeyCharacterMap.COMBINING_ACCENT) == 0) {
+                    searchQuery += String(Character.toChars(codePoint))
+                }
+            }
+        }
+        invalidate(); return true
+    }
+
     private fun activateSelected() {
         val item = visibleItems.getOrNull(selected) ?: return
         if (item.installed) {
@@ -385,23 +542,44 @@ class GlassStoreView(
             return
         }
         if (item.url.startsWith("market://")) {
-            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            catch (_: Exception) { home.showToast("Play Store unavailable") }
+            if (!openPlayStore(item.url)) home.showToast("Google Play Store is not available on this box")
             return
         }
         if (item.progress in 0..100) return
         if (item.repo.isEmpty() && item.url.isEmpty()) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${item.packageId}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {
-                home.showToast("Play Store is unavailable for ${item.name}")
-            }
+            if (!openPlayStore("market://details?id=${Uri.encode(item.packageId)}")) home.showToast("Google Play Store is not available for ${item.name}")
             return
         }
         item.progress = 0
         item.status = "Resolving latest release..."
         invalidate()
         worker.execute { downloadAndInstall(item) }
+    }
+
+    private fun openPlayStore(uri: String): Boolean {
+        if (uri == "market://home") {
+            val playStore = try {
+                context.packageManager.getLeanbackLaunchIntentForPackage("com.android.vending")
+                    ?: context.packageManager.getLaunchIntentForPackage("com.android.vending")
+            } catch (_: Throwable) { null }
+            if (playStore != null) {
+                return try {
+                    playStore.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(playStore)
+                    true
+                } catch (_: Throwable) { false }
+            }
+        }
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(Intent(market).setPackage("com.android.vending")); return true } catch (_: Throwable) {}
+        try { context.startActivity(market); return true } catch (_: Throwable) {}
+        val parsed = Uri.parse(uri)
+        val web = when {
+            parsed.getQueryParameter("id") != null -> "https://play.google.com/store/apps/details?id=${Uri.encode(parsed.getQueryParameter("id"))}"
+            parsed.getQueryParameter("q") != null -> "https://play.google.com/store/search?q=${Uri.encode(parsed.getQueryParameter("q"))}"
+            else -> "https://play.google.com/store"
+        }
+        return try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Throwable) { false }
     }
 
     private fun downloadAndInstall(item: Item) {
@@ -469,23 +647,27 @@ class GlassStoreView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        updateBackdropSource()
         val scale = width / W
         val p = openAmt.coerceIn(0f, 1f)
-        canvas.save()
-        canvas.scale(scale, scale)
-        fill.color = Color.argb((178 * p).toInt(), 6, 10, 18)
-        canvas.drawRect(0f, 0f, W, H, fill)
-
         val sc = 0.94f + 0.06f * p
+        val backdropSave = canvas.save(); canvas.scale(scale, scale)
+        fill.color = Color.argb((250 * p).toInt(), 6, 10, 18)
+        canvas.drawRect(0f, 0f, W, H, fill)
         canvas.scale(sc, sc, W / 2f, H / 2f)
 
         rect.set(120f, 70f, W - 120f, H - 70f)
         home.drawBlurBackdrop(canvas, rect, 48f, rect.left, rect.top, p)
-        fill.color = if (dark) Color.argb((222 * p).toInt(), 20, 26, 38) else Color.argb((238 * p).toInt(), 240, 244, 249)
+        fill.color = if (dark) Color.argb((252 * p).toInt(), 20, 26, 38) else Color.argb((252 * p).toInt(), 240, 244, 249)
         canvas.drawRoundRect(rect, 48f, 48f, fill)
         stroke.color = if (dark) 0x42FFFFFF else 0x33000000
         canvas.drawRoundRect(rect, 48f, 48f, stroke)
+        canvas.restoreToCount(backdropSave)
+
+        super.onDraw(canvas)
+
+        canvas.save(); canvas.scale(scale, scale)
+        canvas.scale(sc, sc, W / 2f, H / 2f)
 
         val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
         val subInk = if (dark) 0xB8E4EAF2.toInt() else 0xFF536071.toInt()
@@ -566,6 +748,17 @@ class GlassStoreView(
                 cardSub.color = if (focused) ink else subInk
                 canvas.drawText(item.status, cx, y + 156f, cardSub)
 
+                val screenshot = previewCache.get(key)
+                if (screenshot != null && !screenshot.isRecycled) {
+                    val shotRect = RectF(x + cardW - 252f, y + 34f, x + cardW - 28f, y + 166f)
+                    rect.set(shotRect)
+                    canvas.save()
+                    val clip = android.graphics.Path().apply { addRoundRect(shotRect, 18f, 18f, android.graphics.Path.Direction.CW) }
+                    canvas.clipPath(clip)
+                    canvas.drawBitmap(screenshot, null, shotRect, bmpPaint)
+                    canvas.restore()
+                }
+
                 if (item.progress in 0..100) {
                     fill.color = 0x38FFFFFF
                     canvas.drawRoundRect(cx, y + 174f, x + cardW - 28f, y + 184f, 5f, 5f, fill)
@@ -575,6 +768,70 @@ class GlassStoreView(
             }
         }
 
+        if (searchOverlay) drawSearchOverlay(canvas)
+
         canvas.restore()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val scale = w / W
+        setPrimaryShape(RectF(120f * scale, 70f * scale, (W - 120f) * scale, (H - 70f) * scale), 48f * scale)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != View.VISIBLE) backdropThrottler.stop()
+    }
+
+    private fun drawSearchOverlay(canvas: Canvas) {
+        fill.color = 0x99060A13.toInt()
+        canvas.drawRect(0f, 0f, W, H, fill)
+        val box = RectF(360f, 174f, 1560f, 920f)
+        home.drawBlurBackdrop(canvas, box, 44f, box.left, box.top, 1f)
+        fill.color = if (dark) 0xA8222835.toInt() else 0xCCF4F6F9.toInt()
+        canvas.drawRoundRect(box, 44f, 44f, fill)
+        stroke.strokeWidth = 1.5f; stroke.color = if (dark) 0x70FFFFFF else 0x42000000
+        canvas.drawRoundRect(box, 44f, 44f, stroke)
+        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
+        titlePaint.color = ink; titlePaint.textSize = 38f
+        canvas.drawText("Search Google Play", 430f, 244f, titlePaint)
+        val input = RectF(430f, 286f, 1490f, 374f)
+        fill.color = if (dark) 0x45121822 else 0x33FFFFFF
+        canvas.drawRoundRect(input, 28f, 28f, fill)
+        stroke.color = 0x35FFFFFF; canvas.drawRoundRect(input, 28f, 28f, stroke)
+        cardTitle.color = ink; cardTitle.textSize = 30f
+        val queryLabel = searchQuery.ifBlank { "Type an app name" }
+        canvas.drawText(queryLabel.take(58), 462f, 342f, cardTitle)
+        cardTitle.textSize = 26f
+        val gap = 8f
+        val keyH = 76f
+        var y = 418f
+        for (row in searchKeys.indices) {
+            val keys = searchKeys[row]
+            val isActionRow = row == searchKeys.lastIndex
+            val widths = FloatArray(keys.size) { index ->
+                if (isActionRow && index == 0) 230f else if (isActionRow && index == 4) 186f else if (isActionRow) 148f else 88f
+            }
+            val totalWidth = widths.sum() + gap * (keys.size - 1)
+            var x = (W - totalWidth) / 2f
+            for (column in keys.indices) {
+                val keyRect = RectF(x, y, x + widths[column], y + keyH)
+                val focused = row == searchRow && column == searchCol
+                fill.color = if (focused) Color.WHITE else if (dark) 0x35FFFFFF else 0xBFFFFFFF.toInt()
+                canvas.drawRoundRect(keyRect, 22f, 22f, fill)
+                if (focused) { stroke.color = 0xF0FFFFFF.toInt(); stroke.strokeWidth = 2f; canvas.drawRoundRect(keyRect, 22f, 22f, stroke) }
+                cardTitle.color = if (focused) 0xFF17202B.toInt() else ink
+                cardTitle.textAlign = Paint.Align.CENTER
+                cardTitle.textSize = if (isActionRow) 19f else 28f
+                val text = keys[column].let { if (it == "SPACE") "Space" else it.lowercase() }
+                canvas.drawText(text, keyRect.centerX(), keyRect.centerY() + 10f, cardTitle)
+                x += widths[column] + gap
+            }
+            y += keyH + 12f
+        }
+        cardTitle.textAlign = Paint.Align.LEFT
+        cardSub.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF536071.toInt()
+        canvas.drawText("✕ Select     □ Delete     ○ Cancel", 430f, 884f, cardSub)
     }
 }

@@ -13,6 +13,8 @@ import android.view.View
 import android.view.InputDevice
 import android.text.TextPaint
 import android.text.TextUtils
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 
 /** Full-screen, five-column app drawer. Package enumeration and icon decoding happen before [setApps]. */
 class AllAppsView(
@@ -20,7 +22,7 @@ class AllAppsView(
     private val onLaunch: (App) -> Unit,
     private val onClose: () -> Unit,
     private val onTogglePin: (App) -> Boolean = { false },
-) : View(context) {
+) : LiquidGlassView(context) {
     data class App(
         val packageName: String,
         val label: String,
@@ -105,6 +107,38 @@ class AllAppsView(
         isFocusable = true
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(8, 248, 250, 255)
+        blurAmount = .10f; saturation = 128f; displacementScale = 16f
+        bevelWidth = 20f; refractionHeight = 38f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        downsampleScale = 3
+        globalDownsampleFactor = .25f
+        enablePressEffect = false; enableSensorHighlight = false
+    }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+    private val backdropThrottler = GlassBackdropThrottler(this, moving = {
+        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+    })
+
+    fun bindBackdrop(root: View) { backdropProvider = null; movingBackdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) {
+        backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource()
+    }
+    private fun bindBackdropSource(source: View) {
+        if (boundBackdrop === source) return
+        boundBackdrop = source; backdropSource = source
+        invalidate()
+    }
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+        backdropThrottler.setActive(moving && isOpen())
     }
 
     fun setPinnedIds(ids: Collection<String>) { pinnedIds.clear(); pinnedIds.addAll(ids); invalidate() }
@@ -153,9 +187,10 @@ class AllAppsView(
         openAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 260L
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
+            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
             start()
         }
+        backdropThrottler.start()
     }
 
     fun isOpen(): Boolean = visibility == VISIBLE
@@ -259,18 +294,24 @@ class AllAppsView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        updateBackdropSource()
         val scale = width / DESIGN_W
         val p = openAmt.coerceIn(0f, 1f)
-        canvas.save(); canvas.scale(scale, scale)
-        canvas.drawColor(Color.argb((170 * p).toInt(), 8, 12, 22))
         val sc = 0.90f + 0.10f * p
+        val backdropSave = canvas.save(); canvas.scale(scale, scale)
+        canvas.drawColor(Color.argb((252 * p).toInt(), if (dark) 8 else 238, if (dark) 12 else 242, if (dark) 22 else 248))
         canvas.scale(sc, sc, DESIGN_W / 2f, DESIGN_H / 2f)
         card.set(64f, 44f, DESIGN_W - 64f, DESIGN_H - 44f)
-        fill.color = if (dark) Color.argb((226 * p).toInt(), 16, 22, 34) else Color.argb((238 * p).toInt(), 240, 242, 246)
+        fill.color = if (dark) Color.argb((252 * p).toInt(), 16, 22, 34) else Color.argb((252 * p).toInt(), 240, 242, 246)
         canvas.drawRoundRect(card, 46f, 46f, fill)
         stroke.strokeWidth = 1.6f; stroke.color = if (dark) 0x38FFFFFF else 0x28000000
         canvas.drawRoundRect(card, 46f, 46f, stroke)
+        canvas.restoreToCount(backdropSave)
+
+        super.onDraw(canvas)
+
+        canvas.save(); canvas.scale(scale, scale)
+        canvas.scale(sc, sc, DESIGN_W / 2f, DESIGN_H / 2f)
         header.color = if (dark) Color.WHITE else 0xFF17202C.toInt()
         canvas.drawText(headerTitle, LEFT, 112f, header)
         meta.color = if (dark) 0xB8D4DCE8.toInt() else 0xFF4E5A69.toInt()
@@ -303,6 +344,17 @@ class AllAppsView(
             meta.textAlign = Paint.Align.LEFT
         }
         canvas.restore()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val scale = w / DESIGN_W
+        setPrimaryShape(RectF(64f * scale, 44f * scale, (DESIGN_W - 64f) * scale, (DESIGN_H - 44f) * scale), 46f * scale)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != View.VISIBLE) backdropThrottler.stop()
     }
 
     private fun drawItem(canvas: Canvas, index: Int, col: Int, row: Int, focused: Boolean) {

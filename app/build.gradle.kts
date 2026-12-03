@@ -13,7 +13,7 @@ android {
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.glasslauncher"
-        minSdk = 23
+        minSdk = 24 // LiquidGlassView's classic CPU/native pipeline supports API 24+; the VIP7802 is API 30.
         targetSdk = 30
         versionCode = 7
         versionName = "2.0.0-dev"
@@ -36,6 +36,9 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.github.QWEA0:liquidglass:v2.0.11")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
+    implementation("androidx.dynamicanimation:dynamicanimation-ktx:1.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // android.jar's org.json is a stub on the JVM
     androidTestImplementation("androidx.test:runner:1.6.2")

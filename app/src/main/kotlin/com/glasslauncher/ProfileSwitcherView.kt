@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.View
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 
 /** tvOS 27 Liquid Glass "Who's Watching?" profile popover with colorful avatars and smooth open animation. */
 class ProfileSwitcherView(
@@ -16,7 +18,7 @@ class ProfileSwitcherView(
     private val onSelect: (String) -> Unit,
     private val onAdd: () -> Unit,
     private val onClose: () -> Unit,
-) : View(context) {
+) : LiquidGlassView(context) {
     companion object {
         private val AVATAR_COLORS = intArrayOf(0xFF2B7FFF.toInt(), 0xFF22B89A.toInt(), 0xFF9366FF.toInt(), 0xFFF26D5B.toInt())
     }
@@ -28,6 +30,7 @@ class ProfileSwitcherView(
     private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 20f; textAlign = Paint.Align.CENTER }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
     private val panel = RectF()
+    private val backdrop = RectF()
     private var profiles = arrayOf("Tristan", "Guest")
     private var active = "Tristan"
     private var selected = 0
@@ -35,7 +38,45 @@ class ProfileSwitcherView(
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
 
-    init { isFocusable = true; isFocusableInTouchMode = true }
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(9, 248, 250, 255)
+        blurAmount = .08f
+        saturation = 130f
+        displacementScale = 16f
+        bevelWidth = 18f
+        refractionHeight = 34f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        downsampleScale = 3
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+    private val backdropThrottler = GlassBackdropThrottler(this, moving = {
+        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+    })
+
+    fun bindBackdrop(root: View) { backdropProvider = null; movingBackdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) { backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource() }
+    private fun bindBackdropSource(source: View) {
+        if (boundBackdrop === source) return
+        boundBackdrop = source; backdropSource = source
+        invalidate()
+    }
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+        backdropThrottler.setActive(moving && isOpen())
+    }
 
     fun show(profileNames: Array<String>, current: String, darkMode: Boolean) {
         profiles = profileNames
@@ -43,17 +84,24 @@ class ProfileSwitcherView(
         dark = darkMode
         selected = profiles.indexOf(current).coerceAtLeast(0)
         visibility = VISIBLE
+        backdropThrottler.start()
         requestFocus()
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 240L
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
+            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
             start()
         }
+        updateFocusLens()
     }
 
     fun isOpen() = visibility == VISIBLE
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != View.VISIBLE) backdropThrottler.stop()
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
@@ -70,70 +118,77 @@ class ProfileSwitcherView(
             }
             else -> return true
         }
+        updateFocusLens()
         invalidate(); return true
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        updateBackdropSource()
         val scale = width / NativeHomeView.W
         val p = openAmt.coerceIn(0f, 1f)
-        canvas.save(); canvas.scale(scale, scale)
-        fill.color = Color.argb((120 * p).toInt(), 3, 8, 16); canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
-
         val total = profiles.size + 1
-        val panelW = maxOf(680f, 120f + total * 150f)
-        val px1 = 1860f - panelW
-        panel.set(px1, 126f, 1860f, 540f)
-        canvas.scale(0.95f + 0.05f * p, 0.95f + 0.05f * p, panel.centerX(), panel.top)
-        home.drawBlurBackdrop(canvas, panel, 46f, panel.left, panel.top, p)
-        fill.color = if (dark) Color.argb((226 * p).toInt(), 22, 28, 40) else Color.argb((238 * p).toInt(), 242, 245, 249)
-        canvas.drawRoundRect(panel, 46f, 46f, fill)
-        stroke.strokeWidth = 1.4f
-        stroke.color = if (dark) 0x42FFFFFF else 0x2E000000
-        canvas.drawRoundRect(panel, 46f, 46f, stroke)
+        val spacing = 184f
+        val startX = (NativeHomeView.W - (total - 1) * spacing) / 2f
+        val centerY = 530f
+        canvas.save(); canvas.scale(scale, scale)
+        backdrop.set(0f, 0f, NativeHomeView.W, NativeHomeView.H)
+        home.drawBlurBackdrop(canvas, backdrop, 0f, 0f, 0f, p)
+        fill.color = Color.argb((64 * p).toInt(), 2, 6, 16)
+        canvas.drawRect(backdrop, fill)
+        canvas.restore()
 
+        // The selected avatar is the glass lens; there is no enclosing card or footer.
+        super.onDraw(canvas)
+        canvas.save(); canvas.scale(scale, scale)
         val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        title.color = ink
-        canvas.drawText("Who's Watching?", px1 + 48f, 196f, title)
-
-        val start = px1 + 108f
         for (i in 0 until total) {
-            val cx = start + i * 150f
-            val cy = 314f
+            val cx = startX + i * spacing
+            val cy = centerY
             val add = i == profiles.size
             val focused = i == selected
             val activeProfile = !add && profiles[i] == active
-            val r = if (focused) 56f else 50f
+            val r = if (focused) 66f else 60f
 
-            fill.color = if (add) (if (dark) 0x38FFFFFF else 0x22000000) else AVATAR_COLORS[i % AVATAR_COLORS.size]
+            fill.color = if (add) (if (dark) 0x45FFFFFF else 0x2E000000) else {
+                val base = AVATAR_COLORS[i % AVATAR_COLORS.size]
+                Color.argb(if (focused) 206 else 162, Color.red(base), Color.green(base), Color.blue(base))
+            }
             canvas.drawCircle(cx, cy, r, fill)
 
             if (focused) {
-                stroke.strokeWidth = 3.5f
-                stroke.color = if (dark) Color.WHITE else 0xFF1B76FF.toInt()
-                canvas.drawCircle(cx, cy, r + 7f, stroke)
+                stroke.strokeWidth = 2.2f
+                stroke.color = if (dark) 0xF0FFFFFF.toInt() else 0xF01B76FF.toInt()
+                canvas.drawCircle(cx, cy, r + 5f, stroke)
             }
 
             if (activeProfile) {
                 fill.color = 0xFF3ACB8A.toInt()
-                canvas.drawCircle(cx + 38f, cy - 38f, 14f, fill)
-                stroke.strokeWidth = 2.5f
+                canvas.drawCircle(cx + 44f, cy - 44f, 12f, fill)
+                stroke.strokeWidth = 2f
                 stroke.color = Color.WHITE
-                canvas.drawCircle(cx + 38f, cy - 38f, 14f, stroke)
+                canvas.drawCircle(cx + 44f, cy - 44f, 12f, stroke)
             }
 
             label.textAlign = Paint.Align.CENTER
             label.color = if (add && !dark) 0xFF253243.toInt() else Color.WHITE
             val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
-            canvas.drawText(initials, cx, cy + 10f, label)
+            canvas.drawText(initials, cx, cy + 11f, label)
 
             namePaint.color = ink
             val name = if (add) "Add Profile" else profiles[i]
-            canvas.drawText(name, cx, cy + 88f, namePaint)
+            canvas.drawText(name, cx, cy + 100f, namePaint)
         }
         label.textAlign = Paint.Align.LEFT
-        hint.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF596574.toInt()
-        canvas.drawText("← / → or L1 / R1 · Choose     × · Switch     ○ · Close", px1 + 48f, 492f, hint)
         canvas.restore()
+    }
+
+    private fun updateFocusLens() {
+        if (width <= 0) return
+        setPrimaryShape(RectF(0f, 0f, width.toFloat(), height.toFloat()), 1f)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateFocusLens()
     }
 }

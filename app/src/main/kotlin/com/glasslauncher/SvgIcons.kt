@@ -1,5 +1,7 @@
 package com.glasslauncher
 
+import android.content.res.AssetManager
+import org.json.JSONArray
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -27,7 +29,7 @@ object SvgIcons {
     private val MONITOR = listOf(s(rect(3f, 4.5f, 18f, 12f, 2f)), s("M9 20h6M12 16.5V20"))
     private val WIFI = listOf("M2 9a15 15 0 0 1 20 0", "M5 12.5a10.5 10.5 0 0 1 14 0", "M8.5 16a5.5 5.5 0 0 1 7 0")
 
-    val ICONS: Map<String, List<Shape>> = mapOf(
+    private val BASE_ICONS: Map<String, List<Shape>> = mapOf(
         "search" to listOf(s(circle(11f, 11f, 6.5f)), s("M16 16l5 5")),
         "controls" to listOf(s(rect(3f, 4f, 18f, 7f, 3.5f)), s(circle(7.5f, 7.5f, 2f), true), s(rect(3f, 13f, 18f, 7f, 3.5f)), s(circle(16.5f, 16.5f, 2f), true)),
         "controlcentre" to listOf(s(rect(2.5f, 4f, 19f, 6.5f, 3.2f)), s(circle(8f, 7.25f, 1.7f), true), s(rect(2.5f, 13.5f, 19f, 6.5f, 3.2f)), s(circle(16f, 16.75f, 1.7f), true)),
@@ -57,6 +59,7 @@ object SvgIcons {
         "star" to listOf(s("M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z")),
         "square.grid.2x2" to listOf(s(rect(3f, 3f, 8f, 8f, 1.7f)), s(rect(13f, 3f, 8f, 8f, 1.7f)), s(rect(3f, 13f, 8f, 8f, 1.7f)), s(rect(13f, 13f, 8f, 8f, 1.7f))),
         "bag" to listOf(s(rect(3f, 7f, 18f, 15f, 2.2f)), s("M8 8V6a4 4 0 0 1 8 0v2")),
+        "appstore" to listOf(s("M7 19 16 4"), s("M11 4 20 19"), s("M5 14h13")),
         "display" to MONITOR,
         "settings" to listOf(s(circle(12f, 12f, 3f)), s(circle(12f, 12f, 7.2f)), s(circle(12f, 12f, 9.4f), false, floatArrayOf(2.6f, 3.1f))),
         "apps" to listOf(s(rect(4f, 4f, 6.5f, 6.5f, 1.5f)), s(rect(13.5f, 4f, 6.5f, 6.5f, 1.5f)), s(rect(4f, 13.5f, 6.5f, 6.5f, 1.5f)), s(rect(13.5f, 13.5f, 6.5f, 6.5f, 1.5f))),
@@ -68,6 +71,47 @@ object SvgIcons {
         "shiftOn" to listOf(s("M12 4.2l7.8 8.3h-4.6v6.3H8.8v-6.3H4.2z", true)),
         "access" to listOf(s(circle(12f, 4.5f, 1.6f)), s("M5 8.5l7 1.5 7-1.5M12 10v5l-3 6M12 15l3 6")),
     )
+
+    @Volatile var ICONS: Map<String, List<Shape>> = BASE_ICONS
+        private set
+
+    /** Replace shipped UI glyph aliases with normalized vector outlines from the supplied SF Symbols catalog export. */
+    @Synchronized fun loadOfficialSymbols(assets: AssetManager) {
+        if (ICONS !== BASE_ICONS) return
+        val rows = try { JSONArray(assets.open("nativeui/sf-symbols.json").bufferedReader().use { it.readText() }) }
+        catch (_: Throwable) { return }
+        val merged = LinkedHashMap(BASE_ICONS)
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val pathData = row.optString("path").takeIf { it.isNotBlank() } ?: continue
+            val bounds = row.optJSONArray("bounds") ?: continue
+            if (bounds.length() < 4) continue
+            val commands = try { normalize(parse(pathData), bounds) } catch (_: Throwable) { continue }
+            val shape = listOf(Shape(commands, fill = true))
+            val aliases = row.optJSONArray("aliases") ?: JSONArray()
+            for (j in 0 until aliases.length()) aliases.optString(j).takeIf { it.isNotBlank() }?.let { merged[it] = shape }
+        }
+        ICONS = merged
+    }
+
+    private fun normalize(commands: FloatArray, bounds: JSONArray): FloatArray {
+        val left = bounds.getDouble(0).toFloat(); val top = bounds.getDouble(1).toFloat()
+        val width = bounds.getDouble(2).toFloat().coerceAtLeast(1f)
+        val height = bounds.getDouble(3).toFloat().coerceAtLeast(1f)
+        val scale = minOf(24f / width, 24f / height)
+        val offsetX = (24f - width * scale) * .5f
+        val offsetY = (24f - height * scale) * .5f
+        val result = commands.copyOf()
+        var i = 0
+        while (i < result.size) {
+            when (result[i++]) {
+                MOVE, LINE -> { result[i] = (result[i] - left) * scale + offsetX; result[i + 1] = (result[i + 1] - top) * scale + offsetY; i += 2 }
+                CUBIC -> { repeat(3) { result[i] = (result[i] - left) * scale + offsetX; result[i + 1] = (result[i + 1] - top) * scale + offsetY; i += 2 } }
+                CLOSE -> Unit
+            }
+        }
+        return result
+    }
 
     /** G.icons.svg(key): unknown keys fall back to the settings icon. */
     fun shapes(key: String): List<Shape> = ICONS[key] ?: ICONS.getValue("settings")

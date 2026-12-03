@@ -2,6 +2,7 @@ package com.glasslauncher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -42,20 +43,20 @@ class NativeHomeConfigTest {
         val cfg = NativeHomeConfig.parse(File("src/main/assets/nativeui/home.json").readText())
         assertEquals(2, cfg.rows.size)
         assertEquals(listOf(6, 6), cfg.rows.map { it.cards.size })
-        assertEquals("Nuvio", cfg.rows[0].cards[0].name)
-        assertEquals("com.nuvio.app", cfg.rows[0].cards[0].id)
-        assertEquals("icons/nuvio.png", cfg.rows[0].cards[0].icon)
-        assertEquals("darkicons/darknuvio.png", cfg.rows[0].cards[0].dark)
-        assertEquals("com.limelight.noir", cfg.rows[1].cards[0].id)
-        assertEquals("store", cfg.rows[1].cards[4].action)
-        assertEquals("all_apps", cfg.rows[1].cards[5].action)
-        assertNull(NativeHomeConfig.resolveForLaunch(cfg.rows[1].cards[5], emptyMap()))
+        assertEquals("", cfg.rows[0].cards[0].name)
+        assertEquals("", cfg.rows[0].cards[0].id)
+        assertEquals("", cfg.rows[0].cards[0].icon)
+        assertEquals("", cfg.rows[0].cards[0].dark)
+        assertEquals("empty_slot", cfg.rows[0].cards[0].action)
+        assertEquals(true, cfg.rows[0].cards[0].placeholder)
+        assertEquals("empty_slot", cfg.rows[1].cards[4].action)
+        assertEquals("empty_slot", cfg.rows[1].cards[5].action)
     }
 
     @Test fun defaultsWhenOptionalKeysAbsent() {
         val cfg = NativeHomeConfig.parse("""{"rows":[{"apps":[{"name":"A","ids":["x","y"]}]}]}""")
-        assertEquals("wallpaper.jpg", cfg.wallpaperLight)
-        assertEquals("wallpaper2.jpg", cfg.wallpaperDark)
+        assertEquals("", cfg.wallpaperLight)
+        assertEquals("", cfg.wallpaperDark)
         assertEquals(true, cfg.soundEnabled)
         assertEquals(0.2f, cfg.soundVolume, 1e-6f)
         assertEquals(listOf("x", "y"), cfg.rows[0].cards[0].ids)
@@ -71,7 +72,7 @@ class NativeHomeConfigTest {
         for (r in cfg.rows) for (c in r.cards) for (p in listOf(c.icon, c.dark)) {
             if (p.isNotEmpty() && !File(assets, p).isFile) missing.add("${c.name}: $p")
         }
-        for (p in listOf(cfg.wallpaperLight, cfg.wallpaperDark)) if (!File(assets, p).isFile) missing.add(p)
+        for (p in listOf(cfg.wallpaperLight, cfg.wallpaperDark)) if (p.isNotEmpty() && !File(assets, p).isFile) missing.add(p)
         assertEquals(emptyList<String>(), missing)
     }
 
@@ -80,10 +81,9 @@ class NativeHomeConfigTest {
         val cfg = shipped()
         assertEquals(listOf("top", "apps"), cfg.rows.map { it.kind })
         assertEquals(listOf("", "Apps"), cfg.rows.map { it.title })
-        assertEquals(listOf("Nuvio", "YouTube", "Netflix", "Prime Video", "Disney+", "Spotify"), cfg.rows[0].cards.map { it.name })
-        assertEquals(listOf("Artemis", "Rhenium", "iMirror", "Downloader", "App Store", "All Apps"), cfg.rows[1].cards.map { it.name })
-        assertEquals("wallpaper.jpg", cfg.wallpaperLight)
-        assertEquals("wallpaper2.jpg", cfg.wallpaperDark)
+        assertTrue(cfg.rows.flatMap { it.cards }.all { it.action == "empty_slot" && it.placeholder && it.id.isEmpty() })
+        assertEquals("", cfg.wallpaperLight)
+        assertEquals("", cfg.wallpaperDark)
         assertEquals(true, cfg.soundEnabled)
         assertEquals(0.2f, cfg.soundVolume, 1e-6f)
         assertEquals(0.3f, cfg.keyVolume, 1e-6f)

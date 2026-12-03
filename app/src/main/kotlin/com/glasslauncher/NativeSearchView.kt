@@ -30,6 +30,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 import java.util.concurrent.Executor
 
 /** Supplies app icons. Called on the background executor only (PackageManager and bitmap work are allowed there). */
@@ -53,7 +55,7 @@ class NativeSearchView(
     engine: SearchEngine,
     private val icons: IconSource,
     private val background: Executor,
-) : View(context) {
+) : LiquidGlassView(context) {
 
     companion object {
         // ---- geometry (design px) ----
@@ -99,6 +101,45 @@ class NativeSearchView(
         visibility = INVISIBLE
         isFocusable = true
         isFocusableInTouchMode = true
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(8, 248, 250, 255)
+        blurAmount = .12f
+        saturation = 128f
+        displacementScale = 16f
+        bevelWidth = 20f
+        refractionHeight = 36f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        downsampleScale = 3
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+    private val backdropThrottler = GlassBackdropThrottler(this, moving = {
+        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+    })
+
+    fun bindBackdrop(root: View) { backdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) {
+        backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource()
+    }
+
+    private fun bindBackdropSource(source: View) {
+        if (boundBackdrop === source) return
+        boundBackdrop = source; backdropSource = source
+        invalidate()
+    }
+
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+        backdropThrottler.setActive(moving && isOpen)
     }
 
     // ---- paints (all preallocated) ----
@@ -236,9 +277,11 @@ class NativeSearchView(
     private var openV = 0f
     private val aOpen = ValueAnimator.ofFloat(0f, 1f).apply {
         interpolator = android.view.animation.LinearInterpolator()
-        addUpdateListener { openV = it.animatedValue as Float; invalidate() }
+        addUpdateListener { openV = it.animatedValue as Float; alpha = openV; invalidate() }
         addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(a: android.animation.Animator) { if (hiding) { visibility = INVISIBLE; hiding = false } }
+            override fun onAnimationEnd(a: android.animation.Animator) {
+                if (hiding) { visibility = INVISIBLE; hiding = false; backdropThrottler.stop() }
+            }
         })
     }
     private var hiding = false
@@ -305,6 +348,7 @@ class NativeSearchView(
     // ---- public API ----
     fun open() {
         if (controller.isOpen) return
+        backdropThrottler.start()
         controller.open()
     }
 
@@ -395,8 +439,10 @@ class NativeSearchView(
     private fun show() {
         hiding = false
         visibility = VISIBLE
+        backdropThrottler.start()
         openedAt = SystemClock.uptimeMillis()
         bakeShadows()
+        updateBackdropSource()
         aOpen.cancel(); aOpen.duration = OPEN_MS; aOpen.setFloatValues(openV, 1f); aOpen.start()
         requestFocus()
     }
@@ -485,7 +531,10 @@ class NativeSearchView(
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
         iconPx = maxOf(32, Math.round(ICON_BOX * w / W))
+        val scale = w / W
+        setPrimaryShape(RectF(PX * scale, PY * scale, (PX + PW) * scale, (PY + PH) * scale), PR * scale)
         clip.reset()
         r.set(LEFT_X + 1, BODY_Y + 1, LEFT_X + LEFT_W - 1, BODY_Y + KB_H - 1)
         clip.addRoundRect(r, LEFT_R - 1, LEFT_R - 1, Path.Direction.CW)
@@ -499,29 +548,36 @@ class NativeSearchView(
     // ---- drawing ----
     override fun onDraw(c: Canvas) {
         if (openV <= 0f) return
+        updateBackdropSource()
         Trace.beginSection("Glass:searchDraw")
         try {
             val k = width / W
-            c.save(); c.scale(k, k)
             val now = SystemClock.uptimeMillis()
             val el = openV * OPEN_MS
             val dim = EASE.getInterpolation(minOf(1f, el / 300f))
+            val p = EASE.getInterpolation(openV)
+            val sc = .965f + .035f * p
+            c.save(); c.scale(k, k)
             pFill.shader = null; pFill.color = Color.argb((87 * dim).toInt(), 6, 8, 14)
             c.drawRect(0f, 0f, W, H, pFill)
-            val p = EASE.getInterpolation(openV)
-            val a = CSS_EASE.getInterpolation(minOf(1f, el / 320f))
-            val sc = .965f + .035f * p
             c.save()
             c.translate(0f, (1 - p) * 32f)
             c.scale(sc, sc, PX + PW / 2, PY + PH / 2)
-            val layer = a < 1f
-            if (layer) c.saveLayerAlpha(PX - 200, PY - 200, PX + PW + 200, PY + PH + 300, (255 * a).toInt())
             drawPanel(c)
+            c.restore()
+            c.restore()
+
+            // The lens sits between the panel substrate and the input/content layers.
+            super.onDraw(c)
+
+            c.save(); c.scale(k, k)
+            c.save()
+            c.translate(0f, (1 - p) * 32f)
+            c.scale(sc, sc, PX + PW / 2, PY + PH / 2)
             drawBar(c, now)
             drawResults(c)
             drawKeyboard(c, now)
             drawHint(c)
-            if (layer) c.restore()
             c.restore()
             c.restore()
         } finally { Trace.endSection() }
@@ -671,23 +727,18 @@ class NativeSearchView(
         val base = if (shiftOn) gKeyShift else if (key.fn) gKeyFn else gKey
         m.setTranslate(0f, y); base.setLocalMatrix(m); pFill.shader = base
         c.drawRoundRect(r, 27f, 27f, pFill)
-        if (amt > 0f && !shiftOn) {
-            pFill.shader = null
-            pFill.color = Color.argb((54 * amt).toInt(), 255, 255, 255)
-            c.drawRoundRect(r, 27f, 27f, pFill)
-        }
         pFill.shader = null
         pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
         if (amt > 0f) {
-            // Smooth translucent Liquid Glass pill instead of a bright white flash
-            pFill.color = Color.argb((74 * amt).toInt(), 255, 255, 255)
+            // One restrained selected-key treatment: the old stacked white fills read as a flash on OLED TVs.
+            pFill.color = Color.argb((36 * amt).toInt(), 255, 255, 255)
             c.drawRoundRect(r, 27f, 27f, pFill)
             pStroke.strokeWidth = 2.2f
-            pStroke.color = Color.argb((235 * amt).toInt(), 255, 255, 255)
+            pStroke.color = Color.argb((175 * amt).toInt(), 255, 255, 255)
             r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
             pStroke.strokeWidth = 1f
         }
-        val fg = if (shiftOn) INK else if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE
+        val fg = if (shiftOn || amt >= .72f) INK else if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE
         val cx = x + w / 2; val cy = y + h / 2
         if (key.icon != null) drawIcon(c, if (shiftOn) "shiftOn" else key.icon, cx, cy, 38f, fg, 255)
         else {

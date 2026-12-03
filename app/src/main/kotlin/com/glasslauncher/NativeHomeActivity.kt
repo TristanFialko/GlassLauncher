@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
 import android.media.AudioAttributes
@@ -24,6 +25,11 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
@@ -42,6 +48,8 @@ import java.util.concurrent.Executors
 class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val aerialExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val dashboardLogoExecutor: ExecutorService = Executors.newFixedThreadPool(2)
+    private val dashboardLogoLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val ui = Handler(Looper.getMainLooper())
     private var view: NativeHomeView? = null
     private var allApps: AllAppsView? = null
@@ -49,11 +57,20 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var profileView: ProfileSwitcherView? = null
     private var storeView: GlassStoreView? = null
     private var videoView: android.view.TextureView? = null
-    private var mediaPlayer: android.media.MediaPlayer? = null
+    private var mediaPlayer: ExoPlayer? = null
     private var videoSurface: android.view.Surface? = null
+    private var heroVideoView: android.view.TextureView? = null
+    private var heroVideoSurface: android.view.Surface? = null
+    private var heroPlayer: ExoPlayer? = null
+    private var heroSlides: List<TmdbHero.Slide> = emptyList()
+    private var heroSlideIndex = 0
+    private var heroGeneration = 0
+    private val heroPreviewRunnable = Runnable { startHeroTrailerPreview() }
+    private val heroAdvanceRunnable = Runnable { advanceHeroSlide() }
     private var currentVideoUrl: String? = null
     private var videoGeneration = 0
     private var idleVideoOverride = false
+    private val failedAerialUrls = HashSet<String>()
     @Volatile private var previewAerialId: String? = null
     private val idleRunnable = Runnable { enterIdleScreensaver() }
     private var cfg: NativeHomeConfig? = null
@@ -91,6 +108,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         Trace.beginSection("Glass:nativeCreate")
         try {
             super.onCreate(b)
+            SvgIcons.loadOfficialSymbols(assets)
             NativeTypography.load(assets)
             installCrashHandler(applicationContext)
             asHome = isHomeLaunch(intent)
@@ -136,9 +154,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
             settingsScreen.statusProvider = { cat, opt ->
                 when {
-                    cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) "On" else "Off"
+                    cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
                     cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
-                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).title
+                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 2 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
                     cat == 2 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already using Aerial" else "Custom video selected"
@@ -156,6 +174,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             storeView = storeScreen
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
+            val homeForeground = object : View(this) {
+                init { isFocusable = false; isClickable = false; setBackgroundColor(Color.TRANSPARENT) }
+                override fun onDraw(c: android.graphics.Canvas) { v.drawForeground(c) }
+            }
+            v.attachGlassForeground(homeForeground)
             val bgVideo = android.view.TextureView(this).apply {
                 surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
@@ -170,16 +193,53 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
             }
             videoView = bgVideo
-            val root = android.widget.FrameLayout(this)
+            val heroVideo = android.view.TextureView(this).apply {
+                alpha = 0f
+                visibility = View.GONE
+                surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                        heroVideoSurface = android.view.Surface(st)
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
+                    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                        stopHeroTrailerPreview(); heroVideoSurface?.release(); heroVideoSurface = null; return true
+                    }
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+                }
+            }
+            heroVideoView = heroVideo
             val full = android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
-            root.addView(bgVideo, full); root.addView(v, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
+            val backdropStack = android.widget.FrameLayout(this).apply {
+                clipChildren = false
+                clipToPadding = false
+                setBackgroundColor(0xFF0B0B14.toInt())
+                addView(v, full); addView(bgVideo, full); addView(heroVideo, full)
+            }
+            // Capture the same composed live scene as the Home lenses; capturing TextureView alone can produce an
+            // empty fallback bitmap on Android's Surface-backed video path, leaving the clock as opaque gray glass.
+            val idleClockGlass = IdleClockGlassView(this, backdropStack)
+            v.idleClockOverlay = { time, dark, alpha -> idleClockGlass.showClock(time, dark, alpha) }
+            val glassBackdropProvider: () -> View = { backdropStack }
+            val movingBackdropProvider: () -> Boolean = {
+                v.videoActive || heroVideo.visibility == View.VISIBLE && heroVideo.alpha > .01f
+            }
+            val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider)
+            v.glassSurfaceSync = { glassSurfaceLayer.sync() }
+            val root = android.widget.FrameLayout(this)
+            root.setBackgroundColor(0xFF0B0B14.toInt())
+            root.addView(backdropStack, full); root.addView(glassSurfaceLayer, full); root.addView(homeForeground, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
+            profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            drawer.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            s.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            storeScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
             if (probe == null) {
-                AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_dubai")).videoUrl?.let { startAerialVideo(it) }
+                AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).videoUrl?.let { startAerialVideo(it) }
             }
-            if (prefs?.getBoolean("glass.tmdbEnabled", false) == true) loadTmdbHero()
+            if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
             aerialExecutor.execute {
                 val store = prefs ?: return@execute
                 val selectedId = store.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
@@ -271,18 +331,37 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val bm: Bitmap? = when (HomeArt.source(k, cfg.overrides, pkg)) {
                 HomeArt.Source.OVERRIDE -> NativeArt.card(assets, HomeArt.override(cfg.overrides, pkg ?: k.id)!!, w, h, NativeHomeView.TILE_R, k.bg, true)
                 HomeArt.Source.PACKAGE_ICON -> {
-                    val banner = loadTvBanner(pkg!!, w, h, NativeHomeView.TILE_R)
-                    if (banner != null) {
-                        banner
-                    } else if (k.useAppIcon) {
-                        val icon = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 256, 256) }
-                        if (icon != null) k.accent = dominantAccent(icon, k.accent)
-                        icon
-                    } else packageIcon(pkg, w, h, NativeHomeView.TILE_R, k.bg)
+                    val icon = if (k.useAppIcon) apps?.iconPng(pkg!!)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                        else packageIcon(pkg!!, w, h, NativeHomeView.TILE_R, k.bg)
+                    if (icon != null && k.useAppIcon) k.accent = dominantAccent(icon, k.accent)
+                    icon
                 }
                 else -> null
             }
-            ui.post { view.cardIcon[ri][ci] = bm; view.invalidate() }
+            if (pkg != null && pkg in snap && k.useAppIcon) requestDashboardLogos(view, ri, ci, pkg, k.name)
+            ui.post { view.cardIcon[ri][ci] = bm; view.cardBanner[ri][ci] = null; view.invalidate() }
+        }
+    }
+
+    private fun requestDashboardLogos(view: NativeHomeView, row: Int, column: Int, packageId: String, label: String) {
+        for (darkBackground in booleanArrayOf(false, true)) {
+            val requestKey = "$packageId:$darkBackground"
+            if (!dashboardLogoLoading.add(requestKey)) continue
+            try {
+                dashboardLogoExecutor.execute {
+                    val logo = apps?.dashboardLogoPng(label, darkBackground)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                    ui.post {
+                        dashboardLogoLoading.remove(requestKey)
+                        val current = cfg?.rows?.getOrNull(row)?.cards?.getOrNull(column)
+                        if (logo != null && current?.id == packageId && current.name == label) {
+                            val dest = if (darkBackground) view.cardLogoDark else view.cardLogoLight
+                            dest[row][column]?.let { old -> if (old !== logo && !old.isRecycled) old.recycle() }
+                            dest[row][column] = logo
+                            view.invalidate()
+                        } else logo?.recycle()
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { dashboardLogoLoading.remove(requestKey) }
         }
     }
 
@@ -360,7 +439,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
             }
             appCatalog = drawerApps
-            homePins = resolveHomePins(m)
+            val drawerPackages = drawerApps.mapTo(HashSet()) { it.packageName }
+            val userInstalledApps = (0 until a.length()).mapNotNull { index ->
+                val app = a.optJSONObject(index) ?: return@mapNotNull null
+                val pkg = app.optString("id")
+                pkg.takeIf { it.isNotBlank() && it in drawerPackages }
+            }
+            homePins = resolveHomePins(m, userInstalledApps)
             val currentPins = homePins
             ui.post {
                 allApps?.setApps(drawerApps)
@@ -516,10 +601,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val home = view ?: return
         search?.close(); allApps?.visibility = View.GONE; settingsView?.visibility = View.GONE; storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
+        home.setProfileSwitcherOpen(true)
         profileView?.show(readProfiles().toTypedArray(), activeProfile, home.dark)
     }
 
-    private fun closeProfileSwitcher() { profileView?.visibility = View.GONE; view?.requestFocus() }
+    private fun closeProfileSwitcher() { profileView?.visibility = View.GONE; view?.setProfileSwitcherOpen(false); view?.requestFocus() }
     private fun closeSettingsScreen() {
         if (settingsView?.isAerialPreview() == true) cancelAerialPreview()
         settingsView?.visibility = View.GONE
@@ -530,6 +616,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val home = view ?: return
         if (settingsView?.isAerialPreview() == true) cancelAerialPreview()
         search?.close(); allApps?.visibility = View.GONE; profileView?.visibility = View.GONE; storeView?.visibility = View.GONE
+        home.setProfileSwitcherOpen(false)
         if (home.cc.isOpen) home.closeControlCentre()
         settingsView?.show(home.dark, kind)
     }
@@ -563,9 +650,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             category == "Wallpaper" && option.startsWith("Apply:") -> applyAerial(option.removePrefix("Apply:"))
             category == "Wallpaper" && option == "Cancel" -> cancelAerialPreview()
             option == "Toggle TMDB / Top Movies Hero" -> {
-                val next = !(prefs?.getBoolean("glass.tmdbEnabled", false) ?: false)
+                val next = !(prefs?.getBoolean("glass.tmdbEnabled", true) ?: true)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
-                if (next) loadTmdbHero() else view?.setHeroSlide(null, null, null)
+                if (next) loadTmdbHero() else {
+                    ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
+                    stopHeroTrailerPreview()
+                    view?.setHeroSlide(null, null, null, null)
+                    heroSlides.forEach { slide -> try { slide.poster.recycle(); slide.backdrop.recycle() } catch (_: Throwable) {} }
+                    heroSlides = emptyList()
+                }
                 view?.showToast(if (next) "Top Movies / TMDB Hero enabled" else "Top Movies / TMDB Hero disabled")
             }
             option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
@@ -592,6 +685,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun previewAerial(id: String) {
+        failedAerialUrls.clear()
         val background = AerialCatalog.byId(id)
         if (background.videoUrl == null) {
             stopAerialVideo()
@@ -620,6 +714,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun applyAerial(id: String) {
         val selected = AerialCatalog.byId(id)
         prefs?.edit()?.putString("glass.bgId", selected.id)?.apply()
+        failedAerialUrls.clear()
         settingsView?.endAerialPreview()
         previewAerialId = null
         view?.setAerialPreviewMode(false)
@@ -667,30 +762,23 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun recentKey(profile: String) = "recent.profile.$profile"
     private fun themeKey(profile: String) = "theme.profile.$profile"
 
-    private fun resolveHomePins(snapshot: Map<String, String>): List<String> {
+    private fun resolveHomePins(snapshot: Map<String, String>, firstRunApps: List<String>): List<String> {
         val config = cfg ?: return emptyList()
         val capacity = config.rows.sumOf { row -> row.cards.count { it.action.isEmpty() || it.action == "empty_slot" } }
         val key = pinsKey(activeProfile)
         val saved = prefs?.getString(key, null)
+        val firstRunCount = minOf(6, capacity)
         val candidates = if (saved != null) {
             try { val array = JSONArray(saved); (0 until array.length()).map { array.optString(it) } } catch (_: Exception) { emptyList() }
-        } else {
-            config.rows.flatMap { it.cards }
-                .filter { it.action.isEmpty() && !it.placeholder }
-                .mapNotNull { NativeHomeConfig.resolve(it, snapshot) }
-                .distinct()
-        }
+        } else firstRunApps.take(firstRunCount)
         val pins = HomePins.normalize(candidates, snapshot.keys, capacity)
-        if (saved != null && pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
+        if (saved == null || pins != candidates) prefs?.edit()?.putString(key, JSONArray(pins).toString())?.apply()
         return pins
     }
 
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
-        // Keep the shipped home cards unchanged until the user edits their pin set.
-        // Otherwise an empty first-run pin list turns every configured card into "Add App".
-        if (prefs?.contains(pinsKey(activeProfile)) != true) return
         val pinned = homePins.toHashSet()
         home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
         val config = cfg ?: return
@@ -713,16 +801,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun normalizeHomeConfig(config: NativeHomeConfig) {
-        val row = config.rows.getOrNull(1) ?: return
-        val changed = row.cards.removeAll { it.action == "settings" || it.action == "search" }
-        if (changed) {
-            val suggestions = listOf("VLC" to "org.videolan.vlc", "Kodi" to "org.xbmc.kodi")
-            for ((name, pkg) in suggestions) {
-                if (row.cards.size >= 5) break
-                row.cards.add(NativeHomeConfig.Card().apply { this.name = name; id = pkg; useAppIcon = true; accent = 0xFF68A9D8.toInt() })
+        var changed = false
+        for (row in config.rows) for (card in row.cards) {
+            if (card.action in setOf("all_apps", "store", "settings", "search")) {
+                card.name = ""; card.id = ""; card.match = ""; card.icon = ""; card.dark = ""
+                card.ids.clear(); card.action = "empty_slot"; card.placeholder = true; card.useAppIcon = false
+                changed = true
             }
-            persistHomeLayout(NativeHomeConfig.encode(config))
         }
+        if (changed) persistHomeLayout(NativeHomeConfig.encode(config))
     }
 
     private fun openFolder(folder: NativeHomeConfig.Card) {
@@ -758,12 +845,90 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun loadTmdbHero() {
         val key = prefs?.getString("glass.tmdbKey", "") ?: ""
         worker.execute {
-            val slide = TmdbHero.fetchTrending(key)
+            val slides = TmdbHero.fetchTrending(key)
             ui.post {
-                if (slide != null) view?.setHeroSlide(slide.title, slide.subtitle, slide.backdrop)
-                else view?.showToast("Could not reach movie feed — check Wi-Fi")
+                if (slides.isNotEmpty()) {
+                    heroSlides.forEach { old -> if (slides.none { it.poster === old.poster }) { old.poster.recycle(); old.backdrop.recycle() } }
+                    heroSlides = slides
+                    heroSlideIndex = 0
+                    showHeroSlide(0)
+                } else view?.showToast("Could not reach movie feed — check Wi-Fi")
             }
         }
+    }
+
+    private fun showHeroSlide(index: Int) {
+        if (heroSlides.isEmpty()) return
+        ui.removeCallbacks(heroPreviewRunnable)
+        ui.removeCallbacks(heroAdvanceRunnable)
+        stopHeroTrailerPreview()
+        heroSlideIndex = index.mod(heroSlides.size)
+        val slide = heroSlides[heroSlideIndex]
+        view?.setHeroSlide(slide.title, slide.subtitle, slide.poster, slide.backdrop)
+        // Give the featured title room to breathe before a muted preview begins.
+        if (!slide.trailerUrl.isNullOrBlank()) ui.postDelayed(heroPreviewRunnable, HERO_TRAILER_LINGER_MS)
+        ui.postDelayed(heroAdvanceRunnable, HERO_SLIDE_DURATION_MS)
+    }
+
+    private fun advanceHeroSlide() {
+        if (view?.idleMode == true || heroSlides.isEmpty()) return
+        showHeroSlide(heroSlideIndex + 1)
+    }
+
+    private fun startHeroTrailerPreview() {
+        if (view?.idleMode == true || heroVideoSurface == null || heroSlides.isEmpty()) return
+        val url = heroSlides[heroSlideIndex].trailerUrl ?: return
+        stopHeroTrailerPreview()
+        val generation = ++heroGeneration
+        val player = ExoPlayer.Builder(this).build().apply { volume = 0f }
+        heroPlayer = player
+        player.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                fitHeroTexture(videoSize)
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (generation != heroGeneration || heroPlayer !== player) return
+                if (state == Player.STATE_READY) {
+                    heroVideoView?.visibility = View.VISIBLE
+                    view?.setHeroTrailerActive(true)
+                    heroVideoView?.animate()?.alpha(1f)?.setDuration(850L)?.start()
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                if (generation == heroGeneration && heroPlayer === player) stopHeroTrailerPreview()
+            }
+        })
+        try {
+            player.setVideoSurface(heroVideoSurface)
+            player.setMediaItem(MediaItem.fromUri(url))
+            player.prepare()
+            player.playWhenReady = true
+        } catch (t: Throwable) {
+            Log.w(TAG, "Hero trailer preview failed", t)
+            stopHeroTrailerPreview()
+        }
+    }
+
+    private fun stopHeroTrailerPreview() {
+        heroGeneration++
+        heroVideoView?.animate()?.cancel()
+        heroVideoView?.alpha = 0f
+        heroVideoView?.visibility = View.GONE
+        view?.setHeroTrailerActive(false)
+        val old = heroPlayer
+        heroPlayer = null
+        try { old?.release() } catch (_: Throwable) {}
+    }
+
+    /** Preserve the trailer's aspect ratio and center-crop it into the television's full-screen hero surface. */
+    private fun fitHeroTexture(video: VideoSize) {
+        val texture = heroVideoView ?: return
+        if (video.width <= 0 || video.height <= 0 || texture.width <= 0 || texture.height <= 0) return
+        val sourceAspect = video.width * video.pixelWidthHeightRatio / video.height
+        val targetAspect = texture.width.toFloat() / texture.height
+        val sx = if (sourceAspect > targetAspect) sourceAspect / targetAspect else 1f
+        val sy = if (sourceAspect < targetAspect) targetAspect / sourceAspect else 1f
+        texture.setTransform(Matrix().apply { setScale(sx, sy, texture.width / 2f, texture.height / 2f) })
     }
 
     private fun startAerialVideo(url: String) {
@@ -771,35 +936,45 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val surf = videoSurface ?: return
         stopAerialVideo()
         val generation = videoGeneration
-        val player = android.media.MediaPlayer()
+        val player = ExoPlayer.Builder(this).build().apply { volume = 0f }
         mediaPlayer = player
         try {
-            player.setSurface(surf)
-            val mediaUri = Uri.parse(url)
-            if (mediaUri.scheme == "content" || mediaUri.scheme == "file") player.setDataSource(this, mediaUri)
-            else player.setDataSource(url)
-            player.isLooping = true
-            player.setVolume(0f, 0f)
-            player.setOnPreparedListener { mp ->
-                if (generation != videoGeneration || mediaPlayer !== mp) { try { mp.release() } catch (_: Throwable) {}; return@setOnPreparedListener }
-                try { mp.start(); view?.setVideoActive(true) } catch (_: Throwable) { stopAerialVideo() }
-            }
-            player.setOnErrorListener { mp, _, _ ->
-                if (generation == videoGeneration && mediaPlayer === mp) {
-                    mediaPlayer = null
-                    try { mp.release() } catch (_: Throwable) {}
-                    view?.setVideoActive(false)
-                    restoreIdleVideoFallback()
+            player.setVideoSurface(surf)
+            player.repeatMode = Player.REPEAT_MODE_ONE
+            player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (generation == videoGeneration && mediaPlayer === player && state == Player.STATE_READY) {
+                        try { player.play(); view?.setVideoActive(true) } catch (_: Throwable) { stopAerialVideo() }
+                    }
                 }
-                true
-            }
-            player.prepareAsync()
-        } catch (_: Throwable) {
+                override fun onPlayerError(error: PlaybackException) {
+                    if (generation == videoGeneration && mediaPlayer === player) {
+                    mediaPlayer = null
+                    try { player.release() } catch (_: Throwable) {}
+                    view?.setVideoActive(false)
+                    if (AerialCatalog.isAllowedAppleUrl(url)) {
+                        failedAerialUrls.add(url)
+                        val compatible = AerialCatalog.compatibleFallback(failedAerialUrls)
+                        if (compatible != null) {
+                            Log.w(TAG, "Aerial playback failed; trying compatible Apple aerial")
+                            startAerialVideo(compatible)
+                        } else restoreIdleVideoFallback()
+                    } else restoreIdleVideoFallback()
+                }
+                }
+            })
+            player.setMediaItem(MediaItem.fromUri(url))
+            player.prepare()
+        } catch (t: Throwable) {
             if (generation == videoGeneration && mediaPlayer === player) {
                 mediaPlayer = null
                 try { player.release() } catch (_: Throwable) {}
                 view?.setVideoActive(false)
-                restoreIdleVideoFallback()
+                if (AerialCatalog.isAllowedAppleUrl(url)) {
+                    failedAerialUrls.add(url)
+                    val compatible = AerialCatalog.compatibleFallback(failedAerialUrls)
+                    if (compatible != null) startAerialVideo(compatible) else restoreIdleVideoFallback()
+                } else restoreIdleVideoFallback()
             }
         }
     }
@@ -808,8 +983,6 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         videoGeneration++
         val oldPlayer = mediaPlayer
         mediaPlayer = null
-        try { oldPlayer?.setOnPreparedListener(null) } catch (_: Throwable) {}
-        try { oldPlayer?.setOnErrorListener(null) } catch (_: Throwable) {}
         try { oldPlayer?.release() } catch (_: Throwable) {}
         view?.setVideoActive(false)
     }
@@ -822,15 +995,18 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun resetIdleTimer() {
         ui.removeCallbacks(idleRunnable)
-        if (probe == null) ui.postDelayed(idleRunnable, 5 * 60_000L)
+        if (probe == null) ui.postDelayed(idleRunnable, 5L * 60_000L)
     }
 
     private fun enterIdleScreensaver() {
         val home = view ?: return
+        ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
+        stopHeroTrailerPreview()
         home.setIdle(true)
-        val uri = prefs?.getString(PREF_IDLE_VIDEO, null)?.takeIf { it.isNotBlank() } ?: return
-        idleVideoOverride = true
-        startAerialVideo(uri)
+        val custom = prefs?.getString(PREF_IDLE_VIDEO, null)?.takeIf { it.isNotBlank() }
+        val uri = custom ?: AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).videoUrl ?: return
+        idleVideoOverride = custom != null
+        if (uri != currentVideoUrl || mediaPlayer == null) startAerialVideo(uri)
     }
 
     private fun leaveIdleScreensaver() {
@@ -842,6 +1018,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val selected = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
             syncAerialPlayback(selected)
         }
+        stopHeroTrailerPreview()
+        if (prefs?.getBoolean("glass.tmdbEnabled", true) == true && heroSlides.isNotEmpty()) showHeroSlide(heroSlideIndex)
     }
 
     private fun openScreensaverVideoPicker() {
@@ -1048,11 +1226,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
      * one at brightness .4 / saturation .8. [mutable] lets NativeArt.shaded bake the shade in place. Worker thread.
      */
     private fun wall(cfg: NativeHomeConfig, isDark: Boolean, mutable: Boolean): Bitmap? {
-        val am = assets
-        if (!isDark) return NativeArt.decode(am, cfg.wallpaperLight, 1920, 1080, mutable)
-        NativeArt.decode(am, cfg.wallpaperDark, 1920, 1080, mutable)?.let { return it }
-        val light = NativeArt.decode(am, cfg.wallpaperLight, 1920, 1080) ?: return null
-        return NativeArt.dimmedFallback(light).also { light.recycle() }
+        // Old profiles can still contain the mountain artwork paths. Never use them: the visual backdrop is the
+        // selected Apple Aerial video; if streaming fails, keep a dark neutral canvas instead of stale static art.
+        return null
     }
 
     /** NativeHomeView keeps only the on-screen theme's wallpaper; a theme flip decodes the other one again here. */
@@ -1121,9 +1297,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun onResume() {
         super.onResume(); view?.settle(); ui.post(ticker); cc?.onResume(); resetIdleTimer()
         if (probe == null && mediaPlayer == null) currentVideoUrl?.let { startAerialVideo(it) }
+        if (heroSlides.isNotEmpty() && prefs?.getBoolean("glass.tmdbEnabled", true) == true) showHeroSlide(heroSlideIndex)
     }
     override fun onPause() {
-        ui.removeCallbacks(ticker); ui.removeCallbacks(idleRunnable); cc?.onPause(); stopAerialVideo(); super.onPause()
+        ui.removeCallbacks(ticker); ui.removeCallbacks(idleRunnable); ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
+        cc?.onPause(); stopAerialVideo(); stopHeroTrailerPreview(); super.onPause()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -1139,8 +1317,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (receiverOn) { receiverOn = false; try { unregisterReceiver(packageReceiver) } catch (e: IllegalArgumentException) { Log.w(TAG, "receiver", e) } }
         searchExec.shutdownNow()
         aerialExecutor.shutdownNow()
+        dashboardLogoExecutor.shutdownNow()
         worker.shutdownNow()
         pm.shutdownNow()
+        heroSlides.forEach { try { it.poster.recycle(); it.backdrop.recycle() } catch (_: Throwable) {} }
         sounds?.release()
         super.onDestroy()
     }
@@ -1167,7 +1347,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val REQUEST_IDLE_VIDEO = 7204
         private const val REQUEST_IDLE_VIDEO_STORAGE = 7205
         private const val MAX_IDLE_VIDEO_CHOICES = 200
-        private val HIDDEN_HOME_PACKAGES = setOf("com.retroarch", "com.stremio.one", "com.glasslauncher.utilityhub")
+        private const val HERO_TRAILER_LINGER_MS = 7_000L
+        private const val HERO_SLIDE_DURATION_MS = 24_000L
+        private val HIDDEN_HOME_PACKAGES = setOf("com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
 
         private fun formatVideoDuration(durationMs: Long): String {

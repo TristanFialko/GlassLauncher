@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.View
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 
 /** Apple tvOS-style Settings: large Liquid Glass emblem on left, floating capsule pills on right. */
 class TvOsSettingsView(
@@ -15,7 +17,7 @@ class TvOsSettingsView(
     private val home: NativeHomeView,
     private val onClose: () -> Unit,
     private val onAction: (String, String) -> Unit,
-) : View(context) {
+) : LiquidGlassView(context) {
     companion object {
         const val W = 1920f
         const val H = 1080f
@@ -50,7 +52,57 @@ class TvOsSettingsView(
     private var openAnim: ValueAnimator? = null
     var statusProvider: ((Int, Int) -> String?)? = null
 
-    init { isFocusable = true; isFocusableInTouchMode = true }
+    init {
+        isFocusable = true; isFocusableInTouchMode = true
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        enableBackdropBlur = true
+        enableCompatibleRefraction(classicAberration = .10f, modernDispersion = .04f)
+        enableDynamicBackground = false
+        enableOptimizedCapture = true
+        downsampleScale = 3
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        blurAmount = .16f
+        saturation = 102f
+        glassTint = Color.argb(204, 15, 20, 30)
+        displacementScale = 16f
+        bevelWidth = 8f
+        refractionHeight = 14f
+    }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+
+    fun bindBackdrop(source: View) { backdropProvider = null; bindBackdropSource(source) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) { backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource() }
+    private fun bindBackdropSource(source: View) {
+        if (boundBackdrop === source) return
+        boundBackdrop = source; backdropSource = source
+        enableDynamicBackground = false
+        invalidate()
+    }
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
+        backdropThrottler.setActive(moving && isOpen())
+    }
+
+    private val backdropThrottler = GlassBackdropThrottler(this, {
+        movingBackdropProvider?.invoke() ?: false
+    }, intervalMs = 180L)
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE) backdropThrottler.stop()
+    }
+
+    override fun onDetachedFromWindow() {
+        backdropThrottler.stop()
+        super.onDetachedFromWindow()
+    }
 
     fun show(themeDark: Boolean, initialKind: String = "main") {
         aerialPreview = false
@@ -164,7 +216,7 @@ class TvOsSettingsView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
+        updateBackdropSource()
         val scale = width / W
         val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
@@ -184,9 +236,11 @@ class TvOsSettingsView(
         }
 
         rect.set(0f, 0f, W, H)
-        home.drawBlurBackdrop(canvas, rect, 0f, 0f, 0f, p)
-        fill.color = if (dark) Color.argb((212 * p).toInt(), 20, 24, 34) else Color.argb((230 * p).toInt(), 238, 242, 248)
+        fill.color = if (dark) Color.argb((202 * p).toInt(), 14, 18, 27) else Color.argb((210 * p).toInt(), 235, 240, 247)
         canvas.drawRect(rect, fill)
+
+        // Material stays a high-opacity dark frost; content and selection remain crisp above it.
+        super.onDraw(canvas)
 
         val sc = 0.96f + 0.04f * p
         canvas.scale(sc, sc, W / 2f, H / 2f)
@@ -213,7 +267,7 @@ class TvOsSettingsView(
                 val y = startY + i * step
                 rect.set(rx, y, rx + rw, y + 72f)
                 val focused = i == category
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((42 * p).toInt(), 255, 255, 255) else Color.argb((160 * p).toInt(), 255, 255, 255)
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((142 * p).toInt(), 255, 255, 255) else Color.argb((218 * p).toInt(), 255, 255, 255)
                 canvas.drawRoundRect(rect, 36f, 36f, fill)
                 if (focused) {
                     stroke.color = Color.argb((200 * p).toInt(), 255, 255, 255)
@@ -233,7 +287,7 @@ class TvOsSettingsView(
                 val y = startY + i * step
                 rect.set(rx, y, rx + rw, y + 80f)
                 val focused = i == option
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((46 * p).toInt(), 255, 255, 255) else Color.argb((168 * p).toInt(), 255, 255, 255)
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((148 * p).toInt(), 255, 255, 255) else Color.argb((222 * p).toInt(), 255, 255, 255)
                 canvas.drawRoundRect(rect, 40f, 40f, fill)
                 val rowInk = if (focused) 0xFF171B24.toInt() else ink
                 body.color = rowInk
@@ -264,5 +318,10 @@ class TvOsSettingsView(
             6 -> NativeIcons.grid(c, cx, cy, s, ink, a)
             else -> NativeIcons.device(c, cx, cy, s, ink, a)
         }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        setPrimaryShape(RectF(0f, 0f, w.toFloat(), h.toFloat()), 0f)
     }
 }

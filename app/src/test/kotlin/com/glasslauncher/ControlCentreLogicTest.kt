@@ -118,14 +118,13 @@ class ControlCentreLogicTest {
     @Test fun navigationBottomRow() {
         val n = CcLogic.NAV
         assertEquals(CcLogic.T_ACCESS, n[CcLogic.T_CTRL][CcLogic.RIGHT])
-        assertEquals(CcLogic.T_PROF, n[CcLogic.T_ACCESS][CcLogic.RIGHT])
-        assertEquals(CcLogic.T_SRCH, n[CcLogic.T_PROF][CcLogic.RIGHT])
-        assertEquals(-1, n[CcLogic.T_SRCH][CcLogic.RIGHT]); assertEquals(-1, n[CcLogic.T_CTRL][CcLogic.LEFT])
-        assertEquals(-1, n[CcLogic.T_ACCESS][CcLogic.DOWN]); assertEquals(CcLogic.T_VOL, n[CcLogic.T_ACCESS][CcLogic.UP])
+        assertEquals(CcLogic.T_SRCH, n[CcLogic.T_ACCESS][CcLogic.RIGHT])
+        assertEquals(-1, n[CcLogic.T_SRCH][CcLogic.RIGHT]); assertEquals(CcLogic.T_VOL, n[CcLogic.T_CTRL][CcLogic.LEFT])
+        assertEquals(-1, n[CcLogic.T_ACCESS][CcLogic.DOWN]); assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_ACCESS][CcLogic.UP])
         assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_SRCH][CcLogic.UP])
     }
     @Test fun tabWraps() {
-        assertEquals(1, CcLogic.tab(0, 1)); assertEquals(0, CcLogic.tab(8, 1)); assertEquals(8, CcLogic.tab(0, -1))
+        assertEquals(1, CcLogic.tab(0, 1)); assertEquals(0, CcLogic.tab(7, 1)); assertEquals(7, CcLogic.tab(0, -1))
     }
     @Test fun spatialIgnoresNearlyAlignedCandidates() {
         val cx = floatArrayOf(0f, 3f); val cy = floatArrayOf(0f, 0f)
