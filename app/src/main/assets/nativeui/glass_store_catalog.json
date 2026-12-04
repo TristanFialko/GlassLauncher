@@ -1,56 +1,1160 @@
-{
-  "version": 4,
-  "featured": [
-    { "name": "Aurora Store", "category": "Google Play", "packageId": "com.aurora.store", "color": "#2E7D32", "desc": "Direct Google Play APK downloader & installer without Play Store UI", "repo": "whyorean/AuroraStore", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-play.png" },
-    { "name": "Netflix", "category": "Streaming", "packageId": "com.netflix.ninja", "color": "#E50914", "desc": "Watch Netflix movies, series, and originals in 4K HDR", "url": "market://details?id=com.netflix.ninja", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/netflix.png" },
-    { "name": "Disney+", "category": "Streaming", "packageId": "com.disney.disneyplus", "color": "#113CCF", "desc": "Disney, Pixar, Marvel, Star Wars & National Geographic", "url": "market://details?id=com.disney.disneyplus", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/disney-plus.png" },
-    { "name": "YouTube", "category": "Streaming", "packageId": "com.google.android.youtube.tv", "color": "#FF0000", "desc": "Official YouTube for Android TV", "url": "market://details?id=com.google.android.youtube.tv", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/youtube.png" },
-    { "name": "SmartTube", "category": "Streaming", "packageId": "com.teamsmart.videomanager.tv", "color": "#FF2D2D", "desc": "Ad-free YouTube client built for Android TV (Direct APK)", "repo": "yuliskov/SmartTube", "apkMatch": "smarttube_stable", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/youtube.png" },
-    { "name": "Prime Video", "category": "Streaming", "packageId": "com.amazon.amazonvideo.livingroom", "color": "#00A8E1", "desc": "Amazon Originals, movies, live sports & channels", "url": "market://details?id=com.amazon.amazonvideo.livingroom", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/amazon-prime-video.png" },
-    { "name": "Apple TV", "category": "Streaming", "packageId": "com.apple.atve.androidtv.appletv", "color": "#1D1D1F", "desc": "Apple TV+ Originals, MLS Season Pass & library", "url": "market://details?id=com.apple.atve.androidtv.appletv", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/apple-tv.png" },
-    { "name": "Max", "category": "Streaming", "packageId": "com.wbd.stream", "color": "#002BE7", "desc": "HBO Originals, Warner Bros. movies & DC", "url": "market://details?id=com.wbd.stream", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/max.png" },
-    { "name": "Stremio", "category": "Streaming", "packageId": "com.stremio.one", "color": "#7B5BF5", "desc": "All-in-one video streaming hub with add-ons (Direct APK)", "url": "https://dl.strem.io/android/v1.6.12-com.stremio.one/com.stremio.one-1.6.12-7048617-armeabi-v7a.apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/stremio.png" },
-    { "name": "CloudStream", "category": "Streaming", "packageId": "com.lagradost.cloudstream3", "color": "#3B82F6", "desc": "Open-source streaming & extension hub for TV (Direct APK)", "repo": "recloudstream/cloudstream", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyseerr.png" },
-    { "name": "Nuvio", "category": "Streaming", "packageId": "com.nuvio.app", "color": "#7656FF", "desc": "Modern Android TV streaming client (Direct APK)", "repo": "Tapframe/NuvioStreaming", "apkMatch": ".apk" },
-    { "name": "Crunchyroll", "category": "Streaming", "packageId": "com.crunchyroll.crunchyroid", "color": "#F47521", "desc": "World's largest anime streaming library", "url": "market://details?id=com.crunchyroll.crunchyroid", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/crunchyroll.png" },
-    { "name": "Twitch", "category": "Streaming", "packageId": "tv.twitch.android.app", "color": "#9146FF", "desc": "Live gaming streams, esports & creators", "url": "market://details?id=tv.twitch.android.app", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/twitch.png" },
-    { "name": "Paramount+", "category": "Streaming", "packageId": "com.cbs.ott", "color": "#0064FF", "desc": "Paramount movies, Showtime & live sports", "url": "market://details?id=com.cbs.ott", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/paramount-plus.png" },
-    { "name": "Hulu", "category": "Streaming", "packageId": "com.hulu.livingroomplus", "color": "#1CE783", "desc": "TV shows, originals & live TV streaming", "url": "market://details?id=com.hulu.livingroomplus", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/hulu.png" },
-    { "name": "Peacock TV", "category": "Streaming", "packageId": "com.peacocktv.peacockandroid", "color": "#000000", "desc": "NBCUniversal movies, series & Premier League", "url": "market://details?id=com.peacocktv.peacockandroid", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/peacock.png" },
-    { "name": "BBC iPlayer", "category": "Streaming", "packageId": "com.nvidia.bbciplayer", "color": "#FF4C98", "desc": "Live & on-demand BBC TV and UHD box sets", "url": "market://details?id=com.nvidia.bbciplayer" },
-    { "name": "Tubi TV", "category": "Streaming", "packageId": "com.tubitv", "color": "#FA382F", "desc": "Free movies & live TV channels", "url": "market://details?id=com.tubitv" },
-    { "name": "Kodi", "category": "Media", "packageId": "org.xbmc.kodi", "color": "#17B2E7", "desc": "Open-source home theatre and add-on platform (Direct APK)", "repo": "xbmc/xbmc", "apkMatch": "armeabi-v7a.apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kodi.png" },
-    { "name": "Plex", "category": "Media", "packageId": "com.plexapp.android", "color": "#E5A00D", "desc": "Stream your personal media library & free TV", "url": "market://details?id=com.plexapp.android", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/plex.png" },
-    { "name": "Jellyfin", "category": "Media", "packageId": "org.jellyfin.androidtv", "color": "#AA5CC3", "desc": "Free self-hosted media server client for TV (Direct APK)", "repo": "jellyfin/jellyfin-androidtv", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyfin.png" },
-    { "name": "Emby for TV", "category": "Media", "packageId": "tv.emby.embyatv", "color": "#52B54B", "desc": "Personal media server & live DVR client", "url": "market://details?id=tv.emby.embyatv", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/emby.png" },
-    { "name": "VLC for Android", "category": "Media", "packageId": "org.videolan.vlc", "color": "#FF8800", "desc": "Universal media player for local & network streams (Direct APK)", "url": "https://get.videolan.org/vlc-android/3.6.0/VLC-Android-3.6.0-armeabi-v7a.apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/vlc.png" },
-    { "name": "Nova Video Player", "category": "Media", "packageId": "org.courville.nova", "color": "#2196F3", "desc": "Poster wall, SMB/UPnP & subtitle-ready TV player (Direct APK)", "repo": "nova-video-player/aos-AVP", "apkMatch": ".apk" },
-    { "name": "Spotify", "category": "Media", "packageId": "com.spotify.tv.android", "color": "#1DB954", "desc": "Music, podcasts & lyrics on your TV", "url": "market://details?id=com.spotify.tv.android", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/spotify.png" },
-    { "name": "NewPipe", "category": "Media", "packageId": "org.schabi.newpipe", "color": "#CD201F", "desc": "Lightweight open-source YouTube & SoundCloud client (Direct APK)", "repo": "TeamNewPipe/NewPipe", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/newpipe.png" },
-    { "name": "InnerTune", "category": "Media", "packageId": "com.zionhuang.music", "color": "#E91E63", "desc": "Open-source Material YouTube Music client (Direct APK)", "repo": "z-huang/InnerTune", "apkMatch": ".apk" },
-    { "name": "TiviMate", "category": "Live TV", "packageId": "ar.tvplayer.tv", "color": "#2979FF", "desc": "Premium IPTV player for Android TV", "url": "market://details?id=ar.tvplayer.tv" },
-    { "name": "Sparkle TV", "category": "Live TV", "packageId": "se.hedekonsult.sparkle", "color": "#00BFA5", "desc": "DVR & live TV player with timeshift", "url": "market://details?id=se.hedekonsult.sparkle" },
-    { "name": "Pluto TV", "category": "Live TV", "packageId": "tv.pluto.android", "color": "#FFF200", "desc": "250+ free live TV channels & movies", "url": "market://details?id=tv.pluto.android" },
-    { "name": "DAZN", "category": "Live TV", "packageId": "com.dazn", "color": "#F8F8F5", "desc": "Live boxing, MMA, football & sports", "url": "market://details?id=com.dazn" },
-    { "name": "ESPN", "category": "Live TV", "packageId": "com.espn.score_center", "color": "#D00000", "desc": "Live games, highlights & sports scores", "url": "market://details?id=com.espn.score_center" },
-    { "name": "Artemis", "category": "Games", "packageId": "com.limelight.noir", "color": "#8C70FF", "desc": "Low-latency Moonlight fork for PC game streaming (Direct APK)", "repo": "ClassicOldSong/Apollo", "apkMatch": ".apk" },
-    { "name": "Moonlight", "category": "Games", "packageId": "com.limelight", "color": "#5C6BC0", "desc": "Open-source NVIDIA GameStream & Sunshine client (Direct APK)", "repo": "moonlight-stream/moonlight-android", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/moonlight.png" },
-    { "name": "Steam Link", "category": "Games", "packageId": "com.valvesoftware.steamlink", "color": "#1B2838", "desc": "Stream your Steam library to Android TV", "url": "market://details?id=com.valvesoftware.steamlink", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/steam.png" },
-    { "name": "GeForce NOW", "category": "Games", "packageId": "com.nvidia.geforcenow", "color": "#76B900", "desc": "NVIDIA cloud PC gaming up to 4K 60fps", "url": "market://details?id=com.nvidia.geforcenow", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/nvidia.png" },
-    { "name": "RetroArch", "category": "Games", "packageId": "com.retroarch", "color": "#455A64", "desc": "Multi-system retro emulator frontend", "url": "market://details?id=com.retroarch", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/retroarch.png" },
-    { "name": "PPSSPP", "category": "Games", "packageId": "org.ppsspp.ppsspp", "color": "#1E88E5", "desc": "PlayStation Portable HD emulator for Android TV", "url": "market://details?id=org.ppsspp.ppsspp" },
-    { "name": "Dolphin Emulator", "category": "Games", "packageId": "org.dolphinemu.dolphinemu", "color": "#0288D1", "desc": "GameCube & Wii HD emulator for Android TV", "url": "market://details?id=org.dolphinemu.dolphinemu" },
-    { "name": "DuckStation", "category": "Games", "packageId": "com.github.stenzek.duckstation", "color": "#FF9800", "desc": "High-accuracy PlayStation 1 HD emulator", "url": "market://details?id=com.github.stenzek.duckstation" },
-    { "name": "PSPlay / PXPlay", "category": "Games", "packageId": "psplay.grill.com", "color": "#003791", "desc": "High-bitrate PS5 & PS4 Remote Play with DualSense", "url": "market://details?id=psplay.grill.com", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/playstation.png" },
-    { "name": "XBPlay", "category": "Games", "packageId": "com.studio08.xbgamestream", "color": "#107C10", "desc": "Xbox Series X|S & xCloud streaming client", "url": "market://details?id=com.studio08.xbgamestream", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/xbox.png" },
-    { "name": "Projectivy", "category": "Utilities", "packageId": "com.spocky.projengmenu", "color": "#1E88E5", "desc": "TV display tools & calibration utilities (Direct APK)", "repo": "spocky/miproja1", "apkMatch": ".apk" },
-    { "name": "Aerial Views", "category": "Utilities", "packageId": "com.neilturner.aerialviews", "color": "#26A69A", "desc": "4K Apple TV-style aerial screensavers (Direct APK)", "repo": "theothernt/AerialViews", "apkMatch": ".apk" },
-    { "name": "LocalSend", "category": "Utilities", "packageId": "org.localsend.localsend_app", "color": "#009688", "desc": "Open-source AirDrop-style file sharing to TV (Direct APK)", "repo": "localsend/localsend", "apkMatch": ".apk", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/localsend.png" },
-    { "name": "TV Bro Browser", "category": "Utilities", "packageId": "com.phlox.tvwebbrowser", "color": "#3F51B5", "desc": "Open-source web browser built for TV remotes (Direct APK)", "repo": "truefedex/tv-bro", "apkMatch": ".apk" },
-    { "name": "Send Files to TV", "category": "Utilities", "packageId": "com.yablio.sendfilestotv", "color": "#00ACC1", "desc": "Fast local Wi-Fi file transfer to Android TV", "url": "market://details?id=com.yablio.sendfilestotv" },
-    { "name": "Button Mapper", "category": "Utilities", "packageId": "flar2.homebutton", "color": "#FF5722", "desc": "Remap remote & controller buttons", "url": "market://details?id=flar2.homebutton" },
-    { "name": "analiti Speed Test", "category": "Utilities", "packageId": "com.analiti.fastest.android", "color": "#43A047", "desc": "Wi-Fi & Ethernet speed test for Android TV", "url": "market://details?id=com.analiti.fastest.android" },
-    { "name": "Tailscale VPN", "category": "Utilities", "packageId": "com.tailscale.ipn", "color": "#242424", "desc": "Zero-config mesh VPN for home media servers", "url": "market://details?id=com.tailscale.ipn", "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale.png" },
-    { "name": "Downloader", "category": "Utilities", "packageId": "com.esaba.downloader", "color": "#F37A22", "desc": "TV web browser and APK sideloader", "url": "market://details?id=com.esaba.downloader" }
-  ]
+﻿{
+    "version":  5,
+    "featured":  [
+                     {
+                         "name":  "Aurora Store",
+                         "category":  "Google Play",
+                         "packageId":  "com.aurora.store",
+                         "color":  "#2E7D32",
+                         "desc":  "Direct Google Play APK downloader \u0026 installer without Play Store UI",
+                         "repo":  "whyorean/AuroraStore",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-play.png"
+                     },
+                     {
+                         "name":  "Netflix",
+                         "category":  "Streaming",
+                         "packageId":  "com.netflix.ninja",
+                         "color":  "#E50914",
+                         "desc":  "Watch Netflix movies, series, and originals in 4K HDR",
+                         "url":  "market://details?id=com.netflix.ninja",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Disney+",
+                         "category":  "Streaming",
+                         "packageId":  "com.disney.disneyplus",
+                         "color":  "#113CCF",
+                         "desc":  "Disney, Pixar, Marvel, Star Wars \u0026 National Geographic",
+                         "url":  "market://details?id=com.disney.disneyplus",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/disney-plus.png"
+                     },
+                     {
+                         "name":  "YouTube",
+                         "category":  "Streaming",
+                         "packageId":  "com.google.android.youtube.tv",
+                         "color":  "#FF0000",
+                         "desc":  "Official YouTube for Android TV",
+                         "url":  "market://details?id=com.google.android.youtube.tv",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/youtube.png"
+                     },
+                     {
+                         "name":  "SmartTube",
+                         "category":  "Streaming",
+                         "packageId":  "com.teamsmart.videomanager.tv",
+                         "color":  "#FF2D2D",
+                         "desc":  "Ad-free YouTube client built for Android TV (Direct APK)",
+                         "repo":  "yuliskov/SmartTube",
+                         "apkMatch":  "smarttube_stable",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/youtube.png"
+                     },
+                     {
+                         "name":  "Prime Video",
+                         "category":  "Streaming",
+                         "packageId":  "com.amazon.amazonvideo.livingroom",
+                         "color":  "#00A8E1",
+                         "desc":  "Amazon Originals, movies, live sports \u0026 channels",
+                         "url":  "market://details?id=com.amazon.amazonvideo.livingroom",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/amazon-prime-video.png"
+                     },
+                     {
+                         "name":  "Apple TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.apple.atve.androidtv.appletv",
+                         "color":  "#1D1D1F",
+                         "desc":  "Apple TV+ Originals, MLS Season Pass \u0026 library",
+                         "url":  "market://details?id=com.apple.atve.androidtv.appletv",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/apple-tv.png"
+                     },
+                     {
+                         "name":  "Max",
+                         "category":  "Streaming",
+                         "packageId":  "com.wbd.stream",
+                         "color":  "#002BE7",
+                         "desc":  "HBO Originals, Warner Bros. movies \u0026 DC",
+                         "url":  "market://details?id=com.wbd.stream",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/max.png"
+                     },
+                     {
+                         "name":  "Stremio",
+                         "category":  "Streaming",
+                         "packageId":  "com.stremio.one",
+                         "color":  "#7B5BF5",
+                         "desc":  "All-in-one video streaming hub with add-ons (Direct APK)",
+                         "url":  "https://dl.strem.io/android/v1.6.12-com.stremio.one/com.stremio.one-1.6.12-7048617-armeabi-v7a.apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/stremio.png"
+                     },
+                     {
+                         "name":  "CloudStream",
+                         "category":  "Streaming",
+                         "packageId":  "com.lagradost.cloudstream3",
+                         "color":  "#3B82F6",
+                         "desc":  "Open-source streaming \u0026 extension hub for TV (Direct APK)",
+                         "repo":  "recloudstream/cloudstream",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyseerr.png"
+                     },
+                     {
+                         "name":  "Nuvio",
+                         "category":  "Streaming",
+                         "packageId":  "com.nuvio.app",
+                         "color":  "#7656FF",
+                         "desc":  "Modern Android TV streaming client (Direct APK)",
+                         "repo":  "Tapframe/NuvioStreaming",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "Crunchyroll",
+                         "category":  "Streaming",
+                         "packageId":  "com.crunchyroll.crunchyroid",
+                         "color":  "#F47521",
+                         "desc":  "World\u0027s largest anime streaming library",
+                         "url":  "market://details?id=com.crunchyroll.crunchyroid",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/crunchyroll.png"
+                     },
+                     {
+                         "name":  "Twitch",
+                         "category":  "Streaming",
+                         "packageId":  "tv.twitch.android.app",
+                         "color":  "#9146FF",
+                         "desc":  "Live gaming streams, esports \u0026 creators",
+                         "url":  "market://details?id=tv.twitch.android.app",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/twitch.png"
+                     },
+                     {
+                         "name":  "Paramount+",
+                         "category":  "Streaming",
+                         "packageId":  "com.cbs.ott",
+                         "color":  "#0064FF",
+                         "desc":  "Paramount movies, Showtime \u0026 live sports",
+                         "url":  "market://details?id=com.cbs.ott",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/paramount-plus.png"
+                     },
+                     {
+                         "name":  "Hulu",
+                         "category":  "Streaming",
+                         "packageId":  "com.hulu.livingroomplus",
+                         "color":  "#1CE783",
+                         "desc":  "TV shows, originals \u0026 live TV streaming",
+                         "url":  "market://details?id=com.hulu.livingroomplus",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/hulu.png"
+                     },
+                     {
+                         "name":  "Peacock TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.peacocktv.peacockandroid",
+                         "color":  "#000000",
+                         "desc":  "NBCUniversal movies, series \u0026 Premier League",
+                         "url":  "market://details?id=com.peacocktv.peacockandroid",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/peacock.png"
+                     },
+                     {
+                         "name":  "BBC iPlayer",
+                         "category":  "Streaming",
+                         "packageId":  "com.nvidia.bbciplayer",
+                         "color":  "#FF4C98",
+                         "desc":  "Live \u0026 on-demand BBC TV and UHD box sets",
+                         "url":  "market://details?id=com.nvidia.bbciplayer"
+                     },
+                     {
+                         "name":  "Tubi TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.tubitv",
+                         "color":  "#FA382F",
+                         "desc":  "Free movies \u0026 live TV channels",
+                         "url":  "market://details?id=com.tubitv"
+                     },
+                     {
+                         "name":  "Kodi",
+                         "category":  "Media",
+                         "packageId":  "org.xbmc.kodi",
+                         "color":  "#17B2E7",
+                         "desc":  "Open-source home theatre and add-on platform (Direct APK)",
+                         "repo":  "xbmc/xbmc",
+                         "apkMatch":  "armeabi-v7a.apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/kodi.png"
+                     },
+                     {
+                         "name":  "Plex",
+                         "category":  "Media",
+                         "packageId":  "com.plexapp.android",
+                         "color":  "#E5A00D",
+                         "desc":  "Stream your personal media library \u0026 free TV",
+                         "url":  "market://details?id=com.plexapp.android",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/plex.png"
+                     },
+                     {
+                         "name":  "Jellyfin",
+                         "category":  "Media",
+                         "packageId":  "org.jellyfin.androidtv",
+                         "color":  "#AA5CC3",
+                         "desc":  "Free self-hosted media server client for TV (Direct APK)",
+                         "repo":  "jellyfin/jellyfin-androidtv",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyfin.png"
+                     },
+                     {
+                         "name":  "Emby for TV",
+                         "category":  "Media",
+                         "packageId":  "tv.emby.embyatv",
+                         "color":  "#52B54B",
+                         "desc":  "Personal media server \u0026 live DVR client",
+                         "url":  "market://details?id=tv.emby.embyatv",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/emby.png"
+                     },
+                     {
+                         "name":  "VLC for Android",
+                         "category":  "Media",
+                         "packageId":  "org.videolan.vlc",
+                         "color":  "#FF8800",
+                         "desc":  "Universal media player for local \u0026 network streams (Direct APK)",
+                         "url":  "https://get.videolan.org/vlc-android/3.6.0/VLC-Android-3.6.0-armeabi-v7a.apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/vlc.png"
+                     },
+                     {
+                         "name":  "Nova Video Player",
+                         "category":  "Media",
+                         "packageId":  "org.courville.nova",
+                         "color":  "#2196F3",
+                         "desc":  "Poster wall, SMB/UPnP \u0026 subtitle-ready TV player (Direct APK)",
+                         "repo":  "nova-video-player/aos-AVP",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "Spotify",
+                         "category":  "Media",
+                         "packageId":  "com.spotify.tv.android",
+                         "color":  "#1DB954",
+                         "desc":  "Music, podcasts \u0026 lyrics on your TV",
+                         "url":  "market://details?id=com.spotify.tv.android",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/spotify.png"
+                     },
+                     {
+                         "name":  "NewPipe",
+                         "category":  "Media",
+                         "packageId":  "org.schabi.newpipe",
+                         "color":  "#CD201F",
+                         "desc":  "Lightweight open-source YouTube \u0026 SoundCloud client (Direct APK)",
+                         "repo":  "TeamNewPipe/NewPipe",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/newpipe.png"
+                     },
+                     {
+                         "name":  "InnerTune",
+                         "category":  "Media",
+                         "packageId":  "com.zionhuang.music",
+                         "color":  "#E91E63",
+                         "desc":  "Open-source Material YouTube Music client (Direct APK)",
+                         "repo":  "z-huang/InnerTune",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "TiviMate",
+                         "category":  "Live TV",
+                         "packageId":  "ar.tvplayer.tv",
+                         "color":  "#2979FF",
+                         "desc":  "Premium IPTV player for Android TV",
+                         "url":  "market://details?id=ar.tvplayer.tv"
+                     },
+                     {
+                         "name":  "Sparkle TV",
+                         "category":  "Live TV",
+                         "packageId":  "se.hedekonsult.sparkle",
+                         "color":  "#00BFA5",
+                         "desc":  "DVR \u0026 live TV player with timeshift",
+                         "url":  "market://details?id=se.hedekonsult.sparkle"
+                     },
+                     {
+                         "name":  "Pluto TV",
+                         "category":  "Live TV",
+                         "packageId":  "tv.pluto.android",
+                         "color":  "#FFF200",
+                         "desc":  "250+ free live TV channels \u0026 movies",
+                         "url":  "market://details?id=tv.pluto.android"
+                     },
+                     {
+                         "name":  "DAZN",
+                         "category":  "Live TV",
+                         "packageId":  "com.dazn",
+                         "color":  "#F8F8F5",
+                         "desc":  "Live boxing, MMA, football \u0026 sports",
+                         "url":  "market://details?id=com.dazn"
+                     },
+                     {
+                         "name":  "ESPN",
+                         "category":  "Live TV",
+                         "packageId":  "com.espn.score_center",
+                         "color":  "#D00000",
+                         "desc":  "Live games, highlights \u0026 sports scores",
+                         "url":  "market://details?id=com.espn.score_center"
+                     },
+                     {
+                         "name":  "Artemis",
+                         "category":  "Games",
+                         "packageId":  "com.limelight.noir",
+                         "color":  "#8C70FF",
+                         "desc":  "Low-latency Moonlight fork for PC game streaming (Direct APK)",
+                         "repo":  "ClassicOldSong/Apollo",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "Moonlight",
+                         "category":  "Games",
+                         "packageId":  "com.limelight",
+                         "color":  "#5C6BC0",
+                         "desc":  "Open-source NVIDIA GameStream \u0026 Sunshine client (Direct APK)",
+                         "repo":  "moonlight-stream/moonlight-android",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/moonlight.png"
+                     },
+                     {
+                         "name":  "Steam Link",
+                         "category":  "Games",
+                         "packageId":  "com.valvesoftware.steamlink",
+                         "color":  "#1B2838",
+                         "desc":  "Stream your Steam library to Android TV",
+                         "url":  "market://details?id=com.valvesoftware.steamlink",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/steam.png"
+                     },
+                     {
+                         "name":  "GeForce NOW",
+                         "category":  "Games",
+                         "packageId":  "com.nvidia.geforcenow",
+                         "color":  "#76B900",
+                         "desc":  "NVIDIA cloud PC gaming up to 4K 60fps",
+                         "url":  "market://details?id=com.nvidia.geforcenow",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/nvidia.png"
+                     },
+                     {
+                         "name":  "RetroArch",
+                         "category":  "Games",
+                         "packageId":  "com.retroarch",
+                         "color":  "#455A64",
+                         "desc":  "Multi-system retro emulator frontend",
+                         "url":  "market://details?id=com.retroarch",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/retroarch.png"
+                     },
+                     {
+                         "name":  "PPSSPP",
+                         "category":  "Games",
+                         "packageId":  "org.ppsspp.ppsspp",
+                         "color":  "#1E88E5",
+                         "desc":  "PlayStation Portable HD emulator for Android TV",
+                         "url":  "market://details?id=org.ppsspp.ppsspp"
+                     },
+                     {
+                         "name":  "Dolphin Emulator",
+                         "category":  "Games",
+                         "packageId":  "org.dolphinemu.dolphinemu",
+                         "color":  "#0288D1",
+                         "desc":  "GameCube \u0026 Wii HD emulator for Android TV",
+                         "url":  "market://details?id=org.dolphinemu.dolphinemu"
+                     },
+                     {
+                         "name":  "DuckStation",
+                         "category":  "Games",
+                         "packageId":  "com.github.stenzek.duckstation",
+                         "color":  "#FF9800",
+                         "desc":  "High-accuracy PlayStation 1 HD emulator",
+                         "url":  "market://details?id=com.github.stenzek.duckstation"
+                     },
+                     {
+                         "name":  "PSPlay / PXPlay",
+                         "category":  "Games",
+                         "packageId":  "psplay.grill.com",
+                         "color":  "#003791",
+                         "desc":  "High-bitrate PS5 \u0026 PS4 Remote Play with DualSense",
+                         "url":  "market://details?id=psplay.grill.com",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/playstation.png"
+                     },
+                     {
+                         "name":  "XBPlay",
+                         "category":  "Games",
+                         "packageId":  "com.studio08.xbgamestream",
+                         "color":  "#107C10",
+                         "desc":  "Xbox Series X|S \u0026 xCloud streaming client",
+                         "url":  "market://details?id=com.studio08.xbgamestream",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/xbox.png"
+                     },
+                     {
+                         "name":  "Projectivy",
+                         "category":  "Utilities",
+                         "packageId":  "com.spocky.projengmenu",
+                         "color":  "#1E88E5",
+                         "desc":  "TV display tools \u0026 calibration utilities (Direct APK)",
+                         "repo":  "spocky/miproja1",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "Aerial Views",
+                         "category":  "Utilities",
+                         "packageId":  "com.neilturner.aerialviews",
+                         "color":  "#26A69A",
+                         "desc":  "4K Apple TV-style aerial screensavers (Direct APK)",
+                         "repo":  "theothernt/AerialViews",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "LocalSend",
+                         "category":  "Utilities",
+                         "packageId":  "org.localsend.localsend_app",
+                         "color":  "#009688",
+                         "desc":  "Open-source AirDrop-style file sharing to TV (Direct APK)",
+                         "repo":  "localsend/localsend",
+                         "apkMatch":  ".apk",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/localsend.png"
+                     },
+                     {
+                         "name":  "TV Bro Browser",
+                         "category":  "Utilities",
+                         "packageId":  "com.phlox.tvwebbrowser",
+                         "color":  "#3F51B5",
+                         "desc":  "Open-source web browser built for TV remotes (Direct APK)",
+                         "repo":  "truefedex/tv-bro",
+                         "apkMatch":  ".apk"
+                     },
+                     {
+                         "name":  "Send Files to TV",
+                         "category":  "Utilities",
+                         "packageId":  "com.yablio.sendfilestotv",
+                         "color":  "#00ACC1",
+                         "desc":  "Fast local Wi-Fi file transfer to Android TV",
+                         "url":  "market://details?id=com.yablio.sendfilestotv"
+                     },
+                     {
+                         "name":  "Button Mapper",
+                         "category":  "Utilities",
+                         "packageId":  "flar2.homebutton",
+                         "color":  "#FF5722",
+                         "desc":  "Remap remote \u0026 controller buttons",
+                         "url":  "market://details?id=flar2.homebutton"
+                     },
+                     {
+                         "name":  "analiti Speed Test",
+                         "category":  "Utilities",
+                         "packageId":  "com.analiti.fastest.android",
+                         "color":  "#43A047",
+                         "desc":  "Wi-Fi \u0026 Ethernet speed test for Android TV",
+                         "url":  "market://details?id=com.analiti.fastest.android"
+                     },
+                     {
+                         "name":  "Tailscale VPN",
+                         "category":  "Utilities",
+                         "packageId":  "com.tailscale.ipn",
+                         "color":  "#242424",
+                         "desc":  "Zero-config mesh VPN for home media servers",
+                         "url":  "market://details?id=com.tailscale.ipn",
+                         "iconUrl":  "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale.png"
+                     },
+                     {
+                         "name":  "Downloader",
+                         "category":  "Utilities",
+                         "packageId":  "com.esaba.downloader",
+                         "color":  "#F37A22",
+                         "desc":  "TV web browser and APK sideloader",
+                         "url":  "market://details?id=com.esaba.downloader"
+                     },
+                     {
+                         "name":  "ITVX",
+                         "category":  "Streaming",
+                         "packageId":  "com.itv.itvplayer",
+                         "color":  "#1B1F3A",
+                         "desc":  "UK live TV, dramas \u0026 movies",
+                         "url":  "market://details?id=com.itv.itvplayer",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Channel 4",
+                         "category":  "Streaming",
+                         "packageId":  "com.channel4.ondemand",
+                         "color":  "#00D26A",
+                         "desc":  "Stream Channel 4 shows \u0026 Film4",
+                         "url":  "market://details?id=com.channel4.ondemand",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "My5",
+                         "category":  "Streaming",
+                         "packageId":  "com.mobileiq.demand5",
+                         "color":  "#00A9E0",
+                         "desc":  "Channel 5 box sets \u0026 live TV",
+                         "url":  "market://details?id=com.mobileiq.demand5",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Discovery+",
+                         "category":  "Streaming",
+                         "packageId":  "com.discovery.discoveryplus.androidtv",
+                         "color":  "#0033FF",
+                         "desc":  "Real-life documentaries, TLC, HGTV \u0026 Eurosport",
+                         "url":  "market://details?id=com.discovery.discoveryplus.androidtv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "NOW TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.bskyb.nowtv",
+                         "color":  "#00C389",
+                         "desc":  "Sky Cinema, Entertainment \u0026 Sky Sports",
+                         "url":  "market://details?id=com.bskyb.nowtv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "SkyShowtime",
+                         "category":  "Streaming",
+                         "packageId":  "com.skyshowtime.skyshowtime.google",
+                         "color":  "#0D0F21",
+                         "desc":  "Universal, Paramount, Peacock \u0026 Showtime",
+                         "url":  "market://details?id=com.skyshowtime.skyshowtime.google",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "MUBI",
+                         "category":  "Streaming",
+                         "packageId":  "com.mubi",
+                         "color":  "#001489",
+                         "desc":  "Curated cinema \u0026 award-winning films",
+                         "url":  "market://details?id=com.mubi",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Shudder",
+                         "category":  "Streaming",
+                         "packageId":  "com.dramafever.shudder",
+                         "color":  "#8B0000",
+                         "desc":  "Horror, thriller \u0026 suspense streaming",
+                         "url":  "market://details?id=com.dramafever.shudder",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "BritBox",
+                         "category":  "Streaming",
+                         "packageId":  "com.britbox.us",
+                         "color":  "#1A237E",
+                         "desc":  "Classic \u0026 new British television",
+                         "url":  "market://details?id=com.britbox.us",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Acorn TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.acorn.tv",
+                         "color":  "#2E7D32",
+                         "desc":  "British mysteries, dramas \u0026 comedies",
+                         "url":  "market://details?id=com.acorn.tv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Viki Rakuten",
+                         "category":  "Streaming",
+                         "packageId":  "com.viki.android",
+                         "color":  "#1C8CE6",
+                         "desc":  "Korean, Japanese \u0026 Asian dramas",
+                         "url":  "market://details?id=com.viki.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "HiDive",
+                         "category":  "Streaming",
+                         "packageId":  "com.hidive.android",
+                         "color":  "#00AEF0",
+                         "desc":  "Exclusive uncensored anime \u0026 simulcasts",
+                         "url":  "market://details?id=com.hidive.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Freevee",
+                         "category":  "Streaming",
+                         "packageId":  "com.amazon.imdb.tv.android.app",
+                         "color":  "#00E5FF",
+                         "desc":  "Free ad-supported movies \u0026 originals",
+                         "url":  "market://details?id=com.amazon.imdb.tv.android.app",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Roku Channel",
+                         "category":  "Streaming",
+                         "packageId":  "com.roku.web.trc",
+                         "color":  "#662D91",
+                         "desc":  "Free live TV \u0026 Roku Originals",
+                         "url":  "market://details?id=com.roku.web.trc",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "ViX",
+                         "category":  "Streaming",
+                         "packageId":  "com.univision.prendetv",
+                         "color":  "#FF5500",
+                         "desc":  "Spanish-language movies, series \u0026 soccer",
+                         "url":  "market://details?id=com.univision.prendetv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Stan",
+                         "category":  "Streaming",
+                         "packageId":  "au.com.stan.and",
+                         "color":  "#0072FF",
+                         "desc":  "Australian streaming originals \u0026 sport",
+                         "url":  "market://details?id=au.com.stan.and",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "BINGE",
+                         "category":  "Streaming",
+                         "packageId":  "au.com.streamotion.binge",
+                         "color":  "#FF4F00",
+                         "desc":  "HBO, FX \u0026 blockbuster movies",
+                         "url":  "market://details?id=au.com.streamotion.binge",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Crave",
+                         "category":  "Streaming",
+                         "packageId":  "ca.bellmedia.cravetv",
+                         "color":  "#1B5BFF",
+                         "desc":  "HBO, Starz \u0026 Canadian originals",
+                         "url":  "market://details?id=ca.bellmedia.cravetv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Curiosity Stream",
+                         "category":  "Streaming",
+                         "packageId":  "com.curiosity.curiositystream",
+                         "color":  "#F5A623",
+                         "desc":  "4K science, nature \u0026 history documentaries",
+                         "url":  "market://details?id=com.curiosity.curiositystream",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Nebula",
+                         "category":  "Streaming",
+                         "packageId":  "tv.standard.nebula",
+                         "color":  "#1C2433",
+                         "desc":  "Independent creator videos \u0026 originals",
+                         "url":  "market://details?id=tv.standard.nebula",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Dropout",
+                         "category":  "Streaming",
+                         "packageId":  "tv.vhx.dropout",
+                         "color":  "#FFCC00",
+                         "desc":  "Comedy shows, Dimension 20 \u0026 Game Changer",
+                         "url":  "market://details?id=tv.vhx.dropout",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Vimeo",
+                         "category":  "Streaming",
+                         "packageId":  "com.vimeo.android.videoapp",
+                         "color":  "#1AB7EA",
+                         "desc":  "Ad-free 4K HDR creator films",
+                         "url":  "market://details?id=com.vimeo.android.videoapp",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Red Bull TV",
+                         "category":  "Streaming",
+                         "packageId":  "com.nousguide.android.rbtv",
+                         "color":  "#DB0A40",
+                         "desc":  "Live motorsport, extreme sports \u0026 music",
+                         "url":  "market://details?id=com.nousguide.android.rbtv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "YouTube TV",
+                         "category":  "Live TV",
+                         "packageId":  "com.google.android.youtube.tvunplugged",
+                         "color":  "#FF0000",
+                         "desc":  "100+ live cable channels \u0026 unlimited DVR",
+                         "url":  "market://details?id=com.google.android.youtube.tvunplugged",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Sling TV",
+                         "category":  "Live TV",
+                         "packageId":  "com.sling",
+                         "color":  "#00A8E8",
+                         "desc":  "Customizable live TV \u0026 sports packages",
+                         "url":  "market://details?id=com.sling",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "FuboTV",
+                         "category":  "Live TV",
+                         "packageId":  "tv.fubo.mobile",
+                         "color":  "#FA4616",
+                         "desc":  "4K live sports, news \u0026 entertainment",
+                         "url":  "market://details?id=tv.fubo.mobile",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Philo",
+                         "category":  "Live TV",
+                         "packageId":  "com.philo.philo.google",
+                         "color":  "#0073E6",
+                         "desc":  "70+ live entertainment \u0026 lifestyle channels",
+                         "url":  "market://details?id=com.philo.philo.google",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Hulu Live",
+                         "category":  "Live TV",
+                         "packageId":  "com.hulu.plus",
+                         "color":  "#1CE783",
+                         "desc":  "Live TV \u0026 sports with Disney bundle",
+                         "url":  "market://details?id=com.hulu.plus",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "DirecTV Stream",
+                         "category":  "Live TV",
+                         "packageId":  "com.att.tv",
+                         "color":  "#00A8E0",
+                         "desc":  "Live cable channels \u0026 regional sports",
+                         "url":  "market://details?id=com.att.tv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "NBA App",
+                         "category":  "Live TV",
+                         "packageId":  "com.nbaimd.gametime.nba2011",
+                         "color":  "#1D428A",
+                         "desc":  "NBA League Pass live games \u0026 highlights",
+                         "url":  "market://details?id=com.nbaimd.gametime.nba2011",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "NFL",
+                         "category":  "Live TV",
+                         "packageId":  "com.gotv.nflgamecenter.us.lite",
+                         "color":  "#013369",
+                         "desc":  "NFL+ live games, RedZone \u0026 replays",
+                         "url":  "market://details?id=com.gotv.nflgamecenter.us.lite",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "MLB.TV",
+                         "category":  "Live TV",
+                         "packageId":  "com.mlb.android",
+                         "color":  "#002D72",
+                         "desc":  "Live baseball games \u0026 condensed replays",
+                         "url":  "market://details?id=com.mlb.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "F1 TV",
+                         "category":  "Live TV",
+                         "packageId":  "com.formulaone.production",
+                         "color":  "#E10600",
+                         "desc":  "Live Formula 1 races \u0026 onboard cameras",
+                         "url":  "market://details?id=com.formulaone.production",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "UFC Fight Pass",
+                         "category":  "Live TV",
+                         "packageId":  "com.neulion.smartphone.ufc.android",
+                         "color":  "#D20A0A",
+                         "desc":  "Live MMA events \u0026 complete fight library",
+                         "url":  "market://details?id=com.neulion.smartphone.ufc.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "TNT Sports",
+                         "category":  "Live TV",
+                         "packageId":  "com.bt.bms",
+                         "color":  "#6D28D9",
+                         "desc":  "Premier League, Champions League \u0026 UFC",
+                         "url":  "market://details?id=com.bt.bms",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "beIN SPORTS",
+                         "category":  "Live TV",
+                         "packageId":  "com.bein.connect",
+                         "color":  "#5C2D91",
+                         "desc":  "International football \u0026 live sports",
+                         "url":  "market://details?id=com.bein.connect",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "CBS Sports",
+                         "category":  "Live TV",
+                         "packageId":  "com.handmark.sportcaster",
+                         "color":  "#0055A4",
+                         "desc":  "Live sports, highlights \u0026 scores",
+                         "url":  "market://details?id=com.handmark.sportcaster",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Fox Sports",
+                         "category":  "Live TV",
+                         "packageId":  "com.foxsports.android",
+                         "color":  "#003366",
+                         "desc":  "Live NFL, MLB, NASCAR \u0026 World Cup",
+                         "url":  "market://details?id=com.foxsports.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Sky News",
+                         "category":  "Live TV",
+                         "packageId":  "com.bskyb.skynews.android",
+                         "color":  "#C41230",
+                         "desc":  "24/7 live breaking news",
+                         "url":  "market://details?id=com.bskyb.skynews.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Bloomberg TV+",
+                         "category":  "Live TV",
+                         "packageId":  "com.bloomberg.btva",
+                         "color":  "#121212",
+                         "desc":  "Live global finance \u0026 market news",
+                         "url":  "market://details?id=com.bloomberg.btva",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Apple Music",
+                         "category":  "Media",
+                         "packageId":  "com.apple.android.music",
+                         "color":  "#FA243C",
+                         "desc":  "100M+ lossless songs \u0026 music videos",
+                         "url":  "market://details?id=com.apple.android.music",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Tidal",
+                         "category":  "Media",
+                         "packageId":  "com.aspiro.tidal",
+                         "color":  "#000000",
+                         "desc":  "HiRes FLAC \u0026 Dolby Atmos music streaming",
+                         "url":  "market://details?id=com.aspiro.tidal",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Amazon Music",
+                         "category":  "Media",
+                         "packageId":  "com.amazon.mp3",
+                         "color":  "#00A8E1",
+                         "desc":  "HD music, playlists \u0026 podcasts on TV",
+                         "url":  "market://details?id=com.amazon.mp3",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "YouTube Music",
+                         "category":  "Media",
+                         "packageId":  "com.google.android.apps.youtube.music",
+                         "color":  "#FF0000",
+                         "desc":  "Official music videos, albums \u0026 mixes",
+                         "url":  "market://details?id=com.google.android.apps.youtube.music",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Deezer",
+                         "category":  "Media",
+                         "packageId":  "deezer.android.tv",
+                         "color":  "#A238FF",
+                         "desc":  "HiFi music streaming \u0026 Flow radio",
+                         "url":  "market://details?id=deezer.android.tv",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "SoundCloud",
+                         "category":  "Media",
+                         "packageId":  "com.soundcloud.android",
+                         "color":  "#FF5500",
+                         "desc":  "Independent artists, DJ sets \u0026 remixes",
+                         "url":  "market://details?id=com.soundcloud.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "TuneIn Radio",
+                         "category":  "Media",
+                         "packageId":  "tunein.player",
+                         "color":  "#14D8CC",
+                         "desc":  "100,000+ live radio stations \u0026 podcasts",
+                         "url":  "market://details?id=tunein.player",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "iHeartRadio",
+                         "category":  "Media",
+                         "packageId":  "com.clearchannel.iheartradio.controller",
+                         "color":  "#C6002B",
+                         "desc":  "Live radio, playlists \u0026 podcasts",
+                         "url":  "market://details?id=com.clearchannel.iheartradio.controller",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Pocket Casts",
+                         "category":  "Media",
+                         "packageId":  "au.com.shiftyjelly.pocketcasts",
+                         "color":  "#F43E37",
+                         "desc":  "Cross-platform podcast player",
+                         "url":  "market://details?id=au.com.shiftyjelly.pocketcasts",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Infuse / VidHub",
+                         "category":  "Media",
+                         "packageId":  "com.okaapps.vidhub",
+                         "color":  "#1E88E5",
+                         "desc":  "Fast SMB/WebDAV/Plex/Jellyfin media player",
+                         "url":  "market://details?id=com.okaapps.vidhub",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "MX Player",
+                         "category":  "Media",
+                         "packageId":  "com.mxtech.videoplayer.ad",
+                         "color":  "#1976D2",
+                         "desc":  "Hardware-accelerated video player",
+                         "url":  "market://details?id=com.mxtech.videoplayer.ad",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Just Video Player",
+                         "category":  "Media",
+                         "packageId":  "com.brouken.player",
+                         "color":  "#37474F",
+                         "desc":  "Lightweight ExoPlayer HDR/DV video player",
+                         "url":  "market://details?id=com.brouken.player",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Parsec",
+                         "category":  "Games",
+                         "packageId":  "tv.parsec.client",
+                         "color":  "#5046E5",
+                         "desc":  "Ultra-low-latency 60fps PC game streaming",
+                         "url":  "market://details?id=tv.parsec.client",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Boosteroid",
+                         "category":  "Games",
+                         "packageId":  "com.boosteroid.client",
+                         "color":  "#0066FF",
+                         "desc":  "Cloud gaming for PC \u0026 console titles",
+                         "url":  "market://details?id=com.boosteroid.client",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Amazon Luna",
+                         "category":  "Games",
+                         "packageId":  "com.amazon.luna",
+                         "color":  "#6441A5",
+                         "desc":  "Cloud gaming with Prime \u0026 Ubisoft+",
+                         "url":  "market://details?id=com.amazon.luna",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "PPSSPP Gold",
+                         "category":  "Games",
+                         "packageId":  "org.ppsspp.ppssppgold",
+                         "color":  "#FFB300",
+                         "desc":  "PlayStation Portable HD emulator",
+                         "url":  "market://details?id=org.ppsspp.ppssppgold",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "M64Plus FZ",
+                         "category":  "Games",
+                         "packageId":  "org.mupen64plusae.v3.fzurita",
+                         "color":  "#D32F2F",
+                         "desc":  "Nintendo 64 HD emulator for Android TV",
+                         "url":  "market://details?id=org.mupen64plusae.v3.fzurita",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Redream",
+                         "category":  "Games",
+                         "packageId":  "io.recompiled.redream",
+                         "color":  "#FF6F00",
+                         "desc":  "Sega Dreamcast HD emulator",
+                         "url":  "market://details?id=io.recompiled.redream",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "SNES9x EX+",
+                         "category":  "Games",
+                         "packageId":  "com.explusalpha.Snes9xPlus",
+                         "color":  "#5E35B1",
+                         "desc":  "Super Nintendo emulator for TV controllers",
+                         "url":  "market://details?id=com.explusalpha.Snes9xPlus",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "MelonDS",
+                         "category":  "Games",
+                         "packageId":  "me.magnum.melonds",
+                         "color":  "#26A69A",
+                         "desc":  "Fast Nintendo DS emulator",
+                         "url":  "market://details?id=me.magnum.melonds",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Daijisho",
+                         "category":  "Games",
+                         "packageId":  "com.magneticchen.daijishou",
+                         "color":  "#1E88E5",
+                         "desc":  "Retro gaming frontend \u0026 box-art scraper",
+                         "url":  "market://details?id=com.magneticchen.daijishou",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Crossy Road",
+                         "category":  "Games",
+                         "packageId":  "com.yodo1.crossyroad",
+                         "color":  "#4CAF50",
+                         "desc":  "Classic endless arcade hopper for TV",
+                         "url":  "market://details?id=com.yodo1.crossyroad",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Asphalt 9 Legends",
+                         "category":  "Games",
+                         "packageId":  "com.gameloft.android.ANMP.GloftA9HM",
+                         "color":  "#E91E63",
+                         "desc":  "Arcade racing with controller support",
+                         "url":  "market://details?id=com.gameloft.android.ANMP.GloftA9HM",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Beach Buggy Racing",
+                         "category":  "Games",
+                         "packageId":  "com.vectorunit.purple.googleplay",
+                         "color":  "#FF9800",
+                         "desc":  "Split-screen kart racing for Android TV",
+                         "url":  "market://details?id=com.vectorunit.purple.googleplay",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Dead Cells",
+                         "category":  "Games",
+                         "packageId":  "com.playdigious.deadcells.mobile",
+                         "color":  "#D81B60",
+                         "desc":  "Award-winning roguelite action platformer",
+                         "url":  "market://details?id=com.playdigious.deadcells.mobile",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Vampire Survivors",
+                         "category":  "Games",
+                         "packageId":  "com.poncle.vampiresurvivors",
+                         "color":  "#B71C1C",
+                         "desc":  "Gothic bullet-heaven survival action",
+                         "url":  "market://details?id=com.poncle.vampiresurvivors",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Stardew Valley",
+                         "category":  "Games",
+                         "packageId":  "com.chucklefish.stardewvalley",
+                         "color":  "#43A047",
+                         "desc":  "Beloved farming \u0026 RPG adventure",
+                         "url":  "market://details?id=com.chucklefish.stardewvalley",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Minecraft",
+                         "category":  "Games",
+                         "packageId":  "com.mojang.minecraftpe",
+                         "color":  "#4CAF50",
+                         "desc":  "Build, explore \u0026 survive with friends",
+                         "url":  "market://details?id=com.mojang.minecraftpe",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "NordVPN",
+                         "category":  "Utilities",
+                         "packageId":  "com.nordvpn.android",
+                         "color":  "#4687FF",
+                         "desc":  "Fast VPN for Android TV",
+                         "url":  "market://details?id=com.nordvpn.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "ExpressVPN",
+                         "category":  "Utilities",
+                         "packageId":  "com.expressvpn.vpn",
+                         "color":  "#DA3940",
+                         "desc":  "High-speed streaming VPN for TV",
+                         "url":  "market://details?id=com.expressvpn.vpn",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Surfshark VPN",
+                         "category":  "Utilities",
+                         "packageId":  "com.surfshark.vpnclient.android",
+                         "color":  "#178A9C",
+                         "desc":  "Unlimited-device VPN for Android TV",
+                         "url":  "market://details?id=com.surfshark.vpnclient.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Proton VPN",
+                         "category":  "Utilities",
+                         "packageId":  "ch.protonvpn.android",
+                         "color":  "#6D4AFF",
+                         "desc":  "Open-source privacy VPN with free tier",
+                         "url":  "market://details?id=ch.protonvpn.android",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Mullvad VPN",
+                         "category":  "Utilities",
+                         "packageId":  "net.mullvad.mullvadvpn",
+                         "color":  "#294D73",
+                         "desc":  "Privacy-first WireGuard VPN",
+                         "url":  "market://details?id=net.mullvad.mullvadvpn",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "FX File Explorer",
+                         "category":  "Utilities",
+                         "packageId":  "nextapp.fx",
+                         "color":  "#455A64",
+                         "desc":  "Material file manager with SMB/SSH",
+                         "url":  "market://details?id=nextapp.fx",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "X-plore File Manager",
+                         "category":  "Utilities",
+                         "packageId":  "com.lonelycatgames.Xplore",
+                         "color":  "#00897B",
+                         "desc":  "Dual-pane file manager \u0026 cloud access",
+                         "url":  "market://details?id=com.lonelycatgames.Xplore",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Solid Explorer",
+                         "category":  "Utilities",
+                         "packageId":  "pl.solidexplorer2",
+                         "color":  "#1E88E5",
+                         "desc":  "Dual-pane file manager with NAS support",
+                         "url":  "market://details?id=pl.solidexplorer2",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "AirScreen",
+                         "category":  "Utilities",
+                         "packageId":  "com.ionitech.airscreen",
+                         "color":  "#2196F3",
+                         "desc":  "AirPlay, Cast, Miracast \u0026 DLNA receiver",
+                         "url":  "market://details?id=com.ionitech.airscreen",
+                         "iconUrl":  ""
+                     },
+                     {
+                         "name":  "Home Assistant",
+                         "category":  "Utilities",
+                         "packageId":  "io.homeassistant.companion.android",
+                         "color":  "#18BCF2",
+                         "desc":  "Control your smart home from TV",
+                         "url":  "market://details?id=io.homeassistant.companion.android",
+                         "iconUrl":  ""
+                     }
+                 ]
 }

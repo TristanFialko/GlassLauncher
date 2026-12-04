@@ -28,14 +28,14 @@ object ProfileAvatars {
     )
 
     val CATEGORIES = arrayOf(
-        "PlayStation",
+        "Heroes & Sci-Fi",
         "Gaming",
-        "Xbox & PC",
+        "PlayStation",
         "Nintendo",
-        "Movies & TV",
+        "Xbox & PC",
         "Anime",
+        "Movies & TV",
         "Animated",
-        "Netflix",
     )
 
     private val avatarPool = Executors.newFixedThreadPool(8)

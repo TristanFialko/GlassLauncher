@@ -74,7 +74,14 @@ class TvOsSettingsView(
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
     private var subPage: String? = null // null, "soundpacks", "shortcuts"
+    private var soundPackCat = 0
     private var soundPackSel = 0
+    private val soundPackCats = arrayOf("All", "PlayStation", "Xbox", "Nintendo", "Games", "Modern OS", "PC / Handheld", "System")
+
+    private fun filteredSoundPacks(): List<SoundPackSynthesizer.Pack> {
+        val cat = soundPackCats[soundPackCat]
+        return if (cat == "All") SoundPackSynthesizer.PACKS else SoundPackSynthesizer.PACKS.filter { it.family == cat }
+    }
     private var paneSlide = 0f
     private var paneAnim: ValueAnimator? = null
     private var focusGlideY = 188f
@@ -223,17 +230,27 @@ class TvOsSettingsView(
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
         if (subPage == "soundpacks") {
-            val packs = SoundPackSynthesizer.PACKS
+            val packs = filteredSoundPacks()
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
                     home.host.playBack(); subPage = null; invalidate(); return true
+                }
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    home.host.playNav()
+                    soundPackCat = (soundPackCat - 1 + soundPackCats.size) % soundPackCats.size
+                    soundPackSel = 0; invalidate(); return true
+                }
+                KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    home.host.playNav()
+                    soundPackCat = (soundPackCat + 1) % soundPackCats.size
+                    soundPackSel = 0; invalidate(); return true
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> if (soundPackSel >= 2) { soundPackSel -= 2; home.host.playNav(); invalidate() }
                 KeyEvent.KEYCODE_DPAD_DOWN -> if (soundPackSel + 2 <= packs.lastIndex) { soundPackSel += 2; home.host.playNav(); invalidate() }
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (soundPackSel % 2 == 1) { soundPackSel--; home.host.playNav(); invalidate() }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (soundPackSel % 2 == 0 && soundPackSel + 1 <= packs.lastIndex) { soundPackSel++; home.host.playNav(); invalidate() }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                    if (event.repeatCount == 0) {
+                    if (event.repeatCount == 0 && soundPackSel in packs.indices) {
                         val chosen = packs[soundPackSel]
                         onAction("Audio", "SetSoundPack:${chosen.id}")
                         invalidate()
@@ -637,11 +654,27 @@ class TvOsSettingsView(
         canvas.drawRect(0f, 0f, W, H, fill)
         val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
         title.color = ink; title.textSize = 44f
-        canvas.drawText("Audio & Sound Packs", W / 2f, 96f, title)
-        subTitle.color = if (dark) Color.argb((195 * p).toInt(), 210, 222, 238) else 0xFF536071.toInt()
-        canvas.drawText("Press × on any console pack to apply & preview it instantly across the entire OS.", W / 2f, 138f, subTitle)
+        canvas.drawText("Audio & Sound Packs", W / 2f, 88f, title)
 
-        val packs = SoundPackSynthesizer.PACKS
+        // Category pills row (L1/R1 to filter by PlayStation, Xbox, Nintendo, Games, Modern OS, etc.)
+        val tabW = 192f
+        val tabGap = 12f
+        val totalTabW = soundPackCats.size * tabW + (soundPackCats.size - 1) * tabGap
+        var tx = (W - totalTabW) / 2f
+        val ty = 114f
+        for (ci in soundPackCats.indices) {
+            val activeCat = ci == soundPackCat
+            rect.set(tx, ty, tx + tabW, ty + 44f)
+            fill.color = if (activeCat) Color.WHITE else Color.argb((34 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 22f, 22f, fill)
+            hint.textAlign = Paint.Align.CENTER
+            hint.color = if (activeCat) 0xFF141822.toInt() else ink
+            canvas.drawText(soundPackCats[ci], rect.centerX(), ty + 29f, hint)
+            tx += tabW + tabGap
+        }
+        hint.textAlign = Paint.Align.LEFT
+
+        val packs = filteredSoundPacks()
         val activeId = activeSoundPackProvider?.invoke() ?: "ps5"
         val cols = 2
         val visibleRows = 6

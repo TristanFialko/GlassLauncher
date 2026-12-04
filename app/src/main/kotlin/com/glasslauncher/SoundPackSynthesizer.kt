@@ -33,6 +33,7 @@ object SoundPackSynthesizer {
         Pack("sonic", "Sonic Forces", "Games"),
         Pack("aceattorney", "Ace Attorney", "Games"),
         Pack("spongebob", "SpongeBob BFBB", "Games"),
+        Pack("dothack", ".hack//INFECTION", "Games"),
         Pack("elementary", "elementary OS", "Modern OS"),
         Pack("ubuntu_yaru", "Ubuntu Yaru", "Modern OS"),
         Pack("fresh", "Fresh & Clean OS", "Modern OS"),

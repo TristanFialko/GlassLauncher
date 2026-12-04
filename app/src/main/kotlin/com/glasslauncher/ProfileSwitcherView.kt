@@ -193,6 +193,8 @@ class ProfileSwitcherView(
     }
 
     private var pickerSubCategory = 0
+    /** 0 = avatar grid, 1 = subcategory bar, 2 = category bar (zero L2/R2 dependency!). */
+    private var pickerFocusZone = 0
     private var avatarSearchResults: List<ProfileAvatars.AvatarOption>? = null
     private var avatarSearchQuery: String = ""
 
@@ -311,16 +313,64 @@ class ProfileSwitcherView(
                 }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (pickerSelected > 0) { home.host.playNav(); pickerSelected-- }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pickerSelected < options.lastIndex) { home.host.playNav(); pickerSelected++ }
-            KeyEvent.KEYCODE_DPAD_UP -> if (pickerSelected >= PICKER_COLS) { home.host.playNav(); pickerSelected -= PICKER_COLS }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (pickerSelected + PICKER_COLS <= options.lastIndex) { home.host.playNav(); pickerSelected += PICKER_COLS }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                home.host.playNav()
+                when (pickerFocusZone) {
+                    2 -> {
+                        avatarSearchResults = null; avatarSearchQuery = ""
+                        pickerCategory = (pickerCategory - 1 + ProfileAvatars.CATEGORIES.size) % ProfileAvatars.CATEGORIES.size
+                        pickerSubCategory = 0; pickerSelected = 0; pickerScrollRow = 0
+                        loadCurrentCategory()
+                    }
+                    1 -> if (subs.size > 1) {
+                        pickerSubCategory = (pickerSubCategory - 1 + subs.size) % subs.size
+                        pickerSelected = 0; pickerScrollRow = 0
+                    }
+                    else -> if (pickerSelected > 0) pickerSelected--
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                home.host.playNav()
+                when (pickerFocusZone) {
+                    2 -> {
+                        avatarSearchResults = null; avatarSearchQuery = ""
+                        pickerCategory = (pickerCategory + 1) % ProfileAvatars.CATEGORIES.size
+                        pickerSubCategory = 0; pickerSelected = 0; pickerScrollRow = 0
+                        loadCurrentCategory()
+                    }
+                    1 -> if (subs.size > 1) {
+                        pickerSubCategory = (pickerSubCategory + 1) % subs.size
+                        pickerSelected = 0; pickerScrollRow = 0
+                    }
+                    else -> if (pickerSelected < options.lastIndex) pickerSelected++
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                home.host.playNav()
+                when (pickerFocusZone) {
+                    0 -> if (pickerSelected >= PICKER_COLS) pickerSelected -= PICKER_COLS
+                         else pickerFocusZone = if (avatarSearchResults == null && subs.size > 1) 1 else 2
+                    1 -> pickerFocusZone = 2
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                home.host.playNav()
+                when (pickerFocusZone) {
+                    2 -> pickerFocusZone = if (avatarSearchResults == null && subs.size > 1) 1 else 0
+                    1 -> pickerFocusZone = 0
+                    else -> if (pickerSelected + PICKER_COLS <= options.lastIndex) pickerSelected += PICKER_COLS
+                }
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                if (pickerFocusZone != 0) {
+                    home.host.playClick(); pickerFocusZone = 0; contentView.invalidate(); return true
+                }
                 if (event.repeatCount == 0 && selected < profiles.size) {
                     options.getOrNull(pickerSelected)?.let { chosen ->
                         home.host.playClick()
                         ProfileAvatars.saveUrl(prefs, profiles[selected], chosen.url)
-                        ProfileAvatars.loadBitmap(chosen.url, worker) { post { contentView.invalidate() } }
+                        ProfileAvatars.loadBitmap(chosen.url, worker) { post { contentView.invalidate(); home.invalidate() } }
+                        home.invalidate()
                         avatarPickerOpen = false
                         avatarSearchResults = null; avatarSearchQuery = ""
                         updateGlassShape()
@@ -540,22 +590,32 @@ class ProfileSwitcherView(
             }
         }
 
+        // Focused avatar name + specific game/show subcategory badge + total count
+        val focusedOpt = options.getOrNull(pickerSelected)
+        if (focusedOpt != null) {
+            namePaint.color = Color.argb((240 * p).toInt(), 255, 255, 255)
+            canvas.drawText(
+                "${focusedOpt.label}  ·  ${focusedOpt.subcategory}  (${pickerSelected + 1}/${options.size})",
+                panel.centerX(),
+                panel.bottom - 76f,
+                namePaint,
+            )
+        }
+
         PlayStationPrompts.drawCenteredBar(
             canvas,
             listOf(
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SEARCH"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CAT"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "CAT"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.L2, "SUB"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.R2, "SUB"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV CAT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT CAT"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
             ),
             panel.centerX(),
-            panel.bottom - 38f,
+            panel.bottom - 34f,
             textSize = 17f,
             alpha = p * 0.92f,
-            gap = 20f,
+            gap = 22f,
         )
     }
 

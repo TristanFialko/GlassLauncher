@@ -441,16 +441,21 @@ class NativeControlCentre(private val home: NativeHomeView) {
         NativeIcons.controlCentre(c, badgeCx, hy, if (ccFocused) 15.5f else 14f, Color.WHITE, mix)
 
         val avR = if (profFocused) 30f else 26f
-        fill.color = Color.argb((240 * mix).toInt(), 148, 183, 216)
-        c.drawCircle(avatarCx, hy, avR, fill)
+        val hdrBmp = home.host.profileAvatarBitmap(home.host.activeProfileName())
+        if (hdrBmp != null) {
+            drawAvatarCircle(c, hdrBmp, avatarCx, hy, avR, mix)
+        } else {
+            fill.color = Color.argb((240 * mix).toInt(), 148, 183, 216)
+            c.drawCircle(avatarCx, hy, avR, fill)
+            text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = if (profFocused) 22f else 20f
+            text.color = Color.argb((255 * mix).toInt(), 22, 32, 44)
+            c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
+        }
         if (profFocused || profileTabOpen) {
             stroke.strokeWidth = if (profFocused) 3.2f else 2.0f
             stroke.color = Color.argb(((if (profFocused) 255 else 185) * mix).toInt(), 255, 255, 255)
             c.drawCircle(avatarCx, hy, avR + (if (profFocused) 4f else 2f), stroke)
         }
-        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = if (profFocused) 22f else 20f
-        text.color = Color.argb((255 * mix).toInt(), 22, 32, 44)
-        c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
         text.textAlign = Paint.Align.LEFT
 
         if (customiseOpen) {
@@ -593,13 +598,17 @@ class NativeControlCentre(private val home: NativeHomeView) {
             val rad = if (focused) 84f else 74f
 
             c.save()
+            val profBmp = if (isAdd) null else home.host.profileAvatarBitmap(name)
             if (isAdd) {
                 fill.color = Color.argb((148 * mix).toInt(), 36, 40, 54)
+                c.drawCircle(cx, cy, rad, fill)
+            } else if (profBmp != null) {
+                drawAvatarCircle(c, profBmp, cx, cy, rad, mix)
             } else {
                 val col = avatarColors[i % avatarColors.size]
                 fill.color = Color.argb((240 * mix).toInt(), Color.red(col), Color.green(col), Color.blue(col))
+                c.drawCircle(cx, cy, rad, fill)
             }
-            c.drawCircle(cx, cy, rad, fill)
 
             if (isAdd) {
                 stroke.strokeWidth = 1.8f; stroke.color = Color.argb((140 * mix).toInt(), 255, 255, 255)
@@ -611,8 +620,13 @@ class NativeControlCentre(private val home: NativeHomeView) {
             }
 
             text.textAlign = Paint.Align.CENTER
-            setText(semi, if (isAdd) 58f else 42f, 255f * mix, Color.WHITE)
-            c.drawText(if (isAdd) "+" else NativeHomeConfig.initials(name), cx, cy + (if (isAdd) 19f else 15f), text)
+            if (isAdd) {
+                setText(semi, 58f, 255f * mix, Color.WHITE)
+                c.drawText("+", cx, cy + 19f, text)
+            } else if (profBmp == null) {
+                setText(semi, 42f, 255f * mix, Color.WHITE)
+                c.drawText(NativeHomeConfig.initials(name), cx, cy + 15f, text)
+            }
 
             if (isActive) {
                 val bx = cx + rad * 0.72f
@@ -728,6 +742,22 @@ class NativeControlCentre(private val home: NativeHomeView) {
             }
         }
         c.restore()
+    }
+
+    private fun drawAvatarCircle(c: Canvas, bmp: Bitmap, cx: Float, cy: Float, rad: Float, mix: Float) {
+        val sh = android.graphics.BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val d = rad * 2f
+        val sc = maxOf(d / bmp.width, d / bmp.height)
+        val mx = Matrix().apply {
+            setScale(sc, sc)
+            postTranslate(cx - bmp.width * sc / 2f, cy - bmp.height * sc / 2f)
+        }
+        sh.setLocalMatrix(mx)
+        fill.shader = sh
+        fill.alpha = (255 * mix).toInt().coerceIn(0, 255)
+        c.drawCircle(cx, cy, rad, fill)
+        fill.shader = null
+        fill.alpha = 255
     }
 
     private fun setText(tf: Typeface, size: Float, alpha: Float, color: Int = Color.WHITE) {

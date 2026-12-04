@@ -240,13 +240,45 @@ class GlassStoreView(
                     bmp = out
                 } catch (_: Throwable) {}
             }
+            val diskDir = java.io.File(context.cacheDir, "store_icons").apply { mkdirs() }
+            val diskFile = java.io.File(diskDir, "${key.hashCode().toUInt().toString(16)}.png")
+            if (bmp == null && diskFile.exists() && diskFile.length() > 512L) {
+                try { bmp = BitmapFactory.decodeFile(diskFile.absolutePath) } catch (_: Throwable) {}
+            }
             if (bmp == null && item.iconUrl.isNotEmpty()) {
                 try {
                     val c = (URL(item.iconUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 6000; readTimeout = 6000; instanceFollowRedirects = true
+                        connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = true
                     }
                     bmp = c.inputStream.use { BitmapFactory.decodeStream(it) }
+                    c.disconnect()
                 } catch (_: Throwable) {}
+            }
+            // Tier 3: Automatic official App Store icon resolver so EVERY app gets its real crisp logo!
+            if (bmp == null) {
+                try {
+                    val q = URLEncoder.encode(item.name, "UTF-8")
+                    val c = (URL("https://itunes.apple.com/search?term=$q&media=software&limit=1").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = true
+                    }
+                    if (c.responseCode in 200..299) {
+                        val body = c.inputStream.bufferedReader().use { it.readText() }
+                        val results = JSONObject(body).optJSONArray("results")
+                        val rawUrl = results?.optJSONObject(0)?.optString("artworkUrl100").orEmpty()
+                        if (rawUrl.isNotBlank()) {
+                            val hi = rawUrl.replace("100x100bb", "256x256bb")
+                            val ic = (URL(hi).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = true
+                            }
+                            bmp = ic.inputStream.use { BitmapFactory.decodeStream(it) }
+                            ic.disconnect()
+                        }
+                    }
+                    c.disconnect()
+                } catch (_: Throwable) {}
+            }
+            if (bmp != null && !diskFile.exists()) {
+                try { diskFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
             }
             ui.post {
                 iconLoading.remove(key)

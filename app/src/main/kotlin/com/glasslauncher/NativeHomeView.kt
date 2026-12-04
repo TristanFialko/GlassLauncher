@@ -58,6 +58,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         fun exitPrototype()
         fun persistHomeLayout(json: String)
         fun activeProfileName(): String = "Tristan"
+        fun profileAvatarBitmap(name: String): Bitmap? = null
         fun saveProfileTheme(dark: Boolean)
         fun openProfileSwitcher()
         fun openSettingsPage(kind: String) = openSettingsScreen()
@@ -1038,9 +1039,24 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         pText.setShadowLayer(if (selected) 0f else 3f, 0f, 2f, 0x99000000.toInt())
         c.drawText(clock, 1802f, 83f, pText)
         pFill.color = 0xFF94B7D8.toInt()
-        c.drawCircle(1840f, 74f, 25f, pFill)
-        pText.textAlign = Paint.Align.CENTER; pText.textSize = 19f; pText.color = 0xFF16202C.toInt()
-        c.drawText(profileInitials, 1840f, 81f, pText)
+        val headBmp = host.profileAvatarBitmap(host.activeProfileName())
+        if (headBmp != null) {
+            val sh = BitmapShader(headBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val d = 50f
+            val sc = maxOf(d / headBmp.width, d / headBmp.height)
+            val mx = Matrix().apply {
+                setScale(sc, sc)
+                postTranslate(1840f - headBmp.width * sc / 2f, 74f - headBmp.height * sc / 2f)
+            }
+            sh.setLocalMatrix(mx)
+            pFill.shader = sh
+            c.drawCircle(1840f, 74f, 25f, pFill)
+            pFill.shader = null
+        } else {
+            c.drawCircle(1840f, 74f, 25f, pFill)
+            pText.textAlign = Paint.Align.CENTER; pText.textSize = 19f; pText.color = 0xFF16202C.toInt()
+            c.drawText(profileInitials, 1840f, 81f, pText)
+        }
         pText.clearShadowLayer(); pText.typeface = REGULAR
         c.restore()
     }

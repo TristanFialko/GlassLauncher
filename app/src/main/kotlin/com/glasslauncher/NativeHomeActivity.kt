@@ -623,6 +623,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun playBack() { play(if (sBack != 0) sBack else sNav) }
     override fun playOpen() { play(if (sOpen != 0) sOpen else sClick) }
     override fun profileNames(): Array<String> = readProfiles().toTypedArray()
+    override fun profileAvatarBitmap(name: String): Bitmap? {
+        val url = ProfileAvatars.savedUrl(prefs, name) ?: return null
+        val bmp = ProfileAvatars.cachedBitmap(url)
+        if (bmp == null) {
+            ProfileAvatars.loadBitmap(url, worker) { ui.post { view?.invalidate() } }
+        }
+        return bmp
+    }
     override fun selectProfileByName(name: String) = selectProfile(name)
     override fun addNewProfile() = addProfile()
     override fun renameProfileByName(name: String) = renameProfile(name)
