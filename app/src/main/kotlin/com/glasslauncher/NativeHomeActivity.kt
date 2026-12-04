@@ -412,32 +412,43 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
                 else -> null
             }
-            if (pkg != null && pkg in snap && k.useAppIcon) requestDashboardLogos(view, ri, ci, pkg, k.name)
-            ui.post { view.cardIcon[ri][ci] = bm; view.invalidate() }
+            val nativeBanner = if (pkg != null && pkg in snap && k.useAppIcon) loadTvBanner(pkg, w, h, NativeHomeView.TILE_R) else null
+            val generatedBanner = if (nativeBanner == null && pkg != null && pkg in snap && k.useAppIcon) {
+                apps?.buildAppleTvBanner(pkg, k.name, 512, 288, null)
+            } else null
+            if (pkg != null && pkg in snap && k.useAppIcon && nativeBanner == null) requestDashboardLogos(view, ri, ci, pkg, k.name)
+            ui.post {
+                view.cardIcon[ri][ci] = bm
+                if (nativeBanner != null) view.cardBanner[ri][ci] = nativeBanner
+                else if (generatedBanner != null) view.cardBanner[ri][ci] = generatedBanner
+                view.invalidate()
+            }
         }
     }
 
     private fun requestDashboardLogos(view: NativeHomeView, row: Int, column: Int, packageId: String, label: String) {
-        for (darkBackground in booleanArrayOf(false, true)) {
-            val requestKey = "$packageId:$darkBackground"
-            if (!dashboardLogoLoading.add(requestKey)) continue
-            try {
-                dashboardLogoExecutor.execute {
-                    val logo = apps?.dashboardLogoPng(label, darkBackground)?.let { NativeArt.decodeBytes(it, 256, 256) }
-                    ui.post {
-                        dashboardLogoLoading.remove(requestKey)
-                        val current = cfg?.rows?.getOrNull(row)?.cards?.getOrNull(column)
-                        if (logo != null && current?.id == packageId && current.name == label) {
-                            current.accent = dominantAccent(logo, current.accent)
-                            val dest = if (darkBackground) view.cardLogoDark else view.cardLogoLight
-                            dest[row][column]?.let { old -> if (old !== logo && !old.isRecycled) old.recycle() }
-                            dest[row][column] = logo
-                            view.invalidate()
-                        } else logo?.recycle()
+        val requestKey = "$packageId:appletv"
+        if (!dashboardLogoLoading.add(requestKey)) return
+        try {
+            dashboardLogoExecutor.execute {
+                val logo = apps?.dashboardLogoPng(label, darkBackground = true)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                val tvBanner = if (logo != null) apps?.buildAppleTvBanner(packageId, label, 512, 288, logo) else null
+                ui.post {
+                    dashboardLogoLoading.remove(requestKey)
+                    val current = cfg?.rows?.getOrNull(row)?.cards?.getOrNull(column)
+                    if (tvBanner != null && current?.id == packageId && current.name == label) {
+                        view.cardBanner[row][column]?.let { old -> if (old !== tvBanner && !old.isRecycled) old.recycle() }
+                        view.cardBanner[row][column] = tvBanner
+                        view.cardLogoDark[row][column] = null
+                        view.cardLogoLight[row][column] = null
+                        view.invalidate()
+                    } else {
+                        tvBanner?.recycle()
                     }
+                    logo?.recycle()
                 }
-            } catch (_: java.util.concurrent.RejectedExecutionException) { dashboardLogoLoading.remove(requestKey) }
-        }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { dashboardLogoLoading.remove(requestKey) }
     }
 
     /** Extracts a vibrant brand accent color from [bm] for cohesive 16:9 card tinting. */

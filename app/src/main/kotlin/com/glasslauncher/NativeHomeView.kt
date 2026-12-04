@@ -1247,10 +1247,14 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.restore()
     }
 
-    /** Full-bleed, rounded 16:9 artwork from the installed Android TV app's banner metadata. */
+    /** Full-bleed, rounded 16:9 artwork from the installed Android TV app's banner metadata or on-the-fly Apple tvOS generator. */
     private fun drawPackageBanner(c: Canvas, banner: Bitmap, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean) {
         r.set(x, y, x + TILE_W, y + TILE_H)
+        c.save()
+        val clip = Path().apply { addRoundRect(r, TILE_R, TILE_R, Path.Direction.CW) }
+        c.clipPath(clip)
         c.drawBitmap(banner, null, r, pBmp)
+        c.restore()
         pStroke.shader = null; pStroke.strokeWidth = 1f
         pStroke.color = if (night) 0x45FFFFFF else 0x38FFFFFF
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
