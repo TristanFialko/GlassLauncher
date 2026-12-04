@@ -19,14 +19,12 @@ object AerialCatalog {
         val themeColors: IntArray? = null,
     )
 
-    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes")
+    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes", "Sci-Fi & Neon")
 
     private const val PSX_WAVE_BLUE =
         "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/blue/background-movie.mp4"
     private const val PSX_WAVE_BLACK =
         "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/black/background-movie.mp4"
-    private const val PS3_XMB_NOIR =
-        "https://archive.org/download/PS3-theme/PS3%20XMB%20Wave%20noir%20-%20Animated%20wallpaper%20-%20Dreamscene%20-%20HD%20%2B%20DDL%E2%96%BC.mp4"
     private const val PS3_XMB_CLASSIC =
         "https://raw.githubusercontent.com/AetherVoidDev/PS3-XMB-Clone/main/background.mp4"
     private const val XBOX_BASE =
@@ -35,19 +33,29 @@ object AerialCatalog {
     val PLAYSTATION_THEMES: List<Background> = listOf(
         Background("ps5_default_gold", "PS5 Default Glow", "PlayStation 5 · Golden Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF141118.toInt(), 0xFF3A2E1E.toInt(), 0xFFB8924A.toInt())),
         Background("ps5_cosmic_blue", "PS5 Cosmic Blue", "PlayStation 5 · Deep Sapphire Wave", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF040D26.toInt(), 0xFF0B2B6E.toInt(), 0xFF2E7CFF.toInt())),
-        Background("ps5_midnight_black", "PS5 Midnight Black", "PlayStation 5 · Obsidian Silk", PS3_XMB_NOIR, "PlayStation Themes", intArrayOf(0xFF06070B.toInt(), 0xFF141824.toInt(), 0xFF2D3548.toInt())),
+        Background("ps5_midnight_black", "PS5 Midnight Black", "PlayStation 5 · Obsidian Silk", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF06070B.toInt(), 0xFF141824.toInt(), 0xFF2D3548.toInt())),
         Background("ps5_nova_pink", "PS5 Nova Pink", "PlayStation 5 · Magenta Ribbon", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF22081B.toInt(), 0xFF6B164E.toInt(), 0xFFD93B94.toInt())),
         Background("ps5_galactic_purple", "PS5 Galactic Purple", "PlayStation 5 · Nebula Wave", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF140A29.toInt(), 0xFF3E1F7A.toInt(), 0xFF8C52FF.toInt())),
+        Background("ps5_cobalt_teal", "PS5 Sterling Teal", "PlayStation 5 · Arctic Ribbon", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF041D26.toInt(), 0xFF0B5A6E.toInt(), 0xFF2ED4E8.toInt())),
         Background("ps4_flow_blue", "PS4 Flow Blue", "PlayStation 4 · Default Animated Wave", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF00205B.toInt(), 0xFF0057B8.toInt(), 0xFF2FA4FF.toInt())),
         Background("ps4_flow_crimson", "PS4 Flow Crimson", "PlayStation 4 · Red Flow Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF24060A.toInt(), 0xFF70101D.toInt(), 0xFFC92A3E.toInt())),
         Background("ps4_flow_emerald", "PS4 Flow Emerald", "PlayStation 4 · Dual Emerald Wave", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF051F1B.toInt(), 0xFF0E5E50.toInt(), 0xFF29B39B.toInt())),
         Background("ps4_flow_gold", "PS4 Flow Gold", "PlayStation 4 · Warm Amber Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF1F1606.toInt(), 0xFF634611.toInt(), 0xFFC4922B.toInt())),
         Background("ps4_flow_noir", "PS4 Flow Graphite", "PlayStation 4 · Monochrome Animated Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF121418.toInt(), 0xFF333842.toInt(), 0xFF6B7380.toInt())),
         Background("ps3_xmb_classic", "PS3 XMB Classic Wave", "PlayStation 3 · Default Animated Wave", PS3_XMB_CLASSIC, "PlayStation Themes", intArrayOf(0xFF061539.toInt(), 0xFF0D3B8E.toInt(), 0xFF2874E6.toInt())),
-        Background("ps3_xmb_noir", "PS3 XMB Wave Noir", "PlayStation 3 · Dark Silk Wave", PS3_XMB_NOIR, "PlayStation Themes", intArrayOf(0xFF0A0D16.toInt(), 0xFF1F273B.toInt(), 0xFF475778.toInt())),
+        Background("ps3_xmb_noir", "PS3 XMB Wave Noir", "PlayStation 3 · Dark Silk Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF0A0D16.toInt(), 0xFF1F273B.toInt(), 0xFF475778.toInt())),
         Background("ps2_midnight_wave", "PS2 Midnight Blue", "PlayStation 2 · Classic Deep Wave", PS3_XMB_CLASSIC, "PlayStation Themes", intArrayOf(0xFF03091F.toInt(), 0xFF0C2366.toInt(), 0xFF2855C8.toInt())),
         Background("ps1_classic_grey", "PS1 30th Anniversary", "PlayStation Classic · Retro Silver Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF2A2D32.toInt(), 0xFF565B63.toInt(), 0xFF9EA4AE.toInt())),
         Background("psp_xmb_ocean", "PSP XMB Wave", "PlayStation Portable · Ocean Ribbon", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF062A4F.toInt(), 0xFF0C68A6.toInt(), 0xFF3CC2FF.toInt())),
+    )
+
+    val SCIFI_THEMES: List<Background> = listOf(
+        Background("scifi_ultraviolet", "Cyberpunk Ultraviolet", "Sci-Fi & Neon · Animated Pulse", "${XBOX_BASE}Spotlight%20Ultraviolet.mp4", "Sci-Fi & Neon", intArrayOf(0xFF18082B.toInt(), 0xFF4B1A7A.toInt(), 0xFF9E4CE6.toInt())),
+        Background("scifi_sunset", "Synthwave Horizon", "Sci-Fi & Neon · Warm Vapor Glow", "${XBOX_BASE}Sunset.mp4", "Sci-Fi & Neon", intArrayOf(0xFF29101E.toInt(), 0xFF8C313A.toInt(), 0xFFE68A4C.toInt())),
+        Background("scifi_mercury", "Liquid Chrome", "Sci-Fi & Neon · Fluid Mercury", "${XBOX_BASE}Mercury.mp4", "Sci-Fi & Neon", intArrayOf(0xFF13171F.toInt(), 0xFF343D4D.toInt(), 0xFF7B89A1.toInt())),
+        Background("scifi_dejagoo", "Neon Emerald Flow", "Sci-Fi & Neon · Bioluminescent", "${XBOX_BASE}Spotlight%20Deja%20Goo.mp4", "Sci-Fi & Neon", intArrayOf(0xFF0D211A.toInt(), 0xFF1E6E52.toInt(), 0xFF56D9A0.toInt())),
+        Background("scifi_midnight", "Deep Space Aurora", "Sci-Fi & Neon · Midnight Glow", "${XBOX_BASE}Spotlight%20Midnight.mp4", "Sci-Fi & Neon", intArrayOf(0xFF080E22.toInt(), 0xFF172B59.toInt(), 0xFF3A67BA.toInt())),
+        Background("scifi_ripple", "Quantum Ripple", "Sci-Fi & Neon · Blue Energy Wave", "${XBOX_BASE}Ripple.mp4", "Sci-Fi & Neon", intArrayOf(0xFF061626.toInt(), 0xFF10486E.toInt(), 0xFF2EA3DB.toInt())),
     )
 
     val XBOX_THEMES: List<Background> = listOf(
@@ -85,7 +93,8 @@ object AerialCatalog {
     fun byCategory(category: String): List<Background> {
         if (category == "PlayStation Themes") return PLAYSTATION_THEMES
         if (category == "Xbox Themes") return XBOX_THEMES
-        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
+        if (category == "Sci-Fi & Neon") return SCIFI_THEMES
+        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && !it.id.startsWith("scifi_") && it.id != ambient.id }
     }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"
@@ -300,6 +309,7 @@ object AerialCatalog {
     fun byId(id: String?): Background =
         PLAYSTATION_THEMES.firstOrNull { it.id == id }
             ?: XBOX_THEMES.firstOrNull { it.id == id }
+            ?: SCIFI_THEMES.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.videoUrl != null }
             ?: ambient

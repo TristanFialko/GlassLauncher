@@ -60,6 +60,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         fun activeProfileName(): String = "Tristan"
         fun saveProfileTheme(dark: Boolean)
         fun openProfileSwitcher()
+        fun openSettingsPage(kind: String) = openSettingsScreen()
+        fun openWallpapersChooser() = openSettingsScreen()
+        fun openSoundPacksPage() = openSettingsScreen()
+        fun openAppStore() = Unit
         fun openSettingsScreen()
         /**
          * The full-size wallpaper for [dark] is not loaded (only the theme on screen keeps one). True if it will arrive

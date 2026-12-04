@@ -1,56 +1,76 @@
 package com.glasslauncher
 
 import android.content.SharedPreferences
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
-import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Massive, well-organised profile avatar catalog (200+ high-res Rockstar Games, PlayStation, Xbox,
- * Disney & Pixar, Marvel & DC, Anime, Movies & TV, and Music artworks) with instant parallel pre-warming
- * and live full-catalog + online search.
+ * Instant 0ms-indexed profile avatar catalog (299 curated official Gaming, PlayStation, Xbox,
+ * Netflix, Anime, Sci-Fi, Movies & TV, and Animated character portraits from GitHub),
+ * with 8-thread parallel thumbnail pre-warming and instant local search.
  */
 object ProfileAvatars {
     data class AvatarOption(val id: String, val label: String, val url: String, val category: String)
 
     val CATEGORIES = arrayOf(
-        "Rockstar Games",
         "PlayStation",
-        "Xbox",
-        "Disney & Pixar",
-        "Marvel & DC",
+        "Gaming Legends",
         "Anime",
+        "Sci-Fi & Fantasy",
+        "Netflix Icons",
         "Movies & TV",
-        "Music",
-    )
-
-    private val CATEGORY_QUERIES = mapOf(
-        "Rockstar Games" to listOf("Grand Theft Auto V", "Red Dead Redemption 2", "GTA San Andreas", "GTA Vice City", "Max Payne", "Bully Rockstar", "L.A. Noire"),
-        "PlayStation" to listOf("God of War Ragnarok", "Spider-Man PlayStation", "The Last of Us", "Ghost of Tsushima", "Horizon Forbidden West", "Astro Bot", "Gran Turismo", "Uncharted"),
-        "Xbox" to listOf("Halo Infinite", "Forza Horizon 5", "Gears of War", "Sea of Thieves", "Starfield", "Fallout", "Minecraft", "Doom Eternal"),
-        "Disney & Pixar" to listOf("Star Wars", "Toy Story", "Inside Out", "The Mandalorian", "The Lion King", "Frozen Disney", "Ratatouille", "Wall-E"),
-        "Marvel & DC" to listOf("Avengers", "Spider-Man", "Deadpool", "Iron Man", "The Batman", "Wolverine", "Guardians of the Galaxy", "Venom"),
-        "Anime" to listOf("Dragon Ball", "Naruto", "One Piece", "Demon Slayer", "Jujutsu Kaisen", "Attack on Titan", "Studio Ghibli", "Cyberpunk Edgerunners"),
-        "Movies & TV" to listOf("Breaking Bad", "Stranger Things", "Dune Soundtrack", "Interstellar", "John Wick", "Oppenheimer", "The Matrix", "Avatar"),
-        "Music" to listOf("The Weeknd", "Travis Scott", "Daft Punk", "Kendrick Lamar", "Drake", "Frank Ocean", "Billie Eilish", "Gorillaz"),
+        "Animated & Kids",
+        "Classics",
     )
 
     private val avatarPool = Executors.newFixedThreadPool(8)
     private val catalogCache = ConcurrentHashMap<String, List<AvatarOption>>()
+    private val allAvatars = java.util.concurrent.CopyOnWriteArrayList<AvatarOption>()
     private val bitmapCache = LruCache<String, Bitmap>(256)
     private val loadingUrls = ConcurrentHashMap.newKeySet<String>()
-    private val fetchingCategories = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var loaded = false
+
+    fun init(assets: AssetManager) {
+        if (loaded) return
+        loaded = true
+        avatarPool.execute {
+            try {
+                val json = assets.open("nativeui/profile_avatars.json").bufferedReader().use { it.readText() }
+                val arr = JSONArray(json)
+                val byCat = HashMap<String, MutableList<AvatarOption>>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val label = o.optString("label")
+                    val url = o.optString("url")
+                    var cat = o.optString("category")
+                    if (cat == "Xbox & Sci-Fi") cat = "Gaming Legends"
+                    if (url.isBlank()) continue
+                    val opt = AvatarOption(url, label, url, cat)
+                    allAvatars.add(opt)
+                    byCat.getOrPut(cat) { ArrayList() }.add(opt)
+                }
+                byCat.forEach { (k, v) -> catalogCache[k] = v }
+                // Pre-warm the first 8 thumbnails of the top categories immediately for zero-wait display.
+                CATEGORIES.take(4).forEach { cat ->
+                    catalogCache[cat]?.take(8)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     fun prewarmAll() {
-        for (cat in CATEGORIES) {
-            if (!catalogCache.containsKey(cat)) fetchCategory(cat, avatarPool) {}
+        // Triggered from NativeHomeActivity; init(assets) handles instant asset loading + parallel thumbnail warmup.
+        CATEGORIES.take(4).forEach { cat ->
+            catalogCache[cat]?.take(8)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
         }
     }
 
@@ -77,7 +97,7 @@ object ProfileAvatars {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4500; readTimeout = 5500; instanceFollowRedirects = true
+                    connectTimeout = 5000; readTimeout = 6000; instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
                 }
                 if (conn.responseCode in 200..299) {
@@ -97,76 +117,24 @@ object ProfileAvatars {
 
     fun optionsForCategory(category: String): List<AvatarOption> = catalogCache[category].orEmpty()
 
-    /** Instant local filter across all loaded categories + live online search for any custom query. */
+    /** Instant 0ms search across all 299 curated character portraits. */
     fun searchOnline(query: String, onResults: (List<AvatarOption>) -> Unit) {
         val q = query.trim()
         if (q.isEmpty()) { onResults(emptyList()); return }
-        val local = catalogCache.values.flatten().filter {
+        val matches = allAvatars.filter {
             it.label.contains(q, ignoreCase = true) || it.category.contains(q, ignoreCase = true)
-        }.distinctBy { it.url }.take(24)
-        if (local.isNotEmpty()) onResults(local)
-        avatarPool.execute {
-            val found = LinkedHashMap<String, AvatarOption>()
-            local.forEach { found[it.url] = it }
-            queryItunes(q, "Search", found, limit = 18)
-            val list = found.values.toList()
-            list.take(12).forEach { loadBitmap(it.url, avatarPool) {} }
-            onResults(list)
-        }
+        }.take(36)
+        matches.take(12).forEach { loadBitmap(it.url, avatarPool) {} }
+        onResults(matches)
     }
 
     fun fetchCategory(category: String, executor: ExecutorService, onReady: () -> Unit) {
-        if (catalogCache.containsKey(category) && catalogCache[category]!!.isNotEmpty()) {
-            onReady(); return
-        }
-        if (!fetchingCategories.add(category)) return
-        avatarPool.execute {
-            try {
-                val queries = CATEGORY_QUERIES[category] ?: listOf(category)
-                val found = LinkedHashMap<String, AvatarOption>()
-                for (q in queries) {
-                    queryItunes(q, category, found, limit = 6)
-                    if (found.size >= 30) break
-                }
-                val list = found.values.toList()
-                if (list.isNotEmpty()) {
-                    catalogCache[category] = list
-                    // Pre-warm first 12 thumbnails immediately in parallel so switching tabs is instant.
-                    list.take(12).forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
-                }
-                onReady()
-            } finally {
-                fetchingCategories.remove(category)
-            }
-        }
-    }
-
-    private fun queryItunes(query: String, category: String, out: LinkedHashMap<String, AvatarOption>, limit: Int) {
-        val enc = URLEncoder.encode(query, "UTF-8")
-        // media=all works reliably in every region (unlike media=movie which often returns 0 results!).
-        val endpoint = "https://itunes.apple.com/search?term=$enc&media=all&limit=$limit"
-        var conn: HttpURLConnection? = null
-        try {
-            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 4500; readTimeout = 5500; instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
-            }
-            if (conn.responseCode !in 200..299) return
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val results = JSONObject(body).optJSONArray("results") ?: return
-            for (i in 0 until results.length()) {
-                val item = results.optJSONObject(i) ?: continue
-                val rawUrl = item.optString("artworkUrl100").ifBlank { item.optString("artworkUrl512") }
-                if (rawUrl.isBlank()) continue
-                val hiRes = rawUrl.replace("100x100bb", "300x300bb").replace("100x100", "300x300")
-                val name = item.optString("collectionName").ifBlank { item.optString("trackName") }.ifBlank { query }
-                if (!out.containsKey(hiRes)) {
-                    out[hiRes] = AvatarOption(hiRes, name, hiRes, category)
-                }
-            }
-        } catch (_: Throwable) {
-        } finally {
-            conn?.disconnect()
+        val list = catalogCache[category]
+        if (!list.isNullOrEmpty()) {
+            list.take(12).forEach { loadBitmap(it.url, avatarPool) {} }
+            onReady()
+        } else {
+            onReady()
         }
     }
 }

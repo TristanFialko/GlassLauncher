@@ -305,6 +305,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
             }
             initSounds(c)
+            ProfileAvatars.init(assets)
             ProfileAvatars.prewarmAll()
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
@@ -660,6 +661,20 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun activeProfileName(): String = activeProfile
     override fun saveProfileTheme(dark: Boolean) { prefs?.edit()?.putBoolean(themeKey(activeProfile), dark)?.apply() }
     override fun openSettingsScreen() = openSettingsScreen("main")
+    override fun openSettingsPage(kind: String) = openSettingsScreen(kind)
+    override fun openWallpapersChooser() {
+        openSettingsScreen("wallpaper")
+        onSettingsAction("Wallpapers & Themes", "Choose Aerials, PS & Xbox Themes")
+    }
+    override fun openSoundPacksPage() {
+        val home = view ?: return
+        allApps?.visibility = View.GONE
+        profileView?.visibility = View.GONE
+        storeView?.visibility = View.GONE
+        if (search?.isOpen == true) search?.close(restoreFocus = false)
+        settingsView?.openSoundPacksDirect(home.dark)
+    }
+    override fun openAppStore() = launch(NativeHomeConfig.Card().apply { action = "store"; name = "App Store" })
 
     override fun openProfileSwitcher() {
         val home = view ?: return

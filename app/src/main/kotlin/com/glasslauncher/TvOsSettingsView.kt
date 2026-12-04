@@ -175,6 +175,14 @@ class TvOsSettingsView(
 
     fun isOpen() = visibility == VISIBLE
 
+    fun openSoundPacksDirect(themeDark: Boolean) {
+        show(themeDark, "sound")
+        val cur = activeSoundPackProvider?.invoke() ?: "ps5"
+        soundPackSel = SoundPackSynthesizer.PACKS.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+        subPage = "soundpacks"
+        invalidate()
+    }
+
     fun beginAerialPreview(currentId: String?) {
         val current = AerialCatalog.byId(currentId)
         aerialCatIndex = AerialCatalog.CATEGORIES.indexOf(current.category).coerceAtLeast(0)

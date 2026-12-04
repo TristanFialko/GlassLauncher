@@ -22,8 +22,10 @@ object SoundPackSynthesizer {
         Pack("xbox_classic", "Xbox Classic / One", "Xbox"),
         Pack("switch2", "Nintendo Switch 2", "Nintendo"),
         Pack("switch", "Nintendo Switch", "Nintendo"),
+        Pack("wii", "Nintendo Wii Menu", "Nintendo"),
         Pack("steamdeck", "Steam Deck", "PC / Handheld"),
         Pack("ff", "Final Fantasy UI", "Classic"),
+        Pack("fresh", "Fresh & Clean OS", "Modern"),
         Pack("glass", "Glass OS", "System"),
         Pack("silent", "Silent (Off)", "System"),
     )

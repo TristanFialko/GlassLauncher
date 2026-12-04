@@ -59,8 +59,10 @@ class NativeControlCentre(private val home: NativeHomeView) {
         CustomModule("srch", "Search", CcIcon.SEARCH),
         CustomModule("settings", "Settings", CcIcon.SETTINGS),
         CustomModule("all_apps", "All Apps", CcIcon.DEVICE),
-        CustomModule("screensaver", "Screensaver", CcIcon.THEME),
+        CustomModule("store", "App Store", CcIcon.PROFILES),
+        CustomModule("wallpapers", "Wallpapers", CcIcon.THEME),
         CustomModule("soundpack", "Sound Packs", CcIcon.VOLUME),
+        CustomModule("screensaver", "Screensaver", CcIcon.SLEEP),
         CustomModule("prof", "Profiles", CcIcon.PROFILES),
     )
     private val ccPrefs by lazy { home.context.getSharedPreferences("glass_cc_custom", android.content.Context.MODE_PRIVATE) }
@@ -522,11 +524,11 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawText("Toggle modules for the bottom 3 circular quick-action slots.", GRID_X + 12f, GRID_TOP + 50f, text)
 
         val cardW = 342f
-        val cardH = 104f
+        val cardH = 92f
         val gapX = 24f
-        val gapY = 18f
+        val gapY = 14f
         val startX = GRID_X + 8f
-        val startY = GRID_TOP + 82f
+        val startY = GRID_TOP + 76f
 
         for (i in customModules.indices) {
             val mod = customModules[i]

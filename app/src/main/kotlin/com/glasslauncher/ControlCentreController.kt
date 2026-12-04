@@ -122,14 +122,16 @@ internal class ControlCentreController(
                     view.showToast("Sleep timer cancelled")
                 }
             }
-            "ctrl" -> { view.closeControlCentre(); openSettings("remote") }
+            "ctrl" -> { view.closeControlCentre(); view.host.openSettingsPage("remote") }
             "access" -> { view.closeControlCentre(); openSettings("accessibility") }
             "prof" -> { view.closeControlCentre(); view.host.openProfileSwitcher() }
-            "srch" -> (openSearch ?: { view.showToast("Search is not ready yet") }).invoke()
+            "srch" -> { view.closeControlCentre(); (openSearch ?: { view.showToast("Search is not ready yet") }).invoke() }
             "settings" -> { view.closeControlCentre(); view.host.openSettingsScreen() }
             "all_apps" -> { view.closeControlCentre(); view.host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" }) }
+            "store" -> { view.closeControlCentre(); view.host.openAppStore() }
+            "wallpapers" -> { view.closeControlCentre(); view.host.openWallpapersChooser() }
             "screensaver" -> { view.closeControlCentre(); view.setIdle(true) }
-            "soundpack" -> { view.closeControlCentre(); view.host.openSettingsScreen() }
+            "soundpack" -> { view.closeControlCentre(); view.host.openSoundPacksPage() }
             "vol" -> if (delta == 0) toggleMute() else adjustVolume(delta)
         }
     }
