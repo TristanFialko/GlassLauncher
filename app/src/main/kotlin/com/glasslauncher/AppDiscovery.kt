@@ -116,45 +116,84 @@ class AppDiscovery(private val ctx: Context) {
         } catch (e: Throwable) { null }
     }
 
-    /** Optional light/dark logo from dashboard-icons, resolved only from the installed app's display name. */
-    fun dashboardLogoPng(label: String, darkBackground: Boolean): ByteArray? {
-        val slug = label.lowercase(Locale.ROOT).replace("+", " ").replace(Regex("[^a-z0-9]+"), "-").trim('-')
-        if (slug.isBlank()) return null
-        val preferred = if (darkBackground) "$slug-light" else "$slug-dark"
-        for (candidate in listOf(preferred, slug).distinct()) {
-            val key = "$candidate.png"
-            dashboardCache.get(key)?.let { return it }
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/$key").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 3500; readTimeout = 4500; instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
-                }
-                if (connection.responseCode !in 200..299 || connection.contentLength > 2 * 1024 * 1024) continue
-                connection.inputStream.use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > 2 * 1024 * 1024) break
-                        output.write(buffer, 0, count)
-                    }
-                    val bytes = output.toByteArray()
-                    if (bytes.isNotEmpty() && total <= 2 * 1024 * 1024) {
-                        dashboardCache.put(key, bytes)
-                        return bytes
-                    }
-                }
-            } catch (_: Throwable) {
-            } finally { connection?.disconnect() }
-        }
-        return null
-    }
+    /** Optional light/dark logo from homarr-labs/dashboard-icons, resolved on the fly with disk caching. */
+    fun dashboardLogoPng(label: String, darkBackground: Boolean): ByteArray? =
+        resolveDashboardIconPng(label, darkBackground, ctx.cacheDir)
 
     companion object {
+        private val DASHBOARD_MEM_CACHE = LruCache<String, ByteArray>(128)
+        private val DASHBOARD_MISS = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        private val DASHBOARD_ALIASES = mapOf(
+            "prime-video" to "amazon-prime-video",
+            "amazon-prime" to "amazon-prime-video",
+            "google-play-store" to "google-play",
+            "play-store" to "google-play",
+            "hbo-max" to "max",
+            "apple-tv-plus" to "apple-tv",
+            "steam-link" to "steam",
+            "geforce-now" to "nvidia-geforce-now",
+            "xbox-cloud-gaming" to "xbox",
+            "espn-plus" to "espn",
+            "youtube-tv" to "youtube-tv",
+            "youtube-music" to "youtube-music",
+            "youtube-kids" to "youtube-kids",
+            "pluto-tv" to "pluto-tv",
+            "tubi-tv" to "tubi",
+            "vlc-for-android" to "vlc",
+            "nova-video-player" to "nova",
+            "proton-vpn" to "proton-vpn",
+            "mullvad-vpn" to "mullvad",
+        )
+
+        /** On-the-fly homarr-labs/dashboard-icons PNG resolver shared across Home, All Apps, Search, and App Store. */
+        fun resolveDashboardIconPng(label: String, darkBackground: Boolean, cacheRoot: java.io.File? = null): ByteArray? {
+            val baseSlug = label.lowercase(Locale.ROOT)
+                .replace("+", "-plus")
+                .replace("&", "and")
+                .replace(Regex("[^a-z0-9]+"), "-")
+                .trim('-')
+            if (baseSlug.isBlank()) return null
+            val aliased = DASHBOARD_ALIASES[baseSlug]
+            val firstWord = baseSlug.substringBefore('-').takeIf { it.length >= 3 && it != baseSlug }
+            val slugs = listOfNotNull(aliased, baseSlug, firstWord).distinct()
+            val dir = cacheRoot?.let { java.io.File(it, "dashboard_icons").apply { mkdirs() } }
+            for (s in slugs) {
+                val preferred = if (darkBackground) "$s-light" else "$s-dark"
+                for (candidate in listOf(preferred, s).distinct()) {
+                    val key = "$candidate.png"
+                    DASHBOARD_MEM_CACHE.get(key)?.let { return it }
+                    if (DASHBOARD_MISS.contains(key)) continue
+                    val diskFile = dir?.let { java.io.File(it, key) }
+                    if (diskFile != null && diskFile.exists() && diskFile.length() > 256L) {
+                        try {
+                            val b = diskFile.readBytes()
+                            if (b.isNotEmpty()) { DASHBOARD_MEM_CACHE.put(key, b); return b }
+                        } catch (_: Throwable) {}
+                    }
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL("https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@main/png/$key").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 3500; readTimeout = 4500; instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+                        }
+                        if (connection.responseCode == 404) {
+                            DASHBOARD_MISS.add(key)
+                            continue
+                        }
+                        if (connection.responseCode !in 200..299 || connection.contentLength > 2 * 1024 * 1024) continue
+                        val bytes = connection.inputStream.use { it.readBytes() }
+                        if (bytes.isNotEmpty() && bytes.size <= 2 * 1024 * 1024) {
+                            DASHBOARD_MEM_CACHE.put(key, bytes)
+                            try { diskFile?.writeBytes(bytes) } catch (_: Throwable) {}
+                            return bytes
+                        }
+                    } catch (_: Throwable) {
+                    } finally { connection?.disconnect() }
+                }
+            }
+            return null
+        }
+
         private val LAUNCH_CATEGORIES = arrayOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_INFO, Intent.CATEGORY_LAUNCHER)
 
         @JvmStatic

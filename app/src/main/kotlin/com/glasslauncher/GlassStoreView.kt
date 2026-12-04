@@ -143,14 +143,25 @@ class GlassStoreView(
     private var lastQuery = ""
     private var searchOverlay = false
     private var searchQuery = ""
-    private var searchRow = 0
+    private var searchRow = 1
     private var searchCol = 0
-    private val searchKeys = arrayOf(
+    private var searchNumMode = false
+    private var searchInResults = false
+    private var searchLiveIdx = 0
+    private var liveMatches: List<Item> = emptyList()
+    private val alphaKeys = arrayOf(
         arrayOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-        arrayOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-        arrayOf("z", "x", "c", "v", "b", "n", "m", "-", "'"),
-        arrayOf("SPACE", "DELETE", "CLEAR", "CANCEL", "SEARCH"),
+        arrayOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "⌫"),
+        arrayOf("z", "x", "c", "v", "b", "n", "m", ".", "-", " "),
+        arrayOf("123", "space", "clear", "search"),
     )
+    private val numKeys = arrayOf(
+        arrayOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+        arrayOf("-", "/", ":", ";", "(", ")", "+", "&", "@", "⌫"),
+        arrayOf(".", ",", "?", "!", "'", "_", "#", "%", "*", " "),
+        arrayOf("abc", "space", "clear", "search"),
+    )
+    private fun currentKeys() = if (searchNumMode) numKeys else alphaKeys
     private var catIndex = 1
     private var catFocus = false
     private var selected = 0
@@ -353,7 +364,37 @@ class GlassStoreView(
                     c.disconnect()
                 } catch (_: Throwable) {}
             }
-            // Fallback: official iTunes App Store 256x256 artwork so every app gets its real native icon
+            // Tier 3: homarr-labs/dashboard-icons on-the-fly resolver
+            if (bmp == null) {
+                try {
+                    AppDiscovery.resolveDashboardIconPng(item.name, dark, context.cacheDir)?.let {
+                        bmp = decodeIconBytes(it)
+                    }
+                } catch (_: Throwable) {}
+            }
+            // Tier 4: Google Play og:image by packageId
+            if (bmp == null && item.packageId.isNotEmpty()) {
+                try {
+                    val pc = (URL("https://play.google.com/store/apps/details?id=${item.packageId}&hl=en").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4500; readTimeout = 5000; instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36")
+                    }
+                    if (pc.responseCode in 200..299) {
+                        val html = pc.inputStream.bufferedReader().use { it.readText() }
+                        val m = Regex("""<meta[^>]+property="og:image"[^>]+content="([^"]+)"""").find(html)
+                        val ogUrl = m?.groupValues?.get(1)?.replace("&amp;", "&").orEmpty()
+                        if (ogUrl.startsWith("http")) {
+                            val ic = (URL(ogUrl).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 4500; readTimeout = 5000; instanceFollowRedirects = true
+                            }
+                            if (ic.responseCode in 200..299) bmp = decodeIconBytes(ic.inputStream.use { it.readBytes() })
+                            ic.disconnect()
+                        }
+                    }
+                    pc.disconnect()
+                } catch (_: Throwable) {}
+            }
+            // Tier 5: official iTunes App Store 256x256 artwork so every app gets its real native icon
             if (bmp == null) {
                 try {
                     val q = URLEncoder.encode(item.name, "UTF-8")
@@ -378,12 +419,13 @@ class GlassStoreView(
                     c.disconnect()
                 } catch (_: Throwable) {}
             }
-            if (bmp != null && !diskFile.exists()) {
-                try { diskFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
+            val finalBmp = bmp
+            if (finalBmp != null && !diskFile.exists()) {
+                try { diskFile.outputStream().use { finalBmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
             }
             ui.post {
                 iconLoading.remove(key)
-                if (bmp != null) { iconCache.put(key, bmp); invalidate() }
+                if (finalBmp != null) { iconCache.put(key, finalBmp); invalidate() }
             }
         }
     }
@@ -420,25 +462,64 @@ class GlassStoreView(
         requestVisibleIcons()
     }
 
+    /** Instant 0ms ranked local search across all 1,596 apps as you type. */
+    private fun rankLocalMatches(query: String): List<Item> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return allItems.take(8)
+        val scored = ArrayList<Pair<Int, Item>>()
+        for (it in allItems) {
+            val nl = it.name.lowercase()
+            val pl = it.packageId.lowercase()
+            val dl = it.desc.lowercase()
+            val score = when {
+                nl == q -> 1000
+                nl.startsWith(q) -> 600 - nl.length.coerceAtMost(80)
+                nl.contains(" $q") -> 350 - nl.length.coerceAtMost(80)
+                nl.contains(q) -> 200 - nl.length.coerceAtMost(80)
+                pl.contains(q) -> 100
+                dl.contains(q) -> 40
+                else -> 0
+            }
+            if (score > 0) {
+                // Boost curated streaming/TV apps slightly above obscure F-Droid tools on ties
+                val boost = if (it.repo != "fdroid") 25 else 0
+                scored.add((score + boost) to it)
+            }
+        }
+        scored.sortByDescending { it.first }
+        return scored.take(24).map { it.second }
+    }
+
+    private fun updateInstantSearch() {
+        liveMatches = rankLocalMatches(searchQuery)
+        searchLiveIdx = 0
+        liveMatches.take(8).forEach { requestItemIcon(it) }
+    }
+
     private fun promptSearch() {
         searchOverlay = true
         searchQuery = lastQuery
-        searchRow = 0; searchCol = 0
+        searchRow = 1; searchCol = 0
+        searchInResults = false
+        updateInstantSearch()
         invalidate()
     }
 
     private fun runLiveSearch(query: String) {
         lastQuery = query
         searchOverlay = false
+        searchInResults = false
+        catFocus = false
         catIndex = CATEGORIES.lastIndex
-        searchItems = listOf(Item(name = "Searching \"$query\"...", category = "Search", packageId = "", accent = 0xFF2684FF.toInt(), desc = "Querying F-Droid & GitHub TV releases...", repo = "", apkMatch = "", url = ""))
+        val instant = rankLocalMatches(query)
+        searchItems = if (instant.isNotEmpty()) instant else listOf(
+            Item(name = "Searching \"$query\"...", category = "Search", packageId = "", accent = 0xFF2684FF.toInt(), desc = "Querying F-Droid & Google Play...", repo = "", apkMatch = "", url = "")
+        )
         filterCategory()
         invalidate()
         worker.execute {
-            val found = mutableListOf<Item>()
-            // 1. Local catalog matches
-            allItems.filter { it.name.contains(query, true) || it.desc.contains(query, true) }.forEach { found.add(it) }
-            // 2. F-Droid live search
+            val found = instant.toMutableList()
+            // 1. F-Droid live search
             try {
                 val enc = URLEncoder.encode(query, "UTF-8")
                 val conn = (URL("https://search.f-droid.org/api/search_apps?q=$enc").openConnection() as HttpURLConnection).apply {
@@ -455,12 +536,12 @@ class GlassStoreView(
                         found.add(
                             Item(
                                 name = name,
-                                category = "F-Droid",
+                                category = "Utilities",
                                 packageId = pkg,
                                 accent = 0xFF1976D2.toInt(),
-                                desc = a.optString("summary", "Open-source Android app"),
-                                repo = "",
-                                apkMatch = "",
+                                desc = a.optString("summary", "Open-source Android APK (Auto-Latest)"),
+                                repo = "fdroid",
+                                apkMatch = ".apk",
                                 url = "https://f-droid.org/repo/${pkg}_latest.apk",
                                 iconUrl = a.optString("icon"),
                             )
@@ -468,41 +549,12 @@ class GlassStoreView(
                     }
                 }
             } catch (_: Throwable) {}
-            // 3. Public Google Play results are searchable in this window; the action opens the matching Store listing.
+            // 2. Public Google Play results
             found.addAll(searchGooglePlay(query).filter { candidate -> found.none { it.packageId == candidate.packageId } }.take(10))
-            // 4. GitHub Android TV repos
-            try {
-                val enc = URLEncoder.encode("$query android tv", "UTF-8")
-                val conn = (URL("https://api.github.com/search/repositories?q=$enc&per_page=8").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "GlassLauncher/2.0")
-                }
-                val repos = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optJSONArray("items")
-                if (repos != null) {
-                    for (i in 0 until repos.length()) {
-                        val r = repos.getJSONObject(i)
-                        val full = r.optString("full_name")
-                        val name = r.optString("name")
-                        val avatar = r.optJSONObject("owner")?.optString("avatar_url").orEmpty()
-                        if (full.isEmpty() || found.any { it.repo.equals(full, true) }) continue
-                        found.add(
-                            Item(
-                                name = name,
-                                category = "GitHub",
-                                packageId = "",
-                                accent = 0xFF334155.toInt(),
-                                desc = r.optString("description", "GitHub Android TV release").take(68),
-                                repo = full,
-                                apkMatch = ".apk",
-                                url = "",
-                                iconUrl = avatar,
-                            )
-                        )
-                    }
-                }
-            } catch (_: Throwable) {}
             ui.post {
                 searchItems = found
                 searchOverlay = false
+                catFocus = false
                 refreshItemStatus(searchItems, installedPkgs)
                 filterCategory()
                 invalidate()
@@ -630,7 +682,12 @@ class GlassStoreView(
                     catIndex = (catIndex + 1) % CATEGORIES.size
                     filterCategory(); invalidate()
                 }
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    home.host.playNav()
+                    if (CATEGORIES[catIndex] == "Search" && visibleItems.isEmpty()) { promptSearch(); return true }
+                    catFocus = false; invalidate()
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     home.host.playClick()
                     if (CATEGORIES[catIndex] == "Search") { promptSearch(); return true }
                     catFocus = false; invalidate()
@@ -663,29 +720,72 @@ class GlassStoreView(
 
     private fun handleStoreSearchKey(keyCode: Int, event: KeyEvent): Boolean {
         if (event.repeatCount > 0 && keyCode !in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) return true
+        val keys = currentKeys()
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.host.playBack(); searchOverlay = false; invalidate(); return true }
-            KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); searchRow = (searchRow - 1).coerceAtLeast(0); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); searchRow = (searchRow + 1).coerceAtMost(searchKeys.lastIndex); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> { home.host.playNav(); searchCol = (searchCol - 1).coerceAtLeast(0) }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> { home.host.playNav(); searchCol = (searchCol + 1).coerceAtMost(searchKeys[searchRow].lastIndex) }
-            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> { home.host.playBack(); searchQuery = searchQuery.dropLast(1) }
-            KeyEvent.KEYCODE_BUTTON_Y -> { home.host.playClick(); searchQuery += " " }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                home.host.playBack(); searchOverlay = false; catFocus = false; invalidate(); return true
+            }
+            KeyEvent.KEYCODE_BUTTON_L1 -> {
+                home.host.playNav()
+                if (liveMatches.isNotEmpty()) searchInResults = !searchInResults
+                invalidate(); return true
+            }
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> {
+                home.host.playBack(); searchQuery = searchQuery.dropLast(1); updateInstantSearch(); invalidate(); return true
+            }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                home.host.playClick(); searchQuery += " "; updateInstantSearch(); invalidate(); return true
+            }
+        }
+        if (searchInResults) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); searchLiveIdx = (searchLiveIdx - 1).coerceAtLeast(0) }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); searchLiveIdx = (searchLiveIdx + 1).coerceAtMost((minOf(5, liveMatches.size) - 1).coerceAtLeast(0)) }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { home.host.playNav(); searchInResults = false }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    val chosen = liveMatches.getOrNull(searchLiveIdx)
+                    if (chosen != null) {
+                        home.host.playClick()
+                        searchOverlay = false
+                        searchInResults = false
+                        catFocus = false
+                        catIndex = CATEGORIES.lastIndex
+                        searchItems = liveMatches
+                        filterCategory()
+                        selected = visibleItems.indexOfFirst { it === chosen }.coerceAtLeast(0)
+                        activateSelected()
+                        invalidate()
+                        return true
+                    }
+                }
+            }
+            invalidate(); return true
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); searchRow = (searchRow - 1).coerceAtLeast(0); searchCol = searchCol.coerceAtMost(keys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); searchRow = (searchRow + 1).coerceAtMost(keys.lastIndex); searchCol = searchCol.coerceAtMost(keys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                home.host.playNav()
+                if (searchCol == 0 && liveMatches.isNotEmpty()) { searchInResults = true }
+                else { searchCol = (searchCol - 1).coerceAtLeast(0) }
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { home.host.playNav(); searchCol = (searchCol + 1).coerceAtMost(keys[searchRow].lastIndex) }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 home.host.playClick()
-                when (searchKeys[searchRow][searchCol]) {
-                    "SPACE" -> searchQuery += " "
-                    "DELETE" -> searchQuery = searchQuery.dropLast(1)
-                    "CLEAR" -> searchQuery = ""
-                    "CANCEL" -> { searchOverlay = false; invalidate(); return true }
-                    "SEARCH" -> { if (searchQuery.isNotBlank()) runLiveSearch(searchQuery.trim()); return true }
-                    else -> searchQuery += searchKeys[searchRow][searchCol]
+                when (val k = keys[searchRow][searchCol]) {
+                    "123", "abc" -> { searchNumMode = !searchNumMode; searchCol = 0 }
+                    "space", " " -> { searchQuery += " "; updateInstantSearch() }
+                    "⌫" -> { searchQuery = searchQuery.dropLast(1); updateInstantSearch() }
+                    "clear" -> { searchQuery = ""; updateInstantSearch() }
+                    "search" -> { if (searchQuery.isNotBlank()) runLiveSearch(searchQuery.trim()) else { searchOverlay = false; catFocus = false }; invalidate(); return true }
+                    else -> { searchQuery += k; updateInstantSearch() }
                 }
             }
             else -> {
                 val codePoint = event.unicodeChar
                 if (codePoint >= 0x20 && codePoint != 0x7f && (codePoint and KeyCharacterMap.COMBINING_ACCENT) == 0) {
                     searchQuery += String(Character.toChars(codePoint))
+                    updateInstantSearch()
                 }
             }
         }
@@ -1051,54 +1151,133 @@ class GlassStoreView(
         if (changedView === this && visibility != View.VISIBLE) backdropThrottler.stop()
     }
 
+    /** OS-unified Liquid Glass Search keyboard: left live ranked app matches, right 4-row QWERTY glass keyboard. */
     private fun drawSearchOverlay(canvas: Canvas) {
-        fill.color = 0x99060A13.toInt()
+        fill.color = Color.argb(115, 6, 10, 18)
         canvas.drawRect(0f, 0f, W, H, fill)
-        val box = RectF(360f, 174f, 1560f, 920f)
-        home.drawBlurBackdrop(canvas, box, 44f, box.left, box.top, 1f)
-        fill.color = if (dark) 0xA8222835.toInt() else 0xCCF4F6F9.toInt()
-        canvas.drawRoundRect(box, 44f, 44f, fill)
-        stroke.strokeWidth = 1.5f; stroke.color = if (dark) 0x70FFFFFF else 0x42000000
-        canvas.drawRoundRect(box, 44f, 44f, stroke)
-        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        titlePaint.color = ink; titlePaint.textSize = 38f
-        canvas.drawText("Search Google Play", 430f, 244f, titlePaint)
-        val input = RectF(430f, 286f, 1490f, 374f)
-        fill.color = if (dark) 0x45121822 else 0x33FFFFFF
+
+        val panel = RectF(108f, 118f, W - 108f, H - 148f)
+        fill.color = Color.argb(175, 22, 26, 36)
+        canvas.drawRoundRect(panel, 44f, 44f, fill)
+        stroke.strokeWidth = 1.6f; stroke.color = Color.argb(115, 255, 255, 255)
+        canvas.drawRoundRect(panel, 44f, 44f, stroke)
+
+        // Top search bar (identical to NativeSearchView)
+        val input = RectF(panel.left + 38f, panel.top + 36f, panel.right - 38f, panel.top + 132f)
+        fill.color = Color.argb(95, 255, 255, 255)
         canvas.drawRoundRect(input, 28f, 28f, fill)
-        stroke.color = 0x35FFFFFF; canvas.drawRoundRect(input, 28f, 28f, stroke)
-        cardTitle.color = ink; cardTitle.textSize = 30f
-        val queryLabel = searchQuery.ifBlank { "Type an app name" }
-        canvas.drawText(queryLabel.take(58), 462f, 342f, cardTitle)
-        cardTitle.textSize = 26f
-        val gap = 8f
-        val keyH = 76f
-        var y = 418f
-        for (row in searchKeys.indices) {
-            val keys = searchKeys[row]
-            val isActionRow = row == searchKeys.lastIndex
-            val widths = FloatArray(keys.size) { index ->
-                if (isActionRow && index == 0) 230f else if (isActionRow && index == 4) 186f else if (isActionRow) 148f else 88f
+        stroke.strokeWidth = 1.4f; stroke.color = Color.argb(90, 255, 255, 255)
+        canvas.drawRoundRect(input, 28f, 28f, stroke)
+        NativeIcons.search(canvas, input.left + 44f, input.centerY(), 20f, Color.WHITE, 0.92f)
+        cardTitle.textAlign = Paint.Align.LEFT
+        cardTitle.textSize = 34f
+        cardTitle.color = if (searchQuery.isEmpty()) Color.argb(150, 235, 240, 250) else Color.WHITE
+        val displayQ = if (searchQuery.isEmpty()) "Search 1,596+ TV apps & APKs..." else searchQuery + "|"
+        canvas.drawText(displayQ.take(54), input.left + 86f, input.centerY() + 12f, cardTitle)
+
+        // Left pane: Instant Live Ranked Results
+        val resPane = RectF(input.left, input.bottom + 28f, input.left + 580f, panel.bottom - 76f)
+        fill.color = Color.argb(72, 14, 18, 28)
+        canvas.drawRoundRect(resPane, 28f, 28f, fill)
+        stroke.strokeWidth = 1.2f; stroke.color = Color.argb(if (searchInResults) 160 else 50, 255, 255, 255)
+        canvas.drawRoundRect(resPane, 28f, 28f, stroke)
+
+        badgePaint.textAlign = Paint.Align.LEFT
+        badgePaint.color = Color.argb(165, 220, 230, 244)
+        canvas.drawText(if (searchQuery.isEmpty()) "POPULAR APPS" else "INSTANT MATCHES (${liveMatches.size})", resPane.left + 26f, resPane.top + 36f, badgePaint)
+
+        val shown = liveMatches.take(5)
+        var ry = resPane.top + 56f
+        val rowH = 92f
+        for ((idx, item) in shown.withIndex()) {
+            val focused = searchInResults && idx == searchLiveIdx
+            val rr = RectF(resPane.left + 16f, ry, resPane.right - 16f, ry + rowH - 10f)
+            if (focused) {
+                fill.color = Color.WHITE
+                canvas.drawRoundRect(rr, 22f, 22f, fill)
+            } else {
+                fill.color = Color.argb(32, 255, 255, 255)
+                canvas.drawRoundRect(rr, 22f, 22f, fill)
             }
-            val totalWidth = widths.sum() + gap * (keys.size - 1)
-            var x = (W - totalWidth) / 2f
-            for (column in keys.indices) {
-                val keyRect = RectF(x, y, x + widths[column], y + keyH)
-                val focused = row == searchRow && column == searchCol
-                fill.color = if (focused) Color.WHITE else if (dark) 0x35FFFFFF else 0xBFFFFFFF.toInt()
-                canvas.drawRoundRect(keyRect, 22f, 22f, fill)
-                if (focused) { stroke.color = 0xF0FFFFFF.toInt(); stroke.strokeWidth = 2f; canvas.drawRoundRect(keyRect, 22f, 22f, stroke) }
-                cardTitle.color = if (focused) 0xFF17202B.toInt() else ink
+            val iconRect = RectF(rr.left + 14f, rr.top + 11f, rr.left + 74f, rr.top + 71f)
+            val key = item.packageId.ifEmpty { item.name }
+            val bmp = iconCache.get(key)
+            if (bmp != null) {
+                canvas.save()
+                val cp = android.graphics.Path().apply { addRoundRect(iconRect, 14f, 14f, android.graphics.Path.Direction.CW) }
+                canvas.clipPath(cp)
+                canvas.drawBitmap(bmp, null, iconRect, bmpPaint)
+                canvas.restore()
+            } else {
+                fill.color = item.accent
+                canvas.drawRoundRect(iconRect, 14f, 14f, fill)
+                requestItemIcon(item)
+            }
+            cardTitle.textSize = 23f
+            cardTitle.color = if (focused) 0xFF141822.toInt() else Color.WHITE
+            canvas.drawText(item.name.take(26), iconRect.right + 16f, rr.top + 38f, cardTitle)
+            cardSub.textSize = 16f
+            cardSub.color = if (focused) 0xFF475569.toInt() else Color.argb(180, 210, 220, 236)
+            val sub = if (item.installed) "Installed · Open" else if (item.repo.isNotEmpty()) "${item.category} · Direct APK" else "${item.category} · Google Play"
+            canvas.drawText(sub, iconRect.right + 16f, rr.top + 64f, cardSub)
+            ry += rowH
+        }
+
+        // Right pane: OS Liquid Glass 4-row QWERTY Keyboard
+        val kbLeft = resPane.right + 32f
+        val kbRight = input.right
+        val kbW = kbRight - kbLeft
+        val gap = 12f
+        val keyH = 104f
+        val keys = currentKeys()
+        var ky = input.bottom + 28f
+        for (r in keys.indices) {
+            val rowKeys = keys[r]
+            val isBottom = r == keys.lastIndex
+            val widths = if (isBottom) {
+                val u = (kbW - gap * 3f) / 10f
+                floatArrayOf(u * 2f, u * 4f, u * 2f, u * 2f)
+            } else {
+                val u = (kbW - gap * (rowKeys.size - 1)) / rowKeys.size
+                FloatArray(rowKeys.size) { u }
+            }
+            var kx = kbLeft
+            for (c in rowKeys.indices) {
+                val kr = RectF(kx, ky, kx + widths[c], ky + keyH)
+                val focused = !searchInResults && r == searchRow && c == searchCol
+                fill.color = if (focused) Color.WHITE else Color.argb(72, 255, 255, 255)
+                canvas.drawRoundRect(kr, 24f, 24f, fill)
+                stroke.strokeWidth = if (focused) 2.4f else 1.1f
+                stroke.color = if (focused) Color.WHITE else Color.argb(65, 255, 255, 255)
+                canvas.drawRoundRect(kr, 24f, 24f, stroke)
+
                 cardTitle.textAlign = Paint.Align.CENTER
-                cardTitle.textSize = if (isActionRow) 19f else 28f
-                val text = keys[column].let { if (it == "SPACE") "Space" else it.lowercase() }
-                canvas.drawText(text, keyRect.centerX(), keyRect.centerY() + 10f, cardTitle)
-                x += widths[column] + gap
+                cardTitle.textSize = if (isBottom) 24f else 32f
+                cardTitle.color = if (focused) 0xFF141822.toInt() else Color.WHITE
+                val lbl = rowKeys[c]
+                canvas.drawText(lbl, kr.centerX(), kr.centerY() + 11f, cardTitle)
+                kx += widths[c] + gap
             }
-            y += keyH + 12f
+            ky += keyH + 14f
         }
         cardTitle.textAlign = Paint.Align.LEFT
-        cardSub.color = if (dark) 0xB8E4EAF2.toInt() else 0xFF536071.toInt()
-        canvas.drawText("✕ Select     □ Delete     ○ Cancel", 430f, 884f, cardSub)
+        cardTitle.textSize = 26f
+        cardSub.textSize = 18f
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, if (searchInResults) "INSTALL / OPEN" else "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "DELETE"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SPACE"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "SWITCH"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+            ),
+            W / 2f,
+            panel.bottom - 28f,
+            textSize = 18f,
+            alpha = 0.94f,
+            gap = 30f,
+        )
     }
 }

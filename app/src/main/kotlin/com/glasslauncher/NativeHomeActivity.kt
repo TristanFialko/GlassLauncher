@@ -329,6 +329,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             initSounds(c)
             ProfileAvatars.init(assets, cacheDir)
             ProfileAvatars.prewarmAll()
+            ui.postDelayed({ StoreAutoUpdater.scheduleCheck(this) { msg -> ui.post { view?.showToast(msg) } } }, 15_000L)
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
             worker.execute { loadAssets(c, v, dark0) }
