@@ -375,11 +375,44 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (!editMode) enterEdit() else cancelEdit()
                 return true
             }
-            if (code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_BUTTON_R1) {
-                if (event.repeatCount == 0) openControlCentre()
+            // PS5 L1 / R1: instant Home · Media · Games top-bar switcher
+            if ((code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) && event.repeatCount == 0) {
+                val delta = if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
+                homeTab = (homeTab + delta + 3) % 3
+                host.playNav()
+                DualSenseController.tickTab(context)
+                onHomeTabChanged?.invoke(homeTab)
+                invalidate()
                 return true
             }
-            if (code == KeyEvent.KEYCODE_BUTTON_Y || code == KeyEvent.KEYCODE_BUTTON_L1) { if (event.repeatCount == 0) host.openSearch(); return true }
+            // PS5 Square (□) / MENU: instant frosted right-side App Options Drawer (Pin, Move, PS4 Folder, App Info, Uninstall)
+            if ((code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_MENU) && event.repeatCount == 0) {
+                val card = focusedCard()
+                if (card != null && onOpenAppOptions != null) {
+                    host.playOpen()
+                    onOpenAppOptions?.invoke(card)
+                    return true
+                }
+                openControlCentre()
+                return true
+            }
+            // PS5 R2 / OPTIONS (START) / Play-Pause: toggle Liquid Glass Control Center
+            if (code == KeyEvent.KEYCODE_BUTTON_R2 || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                if (event.repeatCount == 0) {
+                    DualSenseController.tickOverlay(context)
+                    openControlCentre()
+                }
+                return true
+            }
+            // PS5 L2: 1-tap instant Wallpapers & Dynamic Themes (fixing PS5's #1 missing PS4 feature!)
+            if (code == KeyEvent.KEYCODE_BUTTON_L2 && event.repeatCount == 0) {
+                host.playOpen()
+                DualSenseController.tickOverlay(context)
+                onOpenThemesShortcut?.invoke()
+                return true
+            }
+            // PS5 Triangle (△): instant Search
+            if (code == KeyEvent.KEYCODE_BUTTON_Y) { if (event.repeatCount == 0) host.openSearch(); return true }
             if (zone == 1) return sidebarKey(code)
             if (zone == 2) {
                 when (code) {
@@ -912,9 +945,13 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (layer) c.saveLayerAlpha(0f, 0f, W, H, (255 * uiFade).toInt())
                 drawHero(c)
                 drawSidebar(c)
-                if (!profileSwitcherOpen && ccMix < .015f && searchMix < .015f) drawHead(c)
+                if (!profileSwitcherOpen && ccMix < .015f && searchMix < .015f) {
+                    drawPs5ModeTabs(c)
+                    drawHead(c)
+                }
                 val rowsAlpha = ((1f - ccMix * 1.5f).coerceIn(0f, 1f) * (1f - .5f * searchMix) * 255f).toInt()
                 if (rowsAlpha > 2) drawRowsMasked(c, rowsAlpha)
+                if (!profileSwitcherOpen && ccMix < .015f && searchMix < .015f) drawPs5HomePrompts(c)
                 if (ccMix > 0f) cc.draw(c, ccMix)
                 if (toastLayer == null) drawToast(c)
                 if (layer) c.restore()
@@ -931,6 +968,23 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroTrailerActive = false
     private var heroStreamingFocused = true
     var onFocusAppChanged: ((String, String) -> Unit)? = null
+    var onHomeTabChanged: ((Int) -> Unit)? = null
+    var onOpenAppOptions: ((NativeHomeConfig.Card) -> Unit)? = null
+    var onOpenThemesShortcut: (() -> Unit)? = null
+    var homeTab: Int = 0
+        private set
+
+    fun setHomeTab(tab: Int) {
+        homeTab = tab.coerceIn(0, 2)
+        invalidate()
+    }
+
+    fun startEditFromOptions() {
+        if (!editMode && zone == 0) enterEdit()
+    }
+
+    fun focusedCard(): NativeHomeConfig.Card? =
+        if (zone == 0) cfg.rows.getOrNull(vpos)?.cards?.getOrNull(col[vpos]) else null
     private var aerialPreviewMode = false
     private var psThemeColors: IntArray? = null
     private var psThemeShader: LinearGradient? = null
@@ -1066,9 +1120,92 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
     }
 
+    private fun drawPs5ModeTabs(c: Canvas) {
+        val alpha = (1f - scroll * 2.2f).coerceIn(0f, 1f) * (1f - dimMix())
+        if (alpha <= 0.03f) return
+        val tabs = arrayOf("Home", "Media", "Games")
+        val y = 78f
+        var x = 92f
+        c.save()
+        // Subtle L1 shoulder badge
+        PlayStationPrompts.drawButton(c, PlayStationPrompts.Button.L1, x - 28f, y - 8f, 13f, (255 * alpha * 0.88f).toInt())
+        for (i in tabs.indices) {
+            val active = i == homeTab
+            pText.shader = null
+            pText.typeface = if (active) NativeTypography.semibold else NativeTypography.regular
+            pText.textSize = if (active) 28f else 24f
+            pText.textAlign = Paint.Align.LEFT
+            pText.color = Color.WHITE
+            pText.alpha = ((if (active) 255 else 155) * alpha).toInt()
+            pText.setShadowLayer(4f, 0f, 2f, 0x99000000.toInt())
+            c.drawText(tabs[i], x, y, pText)
+            val tw = pText.measureText(tabs[i])
+            if (active) {
+                pFill.shader = null
+                pFill.color = Color.argb((235 * alpha).toInt(), 255, 255, 255)
+                r.set(x, y + 11f, x + tw, y + 14.5f)
+                c.drawRoundRect(r, 2f, 2f, pFill)
+            }
+            x += tw + 34f
+        }
+        // Subtle R1 shoulder badge
+        PlayStationPrompts.drawButton(c, PlayStationPrompts.Button.R1, x - 6f, y - 8f, 13f, (255 * alpha * 0.88f).toInt())
+        pText.clearShadowLayer()
+        pText.alpha = 255
+        pText.typeface = REGULAR
+        c.restore()
+    }
+
+    private fun drawPs5HomePrompts(c: Canvas) {
+        val alpha = (1f - scroll * 2f).coerceIn(0f, 1f) * (1f - dimMix())
+        if (alpha <= 0.04f) return
+        val items = if (editMode) {
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "PLACE / CREATE FOLDER"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "DONE"),
+            )
+        } else {
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "OPEN"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "OPTIONS"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SEARCH"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L2, "THEMES"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R2, "CONTROL CENTER"),
+            )
+        }
+        PlayStationPrompts.drawCenteredBar(
+            c,
+            items,
+            W / 2f,
+            H - 28f,
+            textSize = 17f,
+            alpha = alpha * 0.84f,
+            gap = 28f,
+        )
+    }
+
     private fun drawHead(c: Canvas) {
         if (ccMix > .01f || profileSwitcherOpen) return
         val selected = zone == 2
+        // PS5-style DualSense / DualShock 4 connected battery pill to the left of the clock
+        val ctrl = DualSenseController.activeController(context)
+        if (ctrl != null) {
+            val label = if (ctrl.batteryPct >= 0) "${ctrl.name} · ${ctrl.batteryPct}%" else ctrl.name
+            pText.shader = null; pText.typeface = NativeTypography.medium; pText.textSize = 20f; pText.textAlign = Paint.Align.RIGHT
+            val tw = pText.measureText(label)
+            val pillRight = 1662f
+            val pillLeft = pillRight - tw - 44f
+            r.set(pillLeft, 50f, pillRight, 98f)
+            pFill.shader = null; pFill.color = Color.argb(120, 18, 24, 36)
+            c.drawRoundRect(r, 24f, 24f, pFill)
+            pStroke.shader = null; pStroke.strokeWidth = 1.2f; pStroke.color = Color.argb(95, 255, 255, 255)
+            c.drawRoundRect(r, 24f, 24f, pStroke)
+            pFill.color = if (ctrl.batteryPct in 0..20) 0xFFFF453A.toInt() else 0xFF34D364.toInt()
+            c.drawCircle(pillLeft + 20f, 74f, 5.5f, pFill)
+            pText.color = Color.WHITE
+            c.drawText(label, pillRight - 18f, 81f, pText)
+            pText.typeface = REGULAR
+        }
         c.save()
         if (selected) {
             c.scale(1.06f, 1.06f, 1779f, 74f)

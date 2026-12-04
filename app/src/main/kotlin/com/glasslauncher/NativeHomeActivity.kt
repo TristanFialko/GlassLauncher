@@ -55,6 +55,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var allApps: AllAppsView? = null
     private var settingsView: TvOsSettingsView? = null
     private var profileView: ProfileSwitcherView? = null
+    private var appOptionsView: Ps5AppOptionsView? = null
+    private var lastOverlayStickDir = 0
+    private var lastOverlayStickMs = 0L
     private var storeView: GlassStoreView? = null
     private var videoView: android.view.TextureView? = null
     private var mediaPlayer: ExoPlayer? = null
@@ -315,9 +318,25 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 addView(homeForeground, full)
             }
             val overlayBackdropProvider: () -> View = { homeScene }
+            val appOpts = Ps5AppOptionsView(this, v) { action, pkg, label ->
+                handlePs5AppOption(action, pkg, label)
+            }
+            appOptionsView = appOpts
+            v.onOpenAppOptions = { card ->
+                val resolvedPkg = NativeHomeConfig.resolveForLaunch(card, installed) ?: card.id
+                val isFolder = card.action == "folder"
+                val isPinned = resolvedPkg in homePins
+                appOpts.show(resolvedPkg, card.name.ifBlank { resolvedPkg }, isPinned, isFolder, v.dark)
+            }
+            v.onOpenThemesShortcut = {
+                settingsScreen.show(v.dark, "wallpaper")
+                val curId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+                settingsScreen.beginAerialPreview(curId)
+            }
+            v.onHomeTabChanged = { _ -> applyHomePins() }
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
-            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
+            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(appOpts, full); root.addView(toastLayer, full)
             setContentView(root)
             profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
@@ -1194,11 +1213,70 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         return pins
     }
 
+    private fun handlePs5AppOption(action: String, pkg: String, label: String) {
+        when (action) {
+            "open" -> {
+                val card = view?.focusedCard()
+                if (card != null && card.action == "folder") openFolder(card)
+                else launchApp(pkg, label)
+            }
+            "move" -> view?.startEditFromOptions()
+            "folder" -> {
+                view?.startEditFromOptions()
+                view?.showToast("Move $label onto another tile & press × to create a PS4 Folder")
+            }
+            "pin" -> {
+                val app = appCatalog.firstOrNull { it.packageName == pkg }
+                if (app != null) toggleHomePin(app)
+            }
+            "info" -> {
+                try {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Throwable) { view?.showToast("Cannot open App Info") }
+            }
+            "uninstall" -> {
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivity(
+                        Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Throwable) { view?.showToast("Cannot uninstall system app") }
+            }
+        }
+    }
+
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
-        val pinned = homePins.toHashSet()
-        home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
+        val tab = home.homeTab
+        val appsForTab = when (tab) {
+            1 -> appCatalog.filter {
+                it.category in setOf("Streaming", "Music & Audio") || isStreamingApp(it.packageName, it.label)
+            }
+            2 -> appCatalog.filter {
+                it.category == "Games" ||
+                    it.packageName.contains("game", true) ||
+                    it.packageName.contains("retro", true) ||
+                    it.packageName.contains("artemis", true) ||
+                    it.packageName.contains("moonlight", true) ||
+                    it.packageName.contains("steam", true)
+            }
+            else -> {
+                val pinned = homePins.toHashSet()
+                appCatalog.filter { it.packageName in pinned }
+            }
+        }
+        val finalList = if (appsForTab.isNotEmpty()) appsForTab else {
+            if (tab == 1) home.showToast("No Media apps installed yet")
+            else if (tab == 2) home.showToast("No Games installed yet — check App Store")
+            val pinned = homePins.toHashSet()
+            appCatalog.filter { it.packageName in pinned }
+        }
+        home.setPinnedApps(finalList)
         val config = cfg ?: return
         if (!pm.isShutdown) pm.execute { try { loadCardIcons(config, home) } catch (t: Throwable) { Log.w(TAG, "pinned home icons", t) } }
     }
@@ -1794,6 +1872,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && volumeKey) cc?.onVolumeKey()
+        val opts = appOptionsView
+        if (opts != null && opts.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) opts.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e)
+            return true
+        }
         val s = search
         if (s != null && s.isOpen && !volumeKey) {
             // Search owns every key while open; key-ups are swallowed so Back's up never reaches the home view.
@@ -1829,6 +1913,40 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val r = super.dispatchKeyEvent(e)
         probe?.onKeyDispatched(e)
         return r
+    }
+
+    /** Native DualSense / DualShock 4 Left Analog Stick navigation across ALL overlays (Settings, Themes, Store, All Apps, Options). */
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        val isStick = (ev.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
+            ev.action == android.view.MotionEvent.ACTION_MOVE
+        val overlayActive = (appOptionsView?.isOpen() == true) ||
+            (search?.isOpen == true) ||
+            (profileView?.isOpen() == true) ||
+            (settingsView?.isOpen() == true) ||
+            (storeView?.isOpen() == true) ||
+            (allApps?.isOpen() == true)
+        if (isStick && overlayActive) {
+            val x = ev.getAxisValue(android.view.MotionEvent.AXIS_X)
+            val y = ev.getAxisValue(android.view.MotionEvent.AXIS_Y)
+            val dir = when {
+                kotlin.math.abs(x) < 0.52f && kotlin.math.abs(y) < 0.52f -> 0
+                kotlin.math.abs(x) >= kotlin.math.abs(y) -> if (x < 0f) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> if (y < 0f) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+            }
+            if (dir == 0) {
+                lastOverlayStickDir = 0
+                return true
+            }
+            val now = android.os.SystemClock.uptimeMillis()
+            val delay = if (dir != lastOverlayStickDir) 0L else 195L
+            if (now - lastOverlayStickMs >= delay) {
+                lastOverlayStickDir = dir
+                lastOverlayStickMs = now
+                dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, dir))
+            }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     /** Back from a launched app (or any pause): the clock/theme catch up, in-flight focus animations settle, focus stays where it was. */

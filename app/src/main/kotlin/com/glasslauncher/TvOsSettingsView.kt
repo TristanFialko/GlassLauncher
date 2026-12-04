@@ -529,6 +529,8 @@ class TvOsSettingsView(
                             aerialPreview = false
                             aerialPreviewId = null
                             onAction("Wallpaper", "Apply:${selected.id}")
+                            onClose()
+                            return true
                         }
                     }
                 }
