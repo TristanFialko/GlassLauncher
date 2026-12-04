@@ -140,7 +140,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             view = v
             v.setGiantIdleClockEnabled(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
             GlassMotion.speedScale = prefs?.getFloat("glass.animSpeed", 1.0f) ?: 1.0f
-            GlassMotion.glassStyle = prefs?.getString("glass.glassStyle", "clear") ?: "clear"
+            GlassMotion.glassIntensity = prefs?.getFloat("glass.glassIntensity", 0.35f) ?: 0.35f
             val drawer = AllAppsView(
                 this,
                 onLaunch = { app ->
@@ -162,14 +162,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             // Home, then Search above it, then a toast layer so toasts stay visible over Search (glass.js toast z-order).
             val engine = SearchEngine(searchExec, MainLooperScheduler(), searchFacts, if (safeMode) SafeModeBackend else RustBackend) { Log.i(TAG, it) }   // route changes only, never per key
             val s = NativeSearchView(this, searchHost, engine, IconSource { pkg, size -> searchIcon(pkg, size) }, pm)
-            s.applyGlassStyle(GlassMotion.glassStyle)
+            s.applyGlassIntensity(GlassMotion.glassIntensity)
             search = s
             val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
             settingsScreen.activeSoundPackProvider = { prefs?.getString("glass.soundPack", "ps5") ?: "ps5" }
             settingsScreen.statusProvider = { cat, opt ->
                 when {
                     cat == 0 && opt == 0 -> if (v.dark) "Dark" else "Light"
-                    cat == 0 && opt == 1 -> GlassMotion.styleLabel()
+                    cat == 0 && opt == 1 -> GlassMotion.intensityLabel()
                     cat == 0 && opt == 2 -> GlassMotion.speedLabel()
                     cat == 0 && opt == 3 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
                     cat == 0 && opt == 4 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
@@ -260,6 +260,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 s.isOpen || drawer.isOpen() || settingsScreen.isOpen() || profileScreen.isOpen() || storeScreen.isOpen()
             }
             val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider, overlayOpenProvider)
+            glassSurfaces = glassSurfaceLayer
+            glassSurfaceLayer.applyGlassIntensity(GlassMotion.glassIntensity)
             v.glassSurfaceSync = { glassSurfaceLayer.sync() }
             // Wrap backdrop + Home glass + Home dock apps so overlays (Search, All Apps, Store, Profiles)
             // refract the real Home app cards underneath instead of cutting them off.
@@ -583,7 +585,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun initSounds(cfg: NativeHomeConfig) {
         if (!cfg.soundEnabled) return
-        val sp = SoundPool.Builder().setMaxStreams(6)
+        val sp = SoundPool.Builder().setMaxStreams(12)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
@@ -598,8 +600,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun loadUiSounds(sp: SoundPool) {
         val packId = prefs?.getString("glass.soundPack", "ps5") ?: "ps5"
         try {
+            val prev = intArrayOf(sNav, sClick, sBack, sOpen).distinct().filter { it != 0 }
             val ids = SoundPackSynthesizer.loadInto(assets, sp, packId)
             sNav = ids.nav; sClick = ids.click; sBack = ids.back; sOpen = ids.open
+            prev.forEach { oldId -> try { sp.unload(oldId) } catch (_: Throwable) {} }
         } catch (e: Exception) { Log.w(TAG, "sounds", e) }
     }
 
@@ -684,28 +688,31 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") || option == "Appearance Mode" -> view?.let { it.setDark(!it.dark); settingsView?.invalidate() }
-            option == "Liquid Glass Style" -> {
-                val next = when (GlassMotion.glassStyle) {
-                    "clear" -> "balanced"
-                    "balanced" -> "frosted"
-                    else -> "clear"
+            option.startsWith("Liquid Glass Intensity") -> {
+                val delta = when {
+                    option.endsWith(":-1") -> -0.10f
+                    option.endsWith(":+1") -> 0.10f
+                    else -> 0.10f
                 }
-                GlassMotion.glassStyle = next
-                prefs?.edit()?.putString("glass.glassStyle", next)?.apply()
-                search?.applyGlassStyle(next)
+                val next = if (option == "Liquid Glass Intensity" && GlassMotion.glassIntensity >= 0.99f) 0f
+                else (GlassMotion.glassIntensity + delta).coerceIn(0f, 1f)
+                GlassMotion.glassIntensity = (Math.round(next * 10f) / 10f)
+                prefs?.edit()?.putFloat("glass.glassIntensity", GlassMotion.glassIntensity)?.apply()
+                glassSurfaces?.applyGlassIntensity(GlassMotion.glassIntensity)
+                search?.applyGlassIntensity(GlassMotion.glassIntensity)
                 settingsView?.invalidate()
-                view?.showToast("Liquid Glass: ${GlassMotion.styleLabel()}")
             }
-            option == "Animation Speed" -> {
-                val next = when {
-                    GlassMotion.speedScale < 0.85f -> 1.0f
-                    GlassMotion.speedScale < 1.15f -> 1.35f
-                    else -> 0.7f
+            option.startsWith("Animation Speed") -> {
+                val delta = when {
+                    option.endsWith(":-1") -> -0.25f
+                    option.endsWith(":+1") -> 0.25f
+                    else -> 0.25f
                 }
-                GlassMotion.speedScale = next
-                prefs?.edit()?.putFloat("glass.animSpeed", next)?.apply()
+                val next = if (option == "Animation Speed" && GlassMotion.speedScale >= 1.99f) 0.5f
+                else (GlassMotion.speedScale + delta).coerceIn(0.5f, 2.0f)
+                GlassMotion.speedScale = (Math.round(next * 4f) / 4f)
+                prefs?.edit()?.putFloat("glass.animSpeed", GlassMotion.speedScale)?.apply()
                 settingsView?.invalidate()
-                view?.showToast("Animation Speed: ${GlassMotion.speedLabel()}")
             }
             option == "Preview & Select Aerial Wallpaper" || option == "Choose Aerials & PlayStation Themes" || option == "Choose Aerials, PS & Xbox Themes" -> {
                 ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
@@ -1341,6 +1348,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     // ---- Search (NativeSearchView) ----
     private var search: NativeSearchView? = null
+    private var glassSurfaces: NativeGlassSurfaces? = null
     private val searchExec: ExecutorService = Executors.newSingleThreadExecutor()
     @Volatile private var sKeys: Array<IntArray> = emptyArray()   // KeyKind.ordinal -> SoundPool ids (a few variants each, glass.js mkKeyPool)
     private val keyRandom = java.util.Random()

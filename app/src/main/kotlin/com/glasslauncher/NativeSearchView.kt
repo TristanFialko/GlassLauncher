@@ -109,12 +109,12 @@ class NativeSearchView(
     private val glassPanel = LiquidGlassView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(12, 18, 24, 38)
-        blurAmount = .025f
-        saturation = 138f
-        displacementScale = 34f
-        bevelWidth = 30f
-        refractionHeight = 68f
+        glassTint = Color.argb(6, 255, 255, 255)
+        blurAmount = .015f
+        saturation = 142f
+        displacementScale = 42f
+        bevelWidth = 34f
+        refractionHeight = 76f
         enableCompatibleRefraction()
         enableDynamicBackground = false
         enableOptimizedCapture = true
@@ -250,13 +250,13 @@ class NativeSearchView(
         val a = (PW - PH) / 4; val b = (PH - PW) / 4; val c = (3 * PW + PH) / 4; val d = (3 * PH + PW) / 4
         LinearGradient(a, b, c, d, intArrayOf(0x42FFFFFF, 0x17FFFFFF, 0x0AFFFFFF, 0x26FFFFFF), floatArrayOf(0f, .36f, .62f, 1f), Shader.TileMode.CLAMP)
     }
-    private val topHi = LinearGradient(0f, 0f, 0f, PR, 0x98FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
+    private val topHi = LinearGradient(0f, 0f, 0f, PR, 0xAAFFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
     private fun vgrad(top: Int, bottom: Int, h: Float) = LinearGradient(0f, 0f, 0f, h, top, bottom, Shader.TileMode.CLAMP)
-    private val gBar = vgrad(0x24FFFFFF, 0x0EFFFFFF, BAR_H)
-    private val gLeft = vgrad(0x14FFFFFF, 0x06FFFFFF, KB_H)
+    private val gBar = vgrad(0x1EFFFFFF, 0x0AFFFFFF, BAR_H)
+    private val gLeft = vgrad(0x10FFFFFF, 0x05FFFFFF, KB_H)
     private val gRowFocus = vgrad(0xF7FFFFFF.toInt(), 0xE6EEF1F8.toInt(), ROW_H)
-    private val gKey = vgrad(0x2EFFFFFF, 0x12FFFFFF, SearchKeyboard.KEY_H)
-    private val gKeyFn = vgrad(0x38121624, 0x20121624, SearchKeyboard.KEY_H)
+    private val gKey = vgrad(0x24FFFFFF, 0x0DFFFFFF, SearchKeyboard.KEY_H)
+    private val gKeyFn = vgrad(0x26141C2E, 0x14141C2E, SearchKeyboard.KEY_H)
     private val gKeyFocus = vgrad(0xFFFFFFFF.toInt(), 0xF0ECF0F8.toInt(), SearchKeyboard.KEY_H)
     private val gKeyShift = vgrad(0xE0FFFFFF.toInt(), 0xCCECF0F8.toInt(), SearchKeyboard.KEY_H)
 
@@ -276,12 +276,13 @@ class NativeSearchView(
 
     fun setDark(d: Boolean) { if (d != dark) { dark = d; redrawContent() } }
 
-    fun applyGlassStyle(style: String) {
-        when (style) {
-            "balanced" -> { glassPanel.blurAmount = .05f; glassPanel.glassTint = Color.argb(24, 16, 20, 32); glassPanel.displacementScale = 28f }
-            "frosted"  -> { glassPanel.blurAmount = .10f; glassPanel.glassTint = Color.argb(46, 12, 16, 26); glassPanel.displacementScale = 22f }
-            else       -> { glassPanel.blurAmount = .025f; glassPanel.glassTint = Color.argb(12, 18, 24, 38); glassPanel.displacementScale = 34f }
-        }
+    fun applyGlassIntensity(intensity: Float) {
+        val t = intensity.coerceIn(0f, 1f)
+        glassPanel.blurAmount = 0.008f + 0.14f * t
+        glassPanel.displacementScale = 18f + 42f * t
+        glassPanel.refractionHeight = 36f + 62f * t
+        glassPanel.saturation = 115f + 40f * t
+        glassPanel.glassTint = Color.argb((4 + 34 * t).toInt(), 240, 246, 255)
         glassPanel.invalidate()
         redrawContent()
     }
@@ -655,7 +656,7 @@ class NativeSearchView(
             val p = EASE.getInterpolation(openV)
             val sc = .965f + .035f * p
             c.save(); c.scale(k, k)
-            pFill.shader = null; pFill.color = Color.argb((46 * dim).toInt(), 6, 8, 14)
+            pFill.shader = null; pFill.color = Color.argb((20 * dim).toInt(), 6, 10, 18)
             c.drawRect(0f, 0f, W, H, pFill)
             c.save()
             c.translate(0f, (1 - p) * 32f)
@@ -672,12 +673,12 @@ class NativeSearchView(
 
     private fun drawPanelOverlay(c: Canvas) {
         r.set(PX, PY, PX + PW, PY + PH)
-        pFill.shader = null; pFill.color = if (dark) 0x160A0E18 else 0x0E161E2C
+        pFill.shader = null; pFill.color = if (dark) 0x0A101828 else 0x08FFFFFF
         c.drawRoundRect(r, PR, PR, pFill)
         pFill.alpha = 255
         m.setTranslate(PX, PY); sheen.setLocalMatrix(m); pFill.shader = sheen
         c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null; pFill.alpha = 255
-        pStroke.shader = null; pStroke.color = 0x74FFFFFF
+        pStroke.shader = null; pStroke.color = 0x88FFFFFF.toInt()
         r.inset(.5f, .5f); c.drawRoundRect(r, PR - .5f, PR - .5f, pStroke)
         r.set(PX + 1, PY + 1, PX + PW - 1, PY + PH - 1)
         m.setTranslate(0f, PY + 1); topHi.setLocalMatrix(m); pStroke.shader = topHi

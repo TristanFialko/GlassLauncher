@@ -32,7 +32,7 @@ class TvOsSettingsView(
             "System & About",
         )
         private val OPTIONS = arrayOf(
-            arrayOf("Appearance Mode", "Liquid Glass Style", "Animation Speed", "Top Movies / TMDB Hero", "Hero Trailer Previews"),
+            arrayOf("Appearance Mode", "Liquid Glass Intensity", "Animation Speed", "Top Movies / TMDB Hero", "Hero Trailer Previews"),
             arrayOf("Choose Aerials, PS & Xbox Themes", "Giant Liquid Glass Clock", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),
             arrayOf("Choose Sound Pack", "UI Sound Volume", "Android Sound Settings"),
             arrayOf("Who's Watching?", "Add New Profile", "Manage Profiles & Avatars"),
@@ -323,8 +323,25 @@ class TvOsSettingsView(
             }
             KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); if (pane == 0) category = (category - 1).coerceAtLeast(0) else option = (option - 1).coerceAtLeast(0) }
             KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { home.host.playBack(); pane = 0; option = 0; animatePane(0f) }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { home.host.playOpen(); pane = 1; option = 0; animatePane(1f) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) {
+                val optName = OPTIONS[category][option]
+                if (optName == "Liquid Glass Intensity" || optName == "Animation Speed") {
+                    home.host.playNav()
+                    onAction(CATEGORIES[category], "$optName:-1")
+                    invalidate(); return true
+                }
+                home.host.playBack(); pane = 0; option = 0; animatePane(0f)
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) {
+                home.host.playOpen(); pane = 1; option = 0; animatePane(1f)
+            } else {
+                val optName = OPTIONS[category][option]
+                if (optName == "Liquid Glass Intensity" || optName == "Animation Speed") {
+                    home.host.playNav()
+                    onAction(CATEGORIES[category], "$optName:+1")
+                    invalidate(); return true
+                }
+            }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (event.repeatCount == 0) {
                     home.host.playNav()
@@ -447,7 +464,21 @@ class TvOsSettingsView(
                 val rowInk = if (focused) 0xFF171B24.toInt() else ink
                 body.color = rowInk
                 canvas.drawText(opts[i], rx + 36f, y + 50f, body)
-                val status = statusProvider?.invoke(category, i) ?: if (category == 2 && i == 0) (if (dark) "Dark" else "Light") else null
+                val isSlider = opts[i] == "Liquid Glass Intensity" || opts[i] == "Animation Speed"
+                if (isSlider) {
+                    val frac = if (opts[i] == "Liquid Glass Intensity") GlassMotion.glassIntensity.coerceIn(0f, 1f)
+                    else ((GlassMotion.speedScale - 0.5f) / 1.5f).coerceIn(0f, 1f)
+                    val trackW = 210f
+                    val trackX = rx + rw - 110f - trackW
+                    val trackY = y + 40f
+                    fill.color = if (focused) 0x33171B24 else 0x44FFFFFF
+                    canvas.drawRoundRect(trackX, trackY - 5f, trackX + trackW, trackY + 5f, 5f, 5f, fill)
+                    fill.color = if (focused) 0xFF1E7BFF.toInt() else Color.WHITE
+                    canvas.drawRoundRect(trackX, trackY - 5f, trackX + trackW * frac, trackY + 5f, 5f, 5f, fill)
+                    fill.color = if (focused) 0xFF1E7BFF.toInt() else Color.WHITE
+                    canvas.drawCircle(trackX + trackW * frac, trackY, 12f, fill)
+                }
+                val status = statusProvider?.invoke(category, i) ?: if (category == 0 && i == 0) (if (dark) "Dark" else "Light") else null
                 if (!status.isNullOrEmpty()) {
                     hint.color = if (focused) 0xFF536071.toInt() else if (dark) 0xBBCDD6E2.toInt() else 0xFF637080.toInt()
                     hint.textAlign = Paint.Align.RIGHT

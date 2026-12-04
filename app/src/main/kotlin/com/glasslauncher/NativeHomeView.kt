@@ -441,11 +441,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         }
     }
 
-    /** Keep all six tvOS positions stable; unused positions are explicit Add App slots, never invented app tiles. */
+    /** Show only real apps in normal mode (no "+ Add App" prompts); show all 6 slots only in editMode. */
     private fun visibleCardIndices(row: Int): List<Int> {
         val cards = cfg.rows[row].cards
-        val hasPinnedApp = cards.any { !it.placeholder && it.action != "empty_slot" }
-        return if (hasPinnedApp || editMode) cards.indices.toList() else emptyList()
+        if (editMode) return cards.indices.toList()
+        return cards.indices.filter { !cards[it].placeholder && cards[it].action != "empty_slot" }
     }
 
     private fun sidebarKey(code: Int): Boolean {
@@ -766,31 +766,41 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         invalidate()
     }
 
+    private var sidebarMix = 0f
+    private val sidebarValue = FloatValueHolder(0f)
+    private var sidebarSpring: SpringAnimation? = null
+    private val setSidebar = Setter { sidebarMix = it.coerceIn(0f, 1f) }
+    fun glassSidebarMix(): Float = sidebarMix
+
     /** Focus changed: sound, focus/halo animation, shine sweep and the row scroll, all vsync-driven. */
     fun moved(dx: Int = 0, dy: Int = 0) {
         host.playNav()
+        val sbTarget = if (zone == 1) 1f else 0f
+        if (sbTarget != sidebarMix) {
+            sidebarSpring = spring(sidebarSpring, sidebarValue, sidebarMix, sbTarget, setSidebar, 260f, .82f)
+        }
         if (zone == 0) {
             trendingMode = false
-            focusSpring = spring(focusSpring, focusValue, focusAmt, 1f, setFocus, SpringForce.STIFFNESS_MEDIUM, .72f)
-            aShine = anim(aShine, 0f, 1f, 520, null, setShine)
+            focusSpring = spring(focusSpring, focusValue, focusAmt, 1f, setFocus, 320f, .76f)
+            aShine = anim(aShine, 0f, 1f, GlassMotion.dur(520), null, setShine)
             if (dx != 0 || dy != 0) {
                 navTiltX = dx.toFloat(); navTiltY = dy.toFloat(); navTiltMix = 1f
-                tiltSpring = spring(tiltSpring, tiltValue, navTiltMix, 0f, setTilt, SpringForce.STIFFNESS_LOW, .76f)
+                tiltSpring = spring(tiltSpring, tiltValue, navTiltMix, 0f, setTilt, 160f, .76f)
             }
         }
-        aBtn = anim(aBtn, 0f, 1f, 125, EASE, setBtn)
+        aBtn = anim(aBtn, 0f, 1f, GlassMotion.dur(140), EASE, setBtn)
         val target = if (zone == 0) vpos.toFloat() else 0f
         val running = aScroll?.isRunning == true
         if (target != scroll && (!running || aScrollTarget != target)) {
             aScrollTarget = target
-            aScroll = anim(aScroll, scroll, target, 260, EASE, setScroll)
+            aScroll = anim(aScroll, scroll, target, GlassMotion.dur(280), EASE, setScroll)
         }
         invalidate()
     }
 
-    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
-    fun openControlCentre(focusTile: Int) { cc.open(focusTile); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
-    fun closeControlCentre() { cc.isOpen = false; ccSpring = spring(ccSpring, ccValue, ccMix, 0f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f); host.playBack() }
+    fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, 240f, .84f) }
+    fun openControlCentre(focusTile: Int) { cc.open(focusTile); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, 240f, .84f) }
+    fun closeControlCentre() { cc.isOpen = false; ccSpring = spring(ccSpring, ccValue, ccMix, 0f, setCc, 240f, .84f); host.playBack() }
 
     private fun spring(
         old: SpringAnimation?, holder: FloatValueHolder, from: Float, to: Float, setter: Setter,
@@ -1031,27 +1041,32 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawSidebar(c: Canvas) {
         val sbAlpha = (1f - scroll * 2.5f).coerceIn(0f, 1f) * (1f - dimMix())
         if (sbAlpha <= 0.02f) return
-        val expanded = zone == 1
-        val left = 36f - (1f - sbAlpha) * 60f; val top = 248f; val width = if (expanded) 258f else 78f; val height = 354f
+        val sm = sidebarMix.coerceIn(0f, 1f)
+        val left = 36f - (1f - sbAlpha) * 60f; val top = 248f
+        val width = 78f + (258f - 78f) * sm
         c.save()
         for (i in sidebarNames.indices) {
             val cy = top + 52f + i * 82f
-            if (expanded && sideIdx == i) {
-                pFill.color = Color.WHITE; r.set(left + 12f, cy - 28f, left + width - 12f, cy + 28f); c.drawRoundRect(r, 26f, 26f, pFill)
+            val isFocus = sideIdx == i && sm > 0.05f
+            if (isFocus) {
+                pFill.color = Color.argb((255 * sm * sbAlpha).toInt(), 255, 255, 255)
+                r.set(left + 12f, cy - 28f, left + width - 12f, cy + 28f)
+                c.drawRoundRect(r, 26f, 26f, pFill)
             }
-            val ink = if (expanded && sideIdx == i) 0xFF171B24.toInt() else Color.WHITE
-            val icx = if (expanded) left + 46f else left + width / 2f
-            val alpha = sbAlpha * (if (expanded || sideIdx == i) 1f else 0.78f)
+            val ink = if (sideIdx == i && sm > 0.55f) 0xFF171B24.toInt() else Color.WHITE
+            val icx = left + 39f + 7f * sm
+            val alpha = sbAlpha * (if (sm > 0.5f || sideIdx == i) 1f else 0.78f)
             when (i) {
                 0 -> NativeIcons.search(c, icx, cy, 15f, ink, alpha)
                 1 -> NativeIcons.grid(c, icx, cy, 15f, ink, alpha)
                 2 -> NativeIcons.store(c, icx, cy, 15f, ink, alpha)
                 else -> NativeIcons.gear(c, icx, cy, 15f, ink, alpha)
             }
-            if (expanded) {
-                pText.shader = null; pText.color = ink; pText.alpha = (255 * sbAlpha).toInt()
+            if (sm > 0.12f) {
+                val labelAlpha = ((sm - 0.12f) / 0.88f).coerceIn(0f, 1f) * sbAlpha
+                pText.shader = null; pText.color = ink; pText.alpha = (255 * labelAlpha).toInt()
                 pText.typeface = NativeTypography.semibold; pText.textSize = 22f; pText.textAlign = Paint.Align.LEFT
-                c.drawText(sidebarNames[i], left + 82f, cy + 8f, pText)
+                c.drawText(sidebarNames[i], left + 74f + 8f * sm, cy + 8f, pText)
             }
         }
         c.restore()
@@ -1121,11 +1136,13 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             val row = cfg.rows[ri]
             val visible = visibleCardIndices(ri)
             if (visible.isEmpty()) { y += DOCK_H + ROW_GAP; continue }
-            // no row labels: home.js builds both rows with makeRow('', ...) (LAYOUT.showLabels is false)
+            // Only the top dock (row 0) has the Apple tvOS Liquid Glass pill container; lower rows float directly.
             val tilesW = visible.size * TILE_W + (visible.size - 1) * GAP
-            val dockW = DOCK_W
-            val left = (W - dockW) / 2f
-            drawGlass(c, left, y, dockW, DOCK_H, DOCK_R, blur)
+            if (ri == 0) {
+                val dockW = DOCK_W
+                val left = (W - dockW) / 2f
+                drawGlass(c, left, y, dockW, DOCK_H, DOCK_R, blur)
+            }
             val tx = (W - tilesW) / 2f
             val ty = y + 1 + PAD_Y
             // unfocused cards first, the focused one last so its scaled halo sits on top (z-index:3)
@@ -1141,18 +1158,15 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         }
     }
 
-    /** .glass: blurred + saturated backdrop, tint, 135deg sheen, hairline edge, soft shadow (baked). */
+    /** Sleek Apple tvOS 27 Liquid Glass top dock rim & soft elevation (LiquidGlassView owns the refraction behind). */
     private fun drawGlass(c: Canvas, x: Float, y: Float, w: Float, h: Float, rad: Float, @Suppress("UNUSED_PARAMETER") blur: Bitmap?) {
-        val ds = dockShadow
-        if (ds != null && w == DOCK_W && h == DOCK_H) {
-            pShadow.color = 0x42000000
-            val pad = (ds.width - w) / 2f
-            c.drawBitmap(ds, x - pad, y - pad + 36, pShadow)
-        }
-        // The LiquidGlassView layer between backdrop and foreground owns the material. Keep only elevation here.
-        r.set(x, y + 8f, x + w, y + h + 8f)
-        pFill.shader = null; pFill.color = if (darkMix >= .5f) 0x42000000 else 0x30000000
-        c.drawRoundRect(r, rad + 2f, rad + 2f, pFill)
+        r.set(x, y, x + w, y + h)
+        pFill.shader = null; pFill.color = Color.argb(18, 255, 255, 255)
+        c.drawRoundRect(r, rad, rad, pFill)
+        pStroke.shader = null; pStroke.strokeWidth = 1.6f; pStroke.color = Color.argb(115, 255, 255, 255)
+        r.inset(0.8f, 0.8f)
+        c.drawRoundRect(r, rad - 0.8f, rad - 0.8f, pStroke)
+        pStroke.strokeWidth = 1f
     }
 
     private fun drawCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, f: Float) {

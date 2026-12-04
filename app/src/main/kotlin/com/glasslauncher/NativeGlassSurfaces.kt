@@ -117,6 +117,18 @@ internal class NativeGlassSurfaces(
         }
     }
 
+    fun applyGlassIntensity(intensity: Float) {
+        val t = intensity.coerceIn(0f, 1f)
+        for (surface in allSurfaces) {
+            surface.blurAmount = 0.01f + 0.16f * t
+            surface.displacementScale = 14f + 38f * t
+            surface.refractionHeight = 32f + 56f * t
+            surface.saturation = 108f + 42f * t
+            surface.glassTint = Color.argb((6 + 38 * t).toInt(), 245, 249, 255)
+            surface.invalidate()
+        }
+    }
+
     fun sync() {
         if (width <= 0 || height <= 0) return
         ensureGeometry()
@@ -145,25 +157,24 @@ internal class NativeGlassSurfaces(
             hide(sidebarCollapsed)
             hide(sidebarExpanded)
         } else {
-            val expanded = home.zone == 1
+            val sm = home.glassSidebarMix().coerceIn(0f, 1f)
             val left = 36f - (1f - sidebarAlpha) * 60f
-            if (expanded) {
-                hide(sidebarCollapsed)
-                place(sidebarExpanded, RectF(left, 248f, left + 258f, 602f), 44f, sidebarAlpha)
-            } else {
-                hide(sidebarExpanded)
-                place(sidebarCollapsed, RectF(left, 248f, left + 78f, 602f), 39f, sidebarAlpha)
-            }
+            val sbW = 78f + (258f - 78f) * sm
+            val sbR = 39f + 5f * sm
+            hide(sidebarExpanded)
+            place(sidebarCollapsed, RectF(left, 248f, left + sbW, 602f), sbR, sidebarAlpha)
         }
 
+        // Only the top dock (row 0) has the Apple tvOS Liquid Glass capsule; lower rows float directly.
         val dockAlpha = (1f - ccProgress * 1.5f).coerceIn(0f, 1f)
-        for (row in 0..1) {
-            val visible = home.glassVisibleCardIndices(row)
-            val surface = if (row == 0) topDock else lowerDock
-            if (visible.isEmpty() || dockAlpha < .02f) { hide(surface); continue }
+        hide(lowerDock)
+        val topVisible = home.glassVisibleCardIndices(0)
+        if (topVisible.isEmpty() || dockAlpha < .02f) {
+            hide(topDock)
+        } else {
             val dockWidth = NativeHomeView.DOCK_W
-            val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll + row * (NativeHomeView.DOCK_H + NativeHomeView.ROW_GAP)
-            place(surface, RectF((NativeHomeView.W - dockWidth) / 2f, y, (NativeHomeView.W + dockWidth) / 2f, y + NativeHomeView.DOCK_H), NativeHomeView.DOCK_R, dockAlpha)
+            val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll
+            place(topDock, RectF((NativeHomeView.W - dockWidth) / 2f, y, (NativeHomeView.W + dockWidth) / 2f, y + NativeHomeView.DOCK_H), NativeHomeView.DOCK_R, dockAlpha)
         }
 
         if (home.zone == 0 && dockAlpha > .02f) {
@@ -191,11 +202,12 @@ internal class NativeGlassSurfaces(
             val justSettled = !ccSettled && ccProgress >= 0.96f
             if (justSettled) ccSettled = true
             val panelX = NativeHomeView.W - NativeControlCentre.INSET - NativeControlCentre.PW +
-                (1f - ccProgress) * 56f
+                (1f - ccProgress) * 140f
             val panelY = NativeControlCentre.INSET
-            val badgeX = panelX + NativeControlCentre.PW - 122f - 26f
-            val badgeY = panelY + 72f - 26f
-            place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + 52f, badgeY + 52f), 26f, ccProgress)
+            val badgeRad = if (home.cc.headerFocus == 1) 30f else 26f
+            val badgeX = panelX + NativeControlCentre.PW - 130f - badgeRad
+            val badgeY = panelY + 72f - badgeRad
+            place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + badgeRad * 2f, badgeY + badgeRad * 2f), badgeRad, ccProgress)
             if (justOpened || justSettled) ccHeaderBadge.invalidate()
             if (home.cc.profileTabOpen) {
                 controlTiles.forEach(::hide)

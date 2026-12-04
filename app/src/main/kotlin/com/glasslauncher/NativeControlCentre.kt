@@ -341,10 +341,12 @@ class NativeControlCentre(private val home: NativeHomeView) {
     fun draw(c: Canvas, mix: Float) {
         scrim.alpha = (255 * minOf(1f, mix * 1.2f)).toInt()
         c.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, scrim)
-        val x = NativeHomeView.W - INSET - PW + (1f - mix) * 56f
+        val x = NativeHomeView.W - INSET - PW + (1f - mix) * 140f
         val y = INSET
         c.save()
         c.translate(x, y)
+        val sc = 0.95f + 0.05f * mix
+        c.scale(sc, sc, PW / 2f, NativeHomeView.H / 2f)
         // Floating Control Centre header matches tvOS 27: time on left, CC switch badge + profile avatar on right.
         val hy = 72f
         text.textAlign = Paint.Align.LEFT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
@@ -352,14 +354,14 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawText(home.ccTime, GRID_X + 12f, hy + 13f, text)
         val badgeCx = PW - 130f
         val avatarCx = PW - 58f
-        // Two separate clickable/focusable header buttons: Control Centre icon (1) & Profile icon (2).
+        // Two separate clickable/focusable header buttons:
+        // Control Centre icon (1) sits directly over the aligned LiquidGlassView lens (no opaque grey fill!);
+        // Profile icon (2) is the circular avatar right beside it.
         val ccFocused = headerFocus == 1
         val profFocused = headerFocus == 2
         val ccR = if (ccFocused) 30f else 26f
-        fill.color = Color.argb(((if (ccFocused || !profileTabOpen) 92 else 44) * mix).toInt(), 255, 255, 255)
-        c.drawCircle(badgeCx, hy, ccR, fill)
-        stroke.strokeWidth = if (ccFocused) 3.2f else 1.4f
-        stroke.color = Color.argb(((if (ccFocused) 255 else 155) * mix).toInt(), 255, 255, 255)
+        stroke.strokeWidth = if (ccFocused) 3.2f else 1.5f
+        stroke.color = Color.argb(((if (ccFocused) 255 else 175) * mix).toInt(), 255, 255, 255)
         c.drawCircle(badgeCx, hy, if (ccFocused) ccR + 4f else ccR, stroke)
         NativeIcons.controlCentre(c, badgeCx, hy, if (ccFocused) 15.5f else 14f, Color.WHITE, mix)
 
