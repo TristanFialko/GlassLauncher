@@ -21,16 +21,25 @@ class TvOsSettingsView(
     companion object {
         const val W = 1920f
         const val H = 1080f
-        val CATEGORIES = arrayOf("General", "Profiles and Accounts", "Display & Appearance", "Audio", "Network", "Remotes & DS4", "Apps", "System")
+        val CATEGORIES = arrayOf(
+            "Appearance & Glass",
+            "Wallpapers & Themes",
+            "Audio & Sound Packs",
+            "Profiles & Accounts",
+            "Controller & Input",
+            "Network & Bluetooth",
+            "Apps & Home",
+            "System & About",
+        )
         private val OPTIONS = arrayOf(
-            arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Toggle Hero Trailer Previews", "Reset Home Layout"),
-            arrayOf("Who's Watching?", "Manage Profiles"),
-            arrayOf("Toggle Light / Dark Appearance", "Choose Aerials & PlayStation Themes", "Toggle Giant Liquid Glass Clock", "Choose Local Screensaver Video", "Use Aerial Wallpaper for Screensaver"),
-            arrayOf("Sound Pack Theme", "Sound Settings", "Volume"),
-            arrayOf("Change Wi-Fi Network...", "Bluetooth"),
-            arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
-            arrayOf("All Apps", "Android App Settings"),
-            arrayOf("Device Information", "Date & Time"),
+            arrayOf("Appearance Mode", "Liquid Glass Style", "Animation Speed", "Top Movies / TMDB Hero", "Hero Trailer Previews"),
+            arrayOf("Choose Aerials, PS & Xbox Themes", "Giant Liquid Glass Clock", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),
+            arrayOf("Choose Sound Pack", "UI Sound Volume", "Android Sound Settings"),
+            arrayOf("Who's Watching?", "Add New Profile", "Manage Profiles & Avatars"),
+            arrayOf("OS-Wide DS4 / DualSense Service", "Controller Shortcuts Guide"),
+            arrayOf("Wi-Fi / Ethernet Settings", "Bluetooth Devices"),
+            arrayOf("Open All Apps Library", "Android App Settings", "Reset Home Layout"),
+            arrayOf("About Glass OS", "Device Information", "Date & Time"),
         )
         private const val AERIAL_COLS = 3
         private const val AERIAL_ROWS = 3
@@ -64,7 +73,23 @@ class TvOsSettingsView(
     }
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
+    private var subPage: String? = null // null, "soundpacks", "shortcuts"
+    private var soundPackSel = 0
+    private var paneSlide = 0f
+    private var paneAnim: ValueAnimator? = null
+    private var focusGlideY = 188f
+    var activeSoundPackProvider: (() -> String)? = null
     var statusProvider: ((Int, Int) -> String?)? = null
+
+    private fun animatePane(to: Float) {
+        paneAnim?.cancel()
+        paneAnim = ValueAnimator.ofFloat(paneSlide, to).apply {
+            duration = GlassMotion.dur(240L)
+            interpolator = NativeHomeView.EASE
+            addUpdateListener { paneSlide = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
 
     init {
         isFocusable = true; isFocusableInTouchMode = true
@@ -121,24 +146,27 @@ class TvOsSettingsView(
     fun show(themeDark: Boolean, initialKind: String = "main") {
         aerialPreview = false
         aerialPreviewId = null
+        subPage = null
         dark = themeDark
         category = when (initialKind) {
-            "profiles" -> 1
-            "display" -> 2
-            "sound", "audio" -> 3
-            "wifi", "network" -> 4
-            "remote", "accessibility" -> 5
+            "display", "appearance" -> 0
+            "wallpaper", "themes" -> 1
+            "sound", "audio" -> 2
+            "profiles" -> 3
+            "remote", "accessibility" -> 4
+            "wifi", "network" -> 5
             "apps" -> 6
             "device", "system" -> 7
             else -> 0
         }
         option = 0
         pane = if (initialKind == "main") 0 else 1
+        paneSlide = pane.toFloat()
         visibility = VISIBLE
         requestFocus()
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 250L
+            duration = GlassMotion.dur(250L)
             interpolator = NativeHomeView.EASE
             addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
             start()
@@ -186,6 +214,33 @@ class TvOsSettingsView(
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
+        if (subPage == "soundpacks") {
+            val packs = SoundPackSynthesizer.PACKS
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    home.host.playBack(); subPage = null; invalidate(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> if (soundPackSel >= 2) { soundPackSel -= 2; home.host.playNav(); invalidate() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (soundPackSel + 2 <= packs.lastIndex) { soundPackSel += 2; home.host.playNav(); invalidate() }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (soundPackSel % 2 == 1) { soundPackSel--; home.host.playNav(); invalidate() }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (soundPackSel % 2 == 0 && soundPackSel + 1 <= packs.lastIndex) { soundPackSel++; home.host.playNav(); invalidate() }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (event.repeatCount == 0) {
+                        val chosen = packs[soundPackSel]
+                        onAction("Audio", "SetSoundPack:${chosen.id}")
+                        invalidate()
+                    }
+                }
+            }
+            return true
+        }
+        if (subPage == "shortcuts") {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+                home.host.playBack(); subPage = null; invalidate()
+            }
+            return true
+        }
         if (aerialPreview) {
             if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1 || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
             val cats = AerialCatalog.CATEGORIES
@@ -212,44 +267,37 @@ class TvOsSettingsView(
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> {
                     if (aerialFocusInCats) {
-                        aerialCatIndex = (aerialCatIndex - 1).coerceAtLeast(0)
-                        aerialIndex = 0; aerialScrollRow = 0
-                        scheduleAerialPreview()
+                        if (aerialCatIndex > 0) { home.host.playNav(); aerialCatIndex--; aerialIndex = 0; aerialScrollRow = 0; scheduleAerialPreview() }
                     } else if (aerialIndex >= AERIAL_COLS) {
-                        aerialIndex -= AERIAL_COLS
-                        scheduleAerialPreview()
+                        home.host.playNav(); aerialIndex -= AERIAL_COLS; scheduleAerialPreview()
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (aerialFocusInCats) {
-                        aerialCatIndex = (aerialCatIndex + 1).coerceAtMost(cats.lastIndex)
-                        aerialIndex = 0; aerialScrollRow = 0
-                        scheduleAerialPreview()
+                        if (aerialCatIndex < cats.lastIndex) { home.host.playNav(); aerialCatIndex++; aerialIndex = 0; aerialScrollRow = 0; scheduleAerialPreview() }
                     } else if (aerialIndex + AERIAL_COLS <= items.lastIndex) {
-                        aerialIndex += AERIAL_COLS
-                        scheduleAerialPreview()
+                        home.host.playNav(); aerialIndex += AERIAL_COLS; scheduleAerialPreview()
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (!aerialFocusInCats) {
+                        home.host.playNav()
                         if (aerialIndex % AERIAL_COLS == 0) aerialFocusInCats = true
                         else { aerialIndex--; scheduleAerialPreview() }
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (aerialFocusInCats) {
-                        aerialFocusInCats = false
-                        scheduleAerialPreview()
+                        home.host.playNav(); aerialFocusInCats = false; scheduleAerialPreview()
                     } else if (aerialIndex < items.lastIndex) {
-                        aerialIndex++
-                        scheduleAerialPreview()
+                        home.host.playNav(); aerialIndex++; scheduleAerialPreview()
                     }
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (event.repeatCount == 0) {
+                        home.host.playClick()
                         if (aerialFocusInCats) {
-                            aerialFocusInCats = false
-                            scheduleAerialPreview()
+                            aerialFocusInCats = false; scheduleAerialPreview()
                         } else {
                             val selected = items.getOrNull(aerialIndex) ?: return true
                             removeCallbacks(aerialPreviewDebounce)
@@ -270,13 +318,13 @@ class TvOsSettingsView(
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
                 home.host.playBack()
-                if (pane == 1) { pane = 0; invalidate(); return true }
+                if (pane == 1) { pane = 0; animatePane(0f); return true }
                 onClose(); return true
             }
             KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); if (pane == 0) category = (category - 1).coerceAtLeast(0) else option = (option - 1).coerceAtLeast(0) }
             KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { home.host.playBack(); pane = 0; option = 0 }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { home.host.playOpen(); pane = 1; option = 0 }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { home.host.playBack(); pane = 0; option = 0; animatePane(0f) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { home.host.playOpen(); pane = 1; option = 0; animatePane(1f) }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (event.repeatCount == 0) {
                     home.host.playNav()
@@ -288,8 +336,23 @@ class TvOsSettingsView(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) {
                     home.host.playClick()
-                    if (pane == 0) { pane = 1; option = 0 }
-                    else onAction(CATEGORIES[category], OPTIONS[category][option])
+                    if (pane == 0) { pane = 1; option = 0; animatePane(1f) }
+                    else {
+                        val optName = OPTIONS[category][option]
+                        when (optName) {
+                            "Choose Sound Pack" -> {
+                                val cur = activeSoundPackProvider?.invoke() ?: "ps5"
+                                soundPackSel = SoundPackSynthesizer.PACKS.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+                                subPage = "soundpacks"
+                                home.host.playOpen()
+                            }
+                            "Controller Shortcuts Guide" -> {
+                                subPage = "shortcuts"
+                                home.host.playOpen()
+                            }
+                            else -> onAction(CATEGORIES[category], optName)
+                        }
+                    }
                 }
             }
             else -> return true
@@ -305,6 +368,16 @@ class TvOsSettingsView(
 
         if (aerialPreview) {
             drawAerialChooserGrid(canvas, p)
+            canvas.restore()
+            return
+        }
+        if (subPage == "soundpacks") {
+            drawSoundPacksSubPage(canvas, p)
+            canvas.restore()
+            return
+        }
+        if (subPage == "shortcuts") {
+            drawShortcutsSubPage(canvas, p)
             canvas.restore()
             return
         }
@@ -407,9 +480,9 @@ class TvOsSettingsView(
         canvas.drawRect(0f, 0f, W, H, fill)
 
         title.color = Color.WHITE; title.textSize = 44f
-        canvas.drawText("Choose Aerials", W / 2f, 92f, title)
+        canvas.drawText("Wallpapers & Console Themes", W / 2f, 92f, title)
         subTitle.color = Color.argb((210 * p).toInt(), 228, 236, 248)
-        canvas.drawText("Select an Apple TV Aerial or PlayStation Theme. Live preview updates automatically.", W / 2f, 134f, subTitle)
+        canvas.drawText("Select an Apple TV Aerial, PlayStation, or Xbox Theme. Live preview updates automatically.", W / 2f, 134f, subTitle)
 
         // Left category rail (matches Apple tvOS reference)
         val cats = AerialCatalog.CATEGORIES
@@ -519,16 +592,118 @@ class TvOsSettingsView(
             else intArrayOf(0xFF2B4162.toInt(), 0xFF567568.toInt(), 0xFFD4A373.toInt())
     }
 
+    private fun drawSoundPacksSubPage(canvas: Canvas, p: Float) {
+        fill.alpha = 255
+        fill.color = if (dark) Color.argb((255 * p).toInt(), 13, 17, 26) else Color.argb((255 * p).toInt(), 234, 239, 246)
+        canvas.drawRect(0f, 0f, W, H, fill)
+        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
+        title.color = ink; title.textSize = 44f
+        canvas.drawText("Audio & Sound Packs", W / 2f, 96f, title)
+        subTitle.color = if (dark) Color.argb((195 * p).toInt(), 210, 222, 238) else 0xFF536071.toInt()
+        canvas.drawText("Press × on any console pack to apply & preview it instantly across the entire OS.", W / 2f, 138f, subTitle)
+
+        val packs = SoundPackSynthesizer.PACKS
+        val activeId = activeSoundPackProvider?.invoke() ?: "ps5"
+        val cols = 2
+        val cardW = 740f
+        val cardH = 92f
+        val gapX = 48f
+        val gapY = 22f
+        val startX = (W - (cols * cardW + gapX)) / 2f
+        val startY = 186f
+
+        for (i in packs.indices) {
+            val pack = packs[i]
+            val col = i % cols
+            val row = i / cols
+            val x = startX + col * (cardW + gapX)
+            val y = startY + row * (cardH + gapY)
+            val focused = i == soundPackSel
+            val active = pack.id == activeId
+            rect.set(x, y, x + cardW, y + cardH)
+            fill.color = if (focused) Color.WHITE else if (dark) Color.argb((36 * p).toInt(), 255, 255, 255) else Color.argb((220 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 46f, 46f, fill)
+            stroke.strokeWidth = if (focused) 2.5f else 1.5f
+            stroke.color = if (focused) Color.WHITE else if (active) 0xCC30D158.toInt() else Color.argb((54 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 46f, 46f, stroke)
+
+            body.color = if (focused) 0xFF171B24.toInt() else ink
+            canvas.drawText(pack.label, x + 38f, y + 54f, body)
+
+            hint.textAlign = Paint.Align.RIGHT
+            hint.color = if (active) (if (focused) 0xFF138A36.toInt() else 0xFF34D364.toInt())
+            else if (focused) 0xFF536071.toInt() else Color.argb((170 * p).toInt(), 200, 212, 228)
+            canvas.drawText(if (active) "✓ ACTIVE · ${pack.family.uppercase()}" else pack.family.uppercase(), x + cardW - 36f, y + 54f, hint)
+            hint.textAlign = Paint.Align.LEFT
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY & PREVIEW"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+            ),
+            W / 2f,
+            988f,
+            textSize = 20f,
+            alpha = p * 0.94f,
+            gap = 38f,
+        )
+    }
+
+    private fun drawShortcutsSubPage(canvas: Canvas, p: Float) {
+        fill.alpha = 255
+        fill.color = if (dark) Color.argb((255 * p).toInt(), 13, 17, 26) else Color.argb((255 * p).toInt(), 234, 239, 246)
+        canvas.drawRect(0f, 0f, W, H, fill)
+        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
+        title.color = ink; title.textSize = 44f
+        canvas.drawText("Controller Shortcuts", W / 2f, 102f, title)
+        subTitle.color = if (dark) Color.argb((195 * p).toInt(), 210, 222, 238) else 0xFF536071.toInt()
+        canvas.drawText("Built for DualShock 4, DualSense, & Xbox Wireless Controllers", W / 2f, 146f, subTitle)
+
+        val rows = listOf(
+            PlayStationPrompts.Button.CROSS to "Select / Launch App / Apply Theme",
+            PlayStationPrompts.Button.CIRCLE to "Back / Close Overlay",
+            PlayStationPrompts.Button.TRIANGLE to "Quick Search (or Pin / Unpin App in All Apps)",
+            PlayStationPrompts.Button.SQUARE to "Delete Character in Search / Rename Profile",
+            PlayStationPrompts.Button.L1 to "Open Search / Previous Category Tab",
+            PlayStationPrompts.Button.R1 to "Open Control Centre / Switch to Profiles Tab",
+        )
+        val startY = 220f
+        val step = 104f
+        val rx = 380f
+        val rw = 1160f
+        for ((idx, pair) in rows.withIndex()) {
+            val y = startY + idx * step
+            rect.set(rx, y, rx + rw, y + 82f)
+            fill.color = if (dark) Color.argb((34 * p).toInt(), 255, 255, 255) else Color.argb((220 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 41f, 41f, fill)
+            stroke.strokeWidth = 1.4f; stroke.color = Color.argb((54 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 41f, 41f, stroke)
+            PlayStationPrompts.drawButton(canvas, pair.first, rx + 58f, y + 41f, 22f, (255 * p).toInt())
+            body.color = ink
+            canvas.drawText(pair.second, rx + 114f, y + 50f, body)
+        }
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK TO SETTINGS")),
+            W / 2f,
+            964f,
+            textSize = 20f,
+            alpha = p * 0.94f,
+        )
+    }
+
     private fun drawCategoryIcon(c: Canvas, idx: Int, cx: Float, cy: Float, s: Float, ink: Int, a: Float) {
         when (idx) {
-            0 -> NativeIcons.gear(c, cx, cy, s, ink, a)
-            1 -> NativeIcons.personLock(c, cx, cy, s, ink, a)
-            2 -> NativeIcons.moon(c, cx, cy, s, ink, a)
-            3 -> NativeIcons.airplay(c, cx, cy, s, ink, a)
-            4 -> NativeIcons.wifi(c, cx, cy, s, ink, a, true)
-            5 -> NativeIcons.gamepad(c, cx, cy, s, ink, a)
+            0 -> NativeIcons.moon(c, cx, cy, s, ink, a)
+            1 -> NativeIcons.device(c, cx, cy, s, ink, a)
+            2 -> NativeIcons.airplay(c, cx, cy, s, ink, a)
+            3 -> NativeIcons.personLock(c, cx, cy, s, ink, a)
+            4 -> NativeIcons.gamepad(c, cx, cy, s, ink, a)
+            5 -> NativeIcons.wifi(c, cx, cy, s, ink, a, true)
             6 -> NativeIcons.grid(c, cx, cy, s, ink, a)
-            else -> NativeIcons.device(c, cx, cy, s, ink, a)
+            else -> NativeIcons.gear(c, cx, cy, s, ink, a)
         }
     }
 

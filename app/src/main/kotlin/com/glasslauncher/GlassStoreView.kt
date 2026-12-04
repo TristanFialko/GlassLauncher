@@ -159,9 +159,15 @@ class GlassStoreView(
         requestFocus()
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
+            duration = GlassMotion.dur(260L)
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
+            addUpdateListener {
+                openAmt = it.animatedValue as Float
+                alpha = openAmt
+                val s = 0.965f + 0.035f * openAmt
+                scaleX = s; scaleY = s
+                invalidate()
+            }
             start()
         }
         backdropThrottler.start()
@@ -469,13 +475,15 @@ class GlassStoreView(
         if (!isOpen()) return false
         if (searchOverlay) return handleStoreSearchKey(keyCode, event)
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_SEARCH -> { if (event.repeatCount == 0) promptSearch(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.host.playBack(); onClose(); return true }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_SEARCH -> { if (event.repeatCount == 0) { home.host.playOpen(); promptSearch() }; return true }
             KeyEvent.KEYCODE_BUTTON_L1 -> {
+                home.host.playNav()
                 catIndex = (catIndex - 1 + CATEGORIES.size) % CATEGORIES.size
                 filterCategory(); invalidate(); return true
             }
             KeyEvent.KEYCODE_BUTTON_R1 -> {
+                home.host.playNav()
                 catIndex = (catIndex + 1) % CATEGORIES.size
                 if (CATEGORIES[catIndex] == "Search" && searchItems.isEmpty()) promptSearch()
                 filterCategory(); invalidate(); return true
@@ -483,15 +491,16 @@ class GlassStoreView(
         }
         if (visibleItems.isEmpty()) return true
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (selected % COLS > 0) selected--
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (selected % COLS < COLS - 1 && selected + 1 < visibleItems.size) selected++
-            KeyEvent.KEYCODE_DPAD_UP -> if (selected >= COLS) selected -= COLS else {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (selected % COLS > 0) { selected--; home.host.playNav() }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (selected % COLS < COLS - 1 && selected + 1 < visibleItems.size) { selected++; home.host.playNav() }
+            KeyEvent.KEYCODE_DPAD_UP -> if (selected >= COLS) { selected -= COLS; home.host.playNav() } else {
+                home.host.playNav()
                 catIndex = (catIndex - 1 + CATEGORIES.size) % CATEGORIES.size
                 filterCategory(); invalidate(); return true
             }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (selected + COLS < visibleItems.size) selected += COLS
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (selected + COLS < visibleItems.size) { selected += COLS; home.host.playNav() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                if (event.repeatCount == 0) activateSelected()
+                if (event.repeatCount == 0) { home.host.playClick(); activateSelected() }
                 return true
             }
             else -> return true
@@ -506,14 +515,15 @@ class GlassStoreView(
     private fun handleStoreSearchKey(keyCode: Int, event: KeyEvent): Boolean {
         if (event.repeatCount > 0 && keyCode !in setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) return true
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { searchOverlay = false; invalidate(); return true }
-            KeyEvent.KEYCODE_DPAD_UP -> { searchRow = (searchRow - 1).coerceAtLeast(0); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> { searchRow = (searchRow + 1).coerceAtMost(searchKeys.lastIndex); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> searchCol = (searchCol - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> searchCol = (searchCol + 1).coerceAtMost(searchKeys[searchRow].lastIndex)
-            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> searchQuery = searchQuery.dropLast(1)
-            KeyEvent.KEYCODE_BUTTON_Y -> searchQuery += " "
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.host.playBack(); searchOverlay = false; invalidate(); return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); searchRow = (searchRow - 1).coerceAtLeast(0); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); searchRow = (searchRow + 1).coerceAtMost(searchKeys.lastIndex); searchCol = searchCol.coerceAtMost(searchKeys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { home.host.playNav(); searchCol = (searchCol - 1).coerceAtLeast(0) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { home.host.playNav(); searchCol = (searchCol + 1).coerceAtMost(searchKeys[searchRow].lastIndex) }
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> { home.host.playBack(); searchQuery = searchQuery.dropLast(1) }
+            KeyEvent.KEYCODE_BUTTON_Y -> { home.host.playClick(); searchQuery += " " }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                home.host.playClick()
                 when (searchKeys[searchRow][searchCol]) {
                     "SPACE" -> searchQuery += " "
                     "DELETE" -> searchQuery = searchQuery.dropLast(1)

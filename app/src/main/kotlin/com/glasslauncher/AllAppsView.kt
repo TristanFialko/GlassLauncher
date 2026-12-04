@@ -22,6 +22,9 @@ class AllAppsView(
     private val onLaunch: (App) -> Unit,
     private val onClose: () -> Unit,
     private val onTogglePin: (App) -> Boolean = { false },
+    private val onSoundNav: () -> Unit = {},
+    private val onSoundClick: () -> Unit = {},
+    private val onSoundBack: () -> Unit = {},
 ) : LiquidGlassView(context) {
     data class App(
         val packageName: String,
@@ -185,9 +188,15 @@ class AllAppsView(
         requestFocus()
         openAnim?.cancel()
         openAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
+            duration = GlassMotion.dur(260L)
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
+            addUpdateListener {
+                openAmt = it.animatedValue as Float
+                alpha = openAmt
+                val s = 0.965f + 0.035f * openAmt
+                scaleX = s; scaleY = s
+                invalidate()
+            }
             start()
         }
         backdropThrottler.start()
@@ -200,18 +209,18 @@ class AllAppsView(
         if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_BUTTON_Y || keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
                 keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
-            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU -> { if (event.repeatCount == 0) toggleSelectedPin(); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1)
-            KeyEvent.KEYCODE_DPAD_UP -> if (!categoryMode && firstRow == 0 && selected / COLUMNS == 0) { categoryMode = true; invalidate() } else moveVertical(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (categoryMode) { categoryMode = false; invalidate() } else moveVertical(1)
-            KeyEvent.KEYCODE_PAGE_UP -> movePage(-1)
-            KeyEvent.KEYCODE_PAGE_DOWN -> movePage(1)
-            KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) selectCategory(categoryIndex - 1) }
-            KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) selectCategory(categoryIndex + 1) }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onSoundBack(); onClose(); return true }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_MENU -> { if (event.repeatCount == 0) { onSoundClick(); toggleSelectedPin() }; return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { onSoundNav(); if (categoryMode) selectCategory(categoryIndex - 1) else moveHorizontal(-1) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { onSoundNav(); if (categoryMode) selectCategory(categoryIndex + 1) else moveHorizontal(1) }
+            KeyEvent.KEYCODE_DPAD_UP -> { onSoundNav(); if (!categoryMode && firstRow == 0 && selected / COLUMNS == 0) { categoryMode = true; invalidate() } else moveVertical(-1) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { onSoundNav(); if (categoryMode) { categoryMode = false; invalidate() } else moveVertical(1) }
+            KeyEvent.KEYCODE_PAGE_UP -> { onSoundNav(); movePage(-1) }
+            KeyEvent.KEYCODE_PAGE_DOWN -> { onSoundNav(); movePage(1) }
+            KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) { onSoundNav(); selectCategory(categoryIndex - 1) } }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) { onSoundNav(); selectCategory(categoryIndex + 1) } }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_BUTTON_A -> if (categoryMode) { categoryMode = false; invalidate() } else launchSelected()
+            KeyEvent.KEYCODE_BUTTON_A -> { onSoundClick(); if (categoryMode) { categoryMode = false; invalidate() } else launchSelected() }
             else -> return false
         }
         return true

@@ -139,10 +139,20 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             if (savedTheme != null && savedTheme != v.dark) v.setDark(savedTheme)
             view = v
             v.setGiantIdleClockEnabled(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
-            val drawer = AllAppsView(this, onLaunch = { app ->
-                closeAllApps()
-                launchApp(app.packageName, app.label)
-            }, onClose = { closeAllApps() }, onTogglePin = { app -> toggleHomePin(app) })
+            GlassMotion.speedScale = prefs?.getFloat("glass.animSpeed", 1.0f) ?: 1.0f
+            GlassMotion.glassStyle = prefs?.getString("glass.glassStyle", "clear") ?: "clear"
+            val drawer = AllAppsView(
+                this,
+                onLaunch = { app ->
+                    closeAllApps()
+                    launchApp(app.packageName, app.label)
+                },
+                onClose = { closeAllApps() },
+                onTogglePin = { app -> toggleHomePin(app) },
+                onSoundNav = { playNav() },
+                onSoundClick = { playClick() },
+                onSoundBack = { playBack() },
+            )
             drawer.visibility = View.GONE
             allApps = drawer
             cc = ControlCentreController(this, v, sys!!, settings!!, worker, ui) { playNav() }
@@ -152,19 +162,29 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             // Home, then Search above it, then a toast layer so toasts stay visible over Search (glass.js toast z-order).
             val engine = SearchEngine(searchExec, MainLooperScheduler(), searchFacts, if (safeMode) SafeModeBackend else RustBackend) { Log.i(TAG, it) }   // route changes only, never per key
             val s = NativeSearchView(this, searchHost, engine, IconSource { pkg, size -> searchIcon(pkg, size) }, pm)
+            s.applyGlassStyle(GlassMotion.glassStyle)
             search = s
             val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
+            settingsScreen.activeSoundPackProvider = { prefs?.getString("glass.soundPack", "ps5") ?: "ps5" }
             settingsScreen.statusProvider = { cat, opt ->
                 when {
-                    cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
-                    cat == 0 && opt == 2 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
-                    cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
-                    cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
-                    cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
-                    cat == 2 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
-                    cat == 2 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already using Aerial" else "Custom video selected"
-                    cat == 3 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "ps5")).label
-                    cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
+                    cat == 0 && opt == 0 -> if (v.dark) "Dark" else "Light"
+                    cat == 0 && opt == 1 -> GlassMotion.styleLabel()
+                    cat == 0 && opt == 2 -> GlassMotion.speedLabel()
+                    cat == 0 && opt == 3 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 4 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
+                    cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
+                    cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
+                    cat == 1 && opt == 2 -> {
+                        val mins = prefs?.getInt("glass.idleMins", 2) ?: 2
+                        if (mins <= 0) "Never" else "$mins min"
+                    }
+                    cat == 1 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
+                    cat == 1 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already Aerial" else "Reset to Aerial"
+                    cat == 2 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "ps5")).label
+                    cat == 2 && opt == 1 -> "${((prefs?.getFloat("glass.soundVolume", 0.85f) ?: 0.85f) * 100).toInt()}%"
+                    cat == 3 && opt == 0 -> activeProfile
+                    cat == 4 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
                 }
             }
@@ -563,8 +583,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun initSounds(cfg: NativeHomeConfig) {
         if (!cfg.soundEnabled) return
-        val sp = SoundPool.Builder().setMaxStreams(3)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build()).build()
+        val sp = SoundPool.Builder().setMaxStreams(6)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            ).build()
         sounds = sp
         // Asset I/O stays off the UI thread. Queued ahead of loadAssets, so the sounds are ready long before the artwork.
         worker.execute { loadUiSounds(sp); loadKeySounds(sp) }
@@ -598,9 +623,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun renameProfileByName(name: String) = renameProfile(name)
 
     private fun play(id: Int) {
-        val sp = sounds
-        val vol = cfg?.soundVolume ?: return
-        if (sp != null && id != 0) sp.play(id, vol, vol, 1, 0, 1f)
+        val sp = sounds ?: return
+        val baseVol = cfg?.soundVolume ?: 0.85f
+        val userVol = prefs?.getFloat("glass.soundVolume", baseVol) ?: baseVol
+        if (id != 0 && userVol > 0.01f) sp.play(id, userVol, userVol, 1, 0, 1f)
     }
 
     override fun launch(card: NativeHomeConfig.Card) {
@@ -657,8 +683,31 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun onSettingsAction(category: String, option: String) {
         when {
-            option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
-            option == "Preview & Select Aerial Wallpaper" || option == "Choose Aerials & PlayStation Themes" -> {
+            option.startsWith("Toggle Light") || option == "Appearance Mode" -> view?.let { it.setDark(!it.dark); settingsView?.invalidate() }
+            option == "Liquid Glass Style" -> {
+                val next = when (GlassMotion.glassStyle) {
+                    "clear" -> "balanced"
+                    "balanced" -> "frosted"
+                    else -> "clear"
+                }
+                GlassMotion.glassStyle = next
+                prefs?.edit()?.putString("glass.glassStyle", next)?.apply()
+                search?.applyGlassStyle(next)
+                settingsView?.invalidate()
+                view?.showToast("Liquid Glass: ${GlassMotion.styleLabel()}")
+            }
+            option == "Animation Speed" -> {
+                val next = when {
+                    GlassMotion.speedScale < 0.85f -> 1.0f
+                    GlassMotion.speedScale < 1.15f -> 1.35f
+                    else -> 0.7f
+                }
+                GlassMotion.speedScale = next
+                prefs?.edit()?.putFloat("glass.animSpeed", next)?.apply()
+                settingsView?.invalidate()
+                view?.showToast("Animation Speed: ${GlassMotion.speedLabel()}")
+            }
+            option == "Preview & Select Aerial Wallpaper" || option == "Choose Aerials & PlayStation Themes" || option == "Choose Aerials, PS & Xbox Themes" -> {
                 ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
                 stopHeroTrailerPreview()
                 videoView?.alpha = 1f
@@ -668,7 +717,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 view?.setAerialPreviewMode(true)
                 syncAerialPlayback(id)
             }
-            option == "Toggle Hero Trailer Previews" -> {
+            option == "Toggle Hero Trailer Previews" || option == "Hero Trailer Previews" -> {
                 val next = !(prefs?.getBoolean("glass.heroTrailersEnabled", true) ?: true)
                 prefs?.edit()?.putBoolean("glass.heroTrailersEnabled", next)?.apply()
                 if (!next) {
@@ -677,17 +726,27 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 } else if (heroSlides.isNotEmpty()) {
                     showHeroSlide(heroSlideIndex)
                 }
+                settingsView?.invalidate()
                 view?.showToast(if (next) "Hero trailer previews enabled" else "Hero trailer previews disabled (posters only)")
             }
-            option == "Toggle Giant Liquid Glass Clock" -> {
+            option == "Toggle Giant Liquid Glass Clock" || option == "Giant Liquid Glass Clock" -> {
                 val next = !(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
                 prefs?.edit()?.putBoolean(PREF_GIANT_CLOCK, next)?.apply()
                 view?.setGiantIdleClockEnabled(next)
+                settingsView?.invalidate()
                 view?.showToast(if (next) "Giant Liquid Glass Clock enabled" else "Giant Liquid Glass Clock disabled")
             }
+            option == "Screensaver Timeout" -> {
+                val cur = prefs?.getInt("glass.idleMins", 2) ?: 2
+                val next = when (cur) { 1 -> 2; 2 -> 5; 5 -> 10; 10 -> 0; else -> 1 }
+                prefs?.edit()?.putInt("glass.idleMins", next)?.apply()
+                settingsView?.invalidate()
+                view?.showToast(if (next <= 0) "Screensaver timeout: Never" else "Screensaver timeout: $next min")
+            }
             option == "Choose Local Screensaver Video" -> openScreensaverVideoPicker()
-            option == "Use Aerial Wallpaper for Screensaver" -> {
+            option == "Use Aerial Wallpaper for Screensaver" || option == "Reset Screensaver to Aerial" -> {
                 prefs?.edit()?.remove(PREF_IDLE_VIDEO)?.apply()
+                settingsView?.invalidate()
                 view?.showToast("Aerial wallpaper will play when the screensaver starts")
             }
             category == "Wallpaper" && option.startsWith("Preview:") -> {
@@ -697,7 +756,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             category == "Wallpaper" && option.startsWith("Apply:") -> applyAerial(option.removePrefix("Apply:"))
             category == "Wallpaper" && option == "Cancel" -> cancelAerialPreview()
-            option == "Toggle TMDB / Top Movies Hero" -> {
+            option == "Toggle TMDB / Top Movies Hero" || option == "Top Movies / TMDB Hero" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", true) ?: true)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
                 if (next) loadTmdbHero() else {
@@ -707,27 +766,51 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     heroSlides.forEach { slide -> try { slide.poster.recycle(); slide.backdrop.recycle() } catch (_: Throwable) {} }
                     heroSlides = emptyList()
                 }
+                settingsView?.invalidate()
                 view?.showToast(if (next) "Top Movies / TMDB Hero enabled" else "Top Movies / TMDB Hero disabled")
             }
-            option == "Who's Watching?" || option == "Manage Profiles" -> openProfileSwitcher()
+            option == "Who's Watching?" || option == "Manage Profiles" || option == "Manage Profiles & Avatars" -> openProfileSwitcher()
+            option == "Add New Profile" -> addProfile()
             option == "Reset Home Layout" -> {
                 val edit = prefs?.edit()?.remove(layoutKey(activeProfile))?.remove(pinsKey(activeProfile))
                 if (activeProfile == "Tristan") edit?.remove(PREF_LAYOUT)
                 edit?.apply(); recreate()
             }
-            option == "All Apps" -> openAllApps()
+            option == "All Apps" || option == "Open All Apps Library" -> openAllApps()
             option.contains("Wi-Fi") -> openSystemSettings("wifi")
-            option == "Bluetooth" -> openSystemSettings("bluetooth")
+            option.startsWith("Bluetooth") -> openSystemSettings("bluetooth")
+            category == "Audio" && option.startsWith("SetSoundPack:") -> {
+                val packId = option.removePrefix("SetSoundPack:")
+                prefs?.edit()?.putString("glass.soundPack", packId)?.apply()
+                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playOpen() }, 120L) } }
+                val label = SoundPackSynthesizer.byId(packId).label
+                settingsView?.invalidate()
+                view?.showToast("Sound Pack: $label")
+            }
+            option == "UI Sound Volume" -> {
+                val cur = prefs?.getFloat("glass.soundVolume", 0.85f) ?: 0.85f
+                val next = when {
+                    cur >= 0.95f -> 0.80f
+                    cur >= 0.75f -> 0.60f
+                    cur >= 0.55f -> 0.40f
+                    cur >= 0.35f -> 0.20f
+                    else -> 1.0f
+                }
+                prefs?.edit()?.putFloat("glass.soundVolume", next)?.apply()
+                playClick()
+                settingsView?.invalidate()
+                view?.showToast("UI Sound Volume: ${(next * 100).toInt()}%")
+            }
             option == "Sound Pack Theme" -> {
                 val next = SoundPackSynthesizer.nextId(prefs?.getString("glass.soundPack", "ps5"))
                 prefs?.edit()?.putString("glass.soundPack", next)?.apply()
-                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playOpen() }, 160L) } }
+                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playOpen() }, 120L) } }
                 val label = SoundPackSynthesizer.byId(next).label
                 settingsView?.invalidate()
                 view?.showToast("Sound Pack: $label")
             }
-            option == "Sound Settings" -> openSystemSettings("sound")
-            option.startsWith("Accessibility Settings") -> openSystemSettings("accessibility")
+            option == "Sound Settings" || option == "Android Sound Settings" -> openSystemSettings("sound")
+            option.startsWith("Accessibility Settings") || option.startsWith("OS-Wide DS4") -> openSystemSettings("accessibility")
             option == "Android App Settings" -> openSystemSettings("apps")
             option == "Device Information" -> openSystemSettings("device")
             option == "Date & Time" -> openSystemSettings("datetime")
@@ -735,7 +818,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val svc = if (GlassControllerService.isRunning()) "OS-wide DS4 ON" else "Enable in Accessibility"
                 view?.showToast("× Select · ○ Back · △ Search (Pin in All Apps) · L1 Search · R1 / Options Controls · Hold PS Sleep TV · $svc")
             }
-            option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust")
+            option == "About Glass OS" -> view?.showToast("Glass OS 2.0 · Kotlin + Rust · Android ${android.os.Build.VERSION.RELEASE}")
             option == "Volume" -> view?.showToast("Use Left / Right on Audio in Control Centre or TV remote")
         }
     }

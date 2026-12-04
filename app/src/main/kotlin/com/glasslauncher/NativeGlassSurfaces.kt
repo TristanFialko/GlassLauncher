@@ -207,7 +207,7 @@ internal class NativeGlassSurfaces(
                 val tileX = panelX + NativeControlCentre.GRID_X + CcLogic.tileX(i) + if (mini) (rawW - tileW) / 2f else 0f
                 val tileY = panelY + NativeControlCentre.GRID_TOP + CcLogic.tileY(i)
                 val radius = if (i == CcLogic.T_POWER) 56f else tileH / 2f
-                val selected = !home.cc.headerProfileFocused && i == home.cc.sel
+                val selected = home.cc.headerFocus == 0 && i == home.cc.sel
                 val focus = if (selected) home.cc.selAmt.coerceIn(.45f, 1f) else .86f
                 val lens = controlTiles[i]
                 place(lens, RectF(tileX, tileY, tileX + tileW, tileY + tileH), radius, ccProgress * focus)

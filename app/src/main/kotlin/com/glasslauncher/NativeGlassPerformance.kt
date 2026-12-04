@@ -56,3 +56,24 @@ internal class GlassBackdropThrottler(
     }
     fun stop() = setActive(false)
 }
+
+/** Global OS animation speed & Liquid Glass style tuning, controlled from Settings. */
+object GlassMotion {
+    @Volatile var speedScale: Float = 1.0f // 0.7f = Snappy, 1.0f = Smooth, 1.35f = Cinematic
+    @Volatile var glassStyle: String = "clear" // "clear", "balanced", "frosted"
+
+    fun dur(baseMs: Long): Long = (baseMs * speedScale).toLong().coerceAtLeast(60L)
+    fun stiffness(base: Float): Float = (base / (speedScale * speedScale)).coerceIn(80f, 1800f)
+
+    fun speedLabel(): String = when {
+        speedScale < 0.85f -> "Snappy"
+        speedScale > 1.15f -> "Cinematic"
+        else -> "Smooth"
+    }
+
+    fun styleLabel(): String = when (glassStyle) {
+        "balanced" -> "Balanced"
+        "frosted" -> "Deep Frost"
+        else -> "Crystal Clear"
+    }
+}

@@ -19,53 +19,106 @@ object AerialCatalog {
         val themeColors: IntArray? = null,
     )
 
-    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes")
+    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes")
+
+    private const val PSX_WAVE_BLUE =
+        "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/blue/background-movie.mp4"
+    private const val PSX_WAVE_BLACK =
+        "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/black/background-movie.mp4"
+    private const val PS3_XMB_NOIR =
+        "https://archive.org/download/PS3-theme/PS3%20XMB%20Wave%20noir%20-%20Animated%20wallpaper%20-%20Dreamscene%20-%20HD%20%2B%20DDL%E2%96%BC.mp4"
+    private const val PS3_XMB_CLASSIC =
+        "https://raw.githubusercontent.com/AetherVoidDev/PS3-XMB-Clone/main/background.mp4"
+    private const val XBOX_BASE =
+        "https://raw.githubusercontent.com/JandersonJS/DynamicBox/main/main/video/"
 
     val PLAYSTATION_THEMES: List<Background> = listOf(
         Background(
-            "ps3_xmb_noir",
-            "PS3 XMB Wave Noir",
-            "PlayStation 3 · Live HD Video",
-            "https://archive.org/download/PS3-theme/PS3%20XMB%20Wave%20noir%20-%20Animated%20wallpaper%20-%20Dreamscene%20-%20HD%20%2B%20DDL%E2%96%BC.mp4",
+            "ps5_default_gold",
+            "PS5 Default Glow",
+            "PlayStation 5 · Animated Wave",
+            PSX_WAVE_BLACK,
             "PlayStation Themes",
-            intArrayOf(0xFF0A0D16.toInt(), 0xFF1F273B.toInt(), 0xFF475778.toInt()),
+            intArrayOf(0xFF141118.toInt(), 0xFF3A2E1E.toInt(), 0xFFB8924A.toInt()),
+        ),
+        Background(
+            "ps4_flow_blue",
+            "PS4 Flow Blue",
+            "PlayStation 4 · Default Animated Wave",
+            PSX_WAVE_BLUE,
+            "PlayStation Themes",
+            intArrayOf(0xFF00205B.toInt(), 0xFF0057B8.toInt(), 0xFF2FA4FF.toInt()),
+        ),
+        Background(
+            "ps4_flow_noir",
+            "PS4 Flow Graphite",
+            "PlayStation 4 · Monochrome Animated Wave",
+            PSX_WAVE_BLACK,
+            "PlayStation Themes",
+            intArrayOf(0xFF121418.toInt(), 0xFF333842.toInt(), 0xFF6B7380.toInt()),
         ),
         Background(
             "ps3_xmb_classic",
             "PS3 XMB Classic Wave",
-            "PlayStation 3 · Live Video Loop",
-            "https://raw.githubusercontent.com/AetherVoidDev/PS3-XMB-Clone/main/background.mp4",
+            "PlayStation 3 · Default Animated Wave",
+            PS3_XMB_CLASSIC,
             "PlayStation Themes",
             intArrayOf(0xFF061539.toInt(), 0xFF0D3B8E.toInt(), 0xFF2874E6.toInt()),
         ),
         Background(
-            "ps4_detroit_carl",
-            "Detroit: Carl's House",
-            "PlayStation 4 · Live Dynamic Theme",
-            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20Carl's%20House%20Ambiance%20(birds%2C%20music%2C%20outdoors)%20%5BI6Hd103_J3c%5D.mp4",
+            "ps3_xmb_noir",
+            "PS3 XMB Wave Noir",
+            "PlayStation 3 · Dark Silk Wave",
+            PS3_XMB_NOIR,
             "PlayStation Themes",
-            intArrayOf(0xFF102028.toInt(), 0xFF2B4C59.toInt(), 0xFF6B8E9B.toInt()),
+            intArrayOf(0xFF0A0D16.toInt(), 0xFF1F273B.toInt(), 0xFF475778.toInt()),
         ),
         Background(
-            "ps4_detroit_rain",
-            "Detroit: Neon Rain",
-            "PlayStation 4 · Live Dynamic Theme",
-            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20Convenience%20Store%20Ambiance%20(white%20noise%2C%20trains%2C%20rain)%20%5B2UApuwTBgN0%5D.mp4",
+            "ps2_midnight_wave",
+            "PS2 Midnight Blue",
+            "PlayStation 2 · Classic Deep Wave",
+            PS3_XMB_CLASSIC,
             "PlayStation Themes",
-            intArrayOf(0xFF0E1324.toInt(), 0xFF2A2654.toInt(), 0xFF68429C.toInt()),
+            intArrayOf(0xFF03091F.toInt(), 0xFF0C2366.toInt(), 0xFF2855C8.toInt()),
         ),
         Background(
-            "ps4_detroit_cyberlife",
-            "Detroit: CyberLife Tower",
-            "PlayStation 4 · Live Dynamic Theme",
-            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20CyberLife%20Tower%20Ambiance%20(water%2C%20music%2C%20drones)%20%5B1FR-6AdL9rk%5D.mp4",
+            "ps1_classic_grey",
+            "PS1 30th Anniversary",
+            "PlayStation Classic · Retro Silver Wave",
+            PSX_WAVE_BLACK,
             "PlayStation Themes",
-            intArrayOf(0xFF081B33.toInt(), 0xFF1A4B7A.toInt(), 0xFF5FA8D3.toInt()),
+            intArrayOf(0xFF2A2D32.toInt(), 0xFF565B63.toInt(), 0xFF9EA4AE.toInt()),
+        ),
+        Background(
+            "psp_xmb_ocean",
+            "PSP XMB Wave",
+            "PlayStation Portable · Ocean Ribbon",
+            PSX_WAVE_BLUE,
+            "PlayStation Themes",
+            intArrayOf(0xFF062A4F.toInt(), 0xFF0C68A6.toInt(), 0xFF3CC2FF.toInt()),
         ),
     )
 
+    val XBOX_THEMES: List<Background> = listOf(
+        Background("xbox_original", "Xbox Original", "Xbox · Classic Green Orb", "${XBOX_BASE}Original.mp4", "Xbox Themes", intArrayOf(0xFF062109.toInt(), 0xFF107C10.toInt(), 0xFF4CD94C.toInt())),
+        Background("xbox_waves", "Xbox Series Waves", "Xbox Series X|S · Default Dynamic", "${XBOX_BASE}Waves.mp4", "Xbox Themes", intArrayOf(0xFF041C08.toInt(), 0xFF0E6B14.toInt(), 0xFF39B54A.toInt())),
+        Background("xbox_waves_faded", "Xbox Waves Faded", "Xbox Series X|S · Soft Green Ribbon", "${XBOX_BASE}Waves%20Faded.mp4", "Xbox Themes", intArrayOf(0xFF071A0C.toInt(), 0xFF174D23.toInt(), 0xFF3D8A4E.toInt())),
+        Background("xbox_motes", "Xbox Motes", "Xbox Series X|S · Floating Particles", "${XBOX_BASE}Motes.mp4", "Xbox Themes", intArrayOf(0xFF041407.toInt(), 0xFF0E4D19.toInt(), 0xFF45E064.toInt())),
+        Background("xbox_ripple", "Xbox Ripple", "Xbox Series X|S · Dynamic Ripple", "${XBOX_BASE}Ripple.mp4", "Xbox Themes", intArrayOf(0xFF061626.toInt(), 0xFF10486E.toInt(), 0xFF2EA3DB.toInt())),
+        Background("xbox_mercury", "Xbox Mercury", "Xbox Series X|S · Liquid Metal", "${XBOX_BASE}Mercury.mp4", "Xbox Themes", intArrayOf(0xFF13171F.toInt(), 0xFF343D4D.toInt(), 0xFF7B89A1.toInt())),
+        Background("xbox_sunset", "Xbox Sunset", "Xbox Series X|S · Horizon Glow", "${XBOX_BASE}Sunset.mp4", "Xbox Themes", intArrayOf(0xFF29101E.toInt(), 0xFF8C313A.toInt(), 0xFFE68A4C.toInt())),
+        Background("xbox_midnight", "Spotlight Midnight", "Xbox · Dynamic Spotlight", "${XBOX_BASE}Spotlight%20Midnight.mp4", "Xbox Themes", intArrayOf(0xFF080E22.toInt(), 0xFF172B59.toInt(), 0xFF3A67BA.toInt())),
+        Background("xbox_ultraviolet", "Spotlight Ultraviolet", "Xbox · Dynamic Ultraviolet", "${XBOX_BASE}Spotlight%20Ultraviolet.mp4", "Xbox Themes", intArrayOf(0xFF18082B.toInt(), 0xFF4B1A7A.toInt(), 0xFF9E4CE6.toInt())),
+        Background("xbox_dejagoo", "Spotlight Deja Goo", "Xbox · Dynamic Neon", "${XBOX_BASE}Spotlight%20Deja%20Goo.mp4", "Xbox Themes", intArrayOf(0xFF0D211A.toInt(), 0xFF1E6E52.toInt(), 0xFF56D9A0.toInt())),
+        Background("xbox_halo", "Halo Infinite", "Xbox · Zeta Halo Dynamic", "${XBOX_BASE}Halo.mp4", "Xbox Themes", intArrayOf(0xFF142419.toInt(), 0xFF3A5C40.toInt(), 0xFF7DA37D.toInt())),
+        Background("xbox_halo_courage", "Halo Courage", "Xbox · Spartan Dynamic", "${XBOX_BASE}Halo%20Courage.mp4", "Xbox Themes", intArrayOf(0xFF18222B.toInt(), 0xFF3B576E.toInt(), 0xFF7EA1BA.toInt())),
+        Background("xbox_wasteland", "Fallout Wasteland", "Xbox · Vault Dynamic", "${XBOX_BASE}Wasteland.mp4", "Xbox Themes", intArrayOf(0xFF261E14.toInt(), 0xFF6B5233.toInt(), 0xFFC29B61.toInt())),
+        Background("xbox_gameroom", "Xbox Game Room", "Xbox · Lounge Dynamic", "${XBOX_BASE}Game%20Room.mp4", "Xbox Themes", intArrayOf(0xFF16122B.toInt(), 0xFF3E2D73.toInt(), 0xFF7A5CC7.toInt())),
+    )
+
     fun classifyCategory(title: String, id: String = ""): String {
-        if (id.startsWith("ps_")) return "PlayStation Themes"
+        if (id.startsWith("ps_") || id.startsWith("ps1_") || id.startsWith("ps2_") || id.startsWith("ps3_") || id.startsWith("ps4_") || id.startsWith("ps5_") || id.startsWith("psp_")) return "PlayStation Themes"
+        if (id.startsWith("xbox_")) return "Xbox Themes"
         val s = "$title $id".lowercase(Locale.ROOT)
         return when {
             listOf("underwater", "jellyfish", "jellies", "kelp", "dolphin", "whale", "coral", "sea ", "ocean", "seal", "shark", "barracuda", "cownose", "reef", "palau", "tahiti", "red sea", "bumphead", "gray reef", "sea nettle").any { it in s } ->
@@ -80,7 +133,8 @@ object AerialCatalog {
 
     fun byCategory(category: String): List<Background> {
         if (category == "PlayStation Themes") return PLAYSTATION_THEMES
-        return ITEMS.filter { it.category == category && !it.id.startsWith("ps_") && it.id != ambient.id }
+        if (category == "Xbox Themes") return XBOX_THEMES
+        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
     }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"

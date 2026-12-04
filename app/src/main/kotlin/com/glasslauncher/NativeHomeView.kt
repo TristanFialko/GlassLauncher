@@ -790,7 +790,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     fun openControlCentre(focusVolume: Boolean = false) { cc.open(if (focusVolume) CcLogic.T_VOL else CcLogic.T_THEME); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
     fun openControlCentre(focusTile: Int) { cc.open(focusTile); ccSpring = spring(ccSpring, ccValue, ccMix, 1f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f) }
-    fun closeControlCentre() { cc.isOpen = false; ccSpring = spring(ccSpring, ccValue, ccMix, 0f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f); host.playNav() }
+    fun closeControlCentre() { cc.isOpen = false; ccSpring = spring(ccSpring, ccValue, ccMix, 0f, setCc, SpringForce.STIFFNESS_MEDIUM, .8f); host.playBack() }
 
     private fun spring(
         old: SpringAnimation?, holder: FloatValueHolder, from: Float, to: Float, setter: Setter,
@@ -799,7 +799,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         old?.cancel()
         holder.value = from
         return SpringAnimation(holder).apply {
-            spring = SpringForce(to).setStiffness(stiffness).setDampingRatio(damping)
+            spring = SpringForce(to).setStiffness(GlassMotion.stiffness(stiffness)).setDampingRatio(damping)
             addUpdateListener { _, value, _ -> setter.set(value); invalidate() }
             animateToFinalPosition(to)
         }

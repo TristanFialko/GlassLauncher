@@ -4,22 +4,26 @@ import android.content.res.AssetManager
 import android.media.SoundPool
 
 /**
- * Loads authentic console UI sound packs bundled in assets/soundpacks/ (PS5, PS4, PS3 XMB, PS2,
- * Nintendo Switch, Steam Deck, Glass OS, Silent) with distinct sounds for nav, select/click, back, and open.
+ * Loads authentic, silence-trimmed 44.1kHz PCM WAV console UI sound packs bundled in assets/soundpacks/
+ * (PS5, PS4, PS3 XMB, PS2, Xbox Series X|S, Xbox Classic, Nintendo Switch, Steam Deck, Final Fantasy,
+ * Glass OS, Silent) for zero-latency SoundPool playback across the entire OS.
  */
 object SoundPackSynthesizer {
-    data class Pack(val id: String, val label: String)
+    data class Pack(val id: String, val label: String, val family: String = "Console")
     data class LoadedIds(val nav: Int, val click: Int, val back: Int, val open: Int)
 
     val PACKS = listOf(
-        Pack("ps5", "PlayStation 5"),
-        Pack("ps4", "PlayStation 4"),
-        Pack("ps3", "PlayStation 3 XMB"),
-        Pack("ps2", "PlayStation 2"),
-        Pack("switch", "Nintendo Switch"),
-        Pack("steamdeck", "Steam Deck"),
-        Pack("glass", "Glass OS"),
-        Pack("silent", "Silent"),
+        Pack("ps5", "PlayStation 5", "PlayStation"),
+        Pack("ps4", "PlayStation 4", "PlayStation"),
+        Pack("ps3", "PlayStation 3 XMB", "PlayStation"),
+        Pack("ps2", "PlayStation 2", "PlayStation"),
+        Pack("xbox_series", "Xbox Series X|S", "Xbox"),
+        Pack("xbox_classic", "Xbox Classic / One", "Xbox"),
+        Pack("switch", "Nintendo Switch", "Nintendo"),
+        Pack("steamdeck", "Steam Deck", "PC / Handheld"),
+        Pack("ff", "Final Fantasy UI", "Classic"),
+        Pack("glass", "Glass OS", "System"),
+        Pack("silent", "Silent (Off)", "System"),
     )
 
     fun byId(id: String?): Pack = PACKS.firstOrNull { it.id == id } ?: PACKS.first()
@@ -36,11 +40,10 @@ object SoundPackSynthesizer {
             val click = loadAsset(assets, sp, "sounds/click.wav")
             return LoadedIds(nav, click, nav, click)
         }
-        val ext = if (packId == "ps5" || packId == "switch") "wav" else "ogg"
-        val nav = loadAsset(assets, sp, "soundpacks/$packId/nav.$ext")
-        val click = loadAsset(assets, sp, "soundpacks/$packId/click.$ext")
-        val back = loadAsset(assets, sp, "soundpacks/$packId/back.$ext").let { if (it != 0) it else nav }
-        val open = loadAsset(assets, sp, "soundpacks/$packId/open.$ext").let { if (it != 0) it else click }
+        val nav = loadAsset(assets, sp, "soundpacks/$packId/nav.wav")
+        val click = loadAsset(assets, sp, "soundpacks/$packId/click.wav")
+        val back = loadAsset(assets, sp, "soundpacks/$packId/back.wav").let { if (it != 0) it else nav }
+        val open = loadAsset(assets, sp, "soundpacks/$packId/open.wav").let { if (it != 0) it else click }
         return LoadedIds(nav, click, back, open)
     }
 
