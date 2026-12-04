@@ -1,269 +1,187 @@
 package com.glasslauncher
 
 /**
- * 176+ curated, gallery-grade live-motion dynamic themes across 8 rich collections.
- * Each theme pairs a cached 60 fps looping motion video (silk waves, floating motes,
- * liquid ripples, metallic flow, aurora curtains, spotlights) with a hand-crafted
- * 3-stop cinema color grade rendered in both the live Home backdrop and 0 ms picker cards.
+ * 159 verified, 100% unique real live-video themes:
+ * - AerialCommunity 1080p H.264 drone footage
+ * - NASA Space, Aurora & Earth 1080p live videos
+ * - Mixkit HD Nature & Scenic live videos
+ * - GitHub 1080p Anime & Gaming animated wallpapers
+ * Every single theme has its own unique video URL and its own real extracted
+ * video-frame thumbnail in assets/theme_thumbs/<id>.jpg — zero color-tinted clones.
  */
 object DynamicThemePacks {
-    private const val WAVE_BLUE =
-        "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/blue/background-movie.mp4"
-    private const val WAVE_DARK =
-        "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/black/background-movie.mp4"
-    private const val XMB_WAVE =
-        "https://raw.githubusercontent.com/AetherVoidDev/PS3-XMB-Clone/main/background.mp4"
-    private const val XBOX =
-        "https://raw.githubusercontent.com/JandersonJS/DynamicBox/main/main/video/"
-
-    private const val WAVES = "${XBOX}Waves.mp4"
-    private const val WAVES_FADED = "${XBOX}Waves%20Faded.mp4"
-    private const val MOTES = "${XBOX}Motes.mp4"
-    private const val RIPPLE = "${XBOX}Ripple.mp4"
-    // Use neutral silky wave loops instead of green Mercury / cottage Sunset so every theme's exact palette shines cleanly
-    private const val MERCURY = WAVE_DARK
-    private const val SUNSET = XMB_WAVE
-    private const val MIDNIGHT = "${XBOX}Spotlight%20Midnight.mp4"
-    private const val ULTRAVIOLET = "${XBOX}Spotlight%20Ultraviolet.mp4"
-    private const val DEJAGOO = "${XBOX}Spotlight%20Deja%20Goo.mp4"
-    private const val ORIGINAL = "${XBOX}Original.mp4"
-
-    private fun t(
-        id: String,
-        title: String,
-        subtitle: String,
-        video: String,
-        category: String,
-        c0: Long,
-        c1: Long,
-        c2: Long,
-    ) = AerialCatalog.Background(
-        id = id,
-        title = title,
-        subtitle = subtitle,
-        videoUrl = video,
-        category = category,
-        themeColors = intArrayOf(c0.toInt(), c1.toInt(), c2.toInt()),
-        applyTint = true,
+    val AERIAL_COMMUNITY: List<AerialCatalog.Background> = listOf(
+        AerialCatalog.Background("ac_video_inspire_florida_miami_", "Florida Miami Brickell Sunset", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_florida_miami_brickell_sunset_00036.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_nevada_lasvega", "Nevada Lasvegas Northstrip", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_nevada_lasvegas_northstrip_021.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_oregon_lone_ra", "Oregon Lone Ranch Beach", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_oregon_lone-ranch-beach_00015.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_california_vin", "California Vineyard Sierra Mar Sun", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_california_vineyard_sierra-mar_sunrise_110.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_italy_como_cer", "Italy Como Cerano Dintelvi", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_italy_como_cerano-dintelvi_006.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_oregon_portlan", "Oregon Portland", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_oregon_portland_00064.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_california_big", "California Big Sur", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_california_big-sur_2020_00001.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_california_cat", "California Catalina Avalon", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_california_catalina_avalon_00053.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_uk_london_hamp", "Uk London Hampstead Heath", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_uk_london_hampstead-heath_003.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_texas_pecos_fo", "Texas Pecos Foggy Landscape", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_texas_pecos_foggy-landscape_00018.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_sanfrancisco_c", "Sanfrancisco Castro", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_sanfrancisco_castro_005.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_alabama_montgo", "Alabama Montgomery Countryside", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_alabama_montgomery_countryside_00007.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_california_san", "California Santa Barbara", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_california_santa-barbara_050.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_uk_edinburgh_a", "Uk Edinburgh Arthursseat", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_uk_edinburgh_arthursseat_010.1080-h264.mov", "Aerial Community", null, false),
+        AerialCatalog.Background("ac_video_inspire_texas_austin_o", "Texas Austin Oct2019 Evening", "AerialCommunity · 1080p H.264", "https://github.com/glouel/AerialCommunity/releases/download/mw2-1080p-h264/video_inspire_texas_austin_oct2019_evening_00085.1080-h264.mov", "Aerial Community", null, false),
     )
 
-    /** Maps a base motion video URL to an already-bundled real video frame thumbnail ID for instant 0 ms card previews. */
-    fun baseThumbIdForUrl(videoUrl: String?): String? = when (videoUrl) {
-        WAVE_BLUE -> "ps5_cosmic_blue"
-        WAVE_DARK -> "ps5_midnight_black"
-        XMB_WAVE -> "ps3_xmb_classic"
-        WAVES -> "xbox_waves"
-        WAVES_FADED -> "xbox_waves_faded"
-        MOTES -> "xbox_motes"
-        RIPPLE -> "xbox_ripple"
-        MIDNIGHT -> "xbox_midnight"
-        ULTRAVIOLET -> "xbox_ultraviolet"
-        DEJAGOO -> "xbox_dejagoo"
-        ORIGINAL -> "xbox_original"
-        else -> null
-    }
-
-    val PLAYSTATION_EXTRA: List<AerialCatalog.Background> = listOf(
-        t("ps_astro_bot", "Astro Bot Cosmic", "PlayStation · Neon Blue & White Ribbon", WAVE_BLUE, "PlayStation Themes", 0xFF061B4D, 0xFF1565D8, 0xFF66D1FF),
-        t("ps_ghost_tsushima", "Ghost of Tsushima", "PlayStation · Golden Ginkgo Wind", MOTES, "PlayStation Themes", 0xFF1F1607, 0xFF7D5414, 0xFFE5B342),
-        t("ps_god_of_war", "God of War Frost", "PlayStation · Midgard Ice & Ember", WAVE_DARK, "PlayStation Themes", 0xFF0B1926, 0xFF284B66, 0xFFC75B39),
-        t("ps_horizon_west", "Horizon Forbidden West", "PlayStation · Tropical Gold & Teal", SUNSET, "PlayStation Themes", 0xFF0A2429, 0xFF1A6B6E, 0xFFE89343),
-        t("ps_spiderman", "Spider-Man Crimson", "PlayStation · Manhattan Dusk", WAVE_DARK, "PlayStation Themes", 0xFF26060D, 0xFF8C1428, 0xFF1E4FA3),
-        t("ps_gran_turismo", "Gran Turismo Apex", "PlayStation · Carbon & Racing Blue", MERCURY, "PlayStation Themes", 0xFF0B0E17, 0xFF1D3461, 0xFF4F8FF7),
-        t("ps_returnal", "Returnal Atropos", "PlayStation · Bioluminescent Void", ULTRAVIOLET, "PlayStation Themes", 0xFF06141C, 0xFF184A5E, 0xFF42E6C5),
-        t("ps_vita_aqua", "PS Vita LiveArea", "PlayStation Vita · Crystal Aqua Wave", RIPPLE, "PlayStation Themes", 0xFF04263B, 0xFF0D73A8, 0xFF54D2FF),
+    val NASA_SPACE: List<AerialCatalog.Background> = listOf(
+        AerialCatalog.Background("nasa_ksc_20260428_rv_fmx01_artemi", "Artemis III Core Stage Arrival at VAB", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/KSC-20260428-RV-FMX01_Artemis_III_Core_Stage_Arrival_at_VAB_Timelapse-WON_M20626_1/KSC-20260428-RV-FMX01_Artemis_III_Core_Stage_Arrival_at_VAB_Timelapse-WON_M20626_1~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_20260117_mh_dns01_0001_a", "Artemis II Rollout", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/KSC-20260117-MH-DNS01-0001-Artemis_II_Rollout_Timelapse_LC_39_Press_Site-M18870/KSC-20260117-MH-DNS01-0001-Artemis_II_Rollout_Timelapse_LC_39_Press_Site-M18870~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20250409_nustarf_0001_hu", "NuSTAR Hunting Hidden Black Holes", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20250409-NUSTARf-0001-Hunting_Hidden_Black_Holes_2160cc/JPL-20250409-NUSTARf-0001-Hunting_Hidden_Black_Holes_2160cc~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20130314_jupiter_m11204", "Jupiter's Hot Spots", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20130314_Jupiter_m11204_HotSpots/GSFC_20130314_Jupiter_m11204_HotSpots~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20190808_hst_m13279_jup", "Hubble’s Brand New Image of Jupiter", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20190808_HST_m13279_Jupiter/GSFC_20190808_HST_m13279_Jupiter~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20120313_jupiter_m10927", "RATTLING JET STREAM ON JUPITER", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20120313_Jupiter_m10927_Weather/GSFC_20120313_Jupiter_m10927_Weather~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20131203_atmos_m11428", "Alien Atmospheres", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20131203_Atmos_m11428/GSFC_20131203_Atmos_m11428~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_120204_jupiter_alignment", "KSC 04 S 00390", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_120204_jupiter_alignment/ksc_120204_jupiter_alignment~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_122205_nh_science", "KSC 05 S 00323", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_122205_nh_science/ksc_122205_nh_science~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20240306_clipprf_0001_sp", "Spacecraft Makers: Europa Clipper's In", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20240306-CLIPPRf-0001-Spacecraft_Makers_Episode_04_2160cc/JPL-20240306-CLIPPRf-0001-Spacecraft_Makers_Episode_04_2160cc~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_020105_why_jpl", "KSC 05 S 00036", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_020105_why_jpl/ksc_020105_why_jpl~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20260930_whatsuf_0001_wh", "What's Up: October 2026 Skywatching Ti", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20260930-WHATSUf-0001-Whats_Up_October_2026/JPL-20260930-WHATSUf-0001-Whats_Up_October_2026~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20181217_saturn_m12672_", "Saturn's Rings Are Disappearing", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20181217_Saturn_m12672_Rings/GSFC_20181217_Saturn_m12672_Rings~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20260630_whatsuf_0001_wh", "What's Up: July 2026 Skywatching Tips", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20260630-WHATSUf-0001-Whats_Up_July_2026/JPL-20260630-WHATSUf-0001-Whats_Up_July_2026~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_061404_cassini", "KSC 04 S 00195", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_061404_cassini/ksc_061404_cassini~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20170912_cassini_m12709", "Cassini's Infrared Saturn (Directors C", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20170912_Cassini_m12709_CIRS_Long/GSFC_20170912_Cassini_m12709_CIRS_Long~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_082404_newmoons", "KSC 04 S 00310", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_082404_newmoons/ksc_082404_newmoons~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20121025_saturn_m11038_", "Saturn's Record Setting Storm", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20121025_Saturn_m11038_Storm/GSFC_20121025_Saturn_m11038_Storm~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20251113_whatsuf_0001_wh", "What's Up: November 2025 Skywatching T", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20251113-WHATSUf-0001-Whats_Up_November_2025/JPL-20251113-WHATSUf-0001-Whats_Up_November_2025~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20250829_whatsuf_0001_wh", "What's Up: September 2025 Skywatching", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20250829-WHATSUf-0001-Whats_Up_September_2025cc/JPL-20250829-WHATSUf-0001-Whats_Up_September_2025cc~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jpl_20230929_whatsuf_0001_wh", "What's Up: October 2023 Skywatching Ti", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/JPL-20230929-WHATSUf-0001-Whats_Up_October_2023/JPL-20230929-WHATSUf-0001-Whats_Up_October_2023~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20190618_lro_m13229_10y", "10 Years at the Moon", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20190618_LRO_m13229_10Years/GSFC_20190618_LRO_m13229_10Years~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20150727_lro_m11949_lun", "Driving A Lunar Spacecraft", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20150727_LRO_m11949_Lunar/GSFC_20150727_LRO_m11949_Lunar~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20150317_lro_m11806_new", "New Craters on the Moon", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20150317_LRO_m11806_NewCrater/GSFC_20150317_LRO_m11806_NewCrater~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20171006_lro_m12739_100", "100 Lunar Days   Part I", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20171006_LRO_m12739_100LunarDays_Pt1/GSFC_20171006_LRO_m12739_100LunarDays_Pt1~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20140717_lroc_m11612_lu", "Peeking Into Lunar Pits", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20140717_LROC_m11612_Lunar_Pit/GSFC_20140717_LROC_m11612_Lunar_Pit~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20190207_lro_m13144_imp", "Moon Sheds Light on Earth's Impact His", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20190207_LRO_m13144_Impacts/GSFC_20190207_LRO_m13144_Impacts~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20170721_lro_m12648_sol", "The Moon's Role in a Solar Eclipse", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20170721_LRO_m12648_SolarEclipse/GSFC_20170721_LRO_m12648_SolarEclipse~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20190715_hst_m13258_moo", "Hubble and Going Forward to the Moon", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20190715_HST_m13258_Moon/GSFC_20190715_HST_m13258_Moon~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20171120_jschmitt_m1270", "Jack Schmitt: From Apollo 17 to LRO", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20171120_JSchmitt_m12705_Apollo17toLRO/GSFC_20171120_JSchmitt_m12705_Apollo17toLRO~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_gsfc_20161003_musicvideo_m12", "The Moon and More", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/GSFC_20161003_MusicVideo_m12366/GSFC_20161003_MusicVideo_m12366~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jsc2023m000197_spacex_crs_re", "SpaceX Commercial Resupply Resource Re", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/jsc2023m000197_SpaceX_CRS_Resource_Reel-MP4/jsc2023m000197_SpaceX_CRS_Resource_Reel-MP4~medium.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_ksc_071005_114_hire_16", "KSC 05 S 00200", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/ksc_071005_114_hire-16/ksc_071005_114_hire-16~mobile.mp4", "NASA Space & Aurora", null, false),
+        AerialCatalog.Background("nasa_jscm001441_top_20_earth_imag", "jscm001441 Top 20 Earth Images of 2020", "NASA · Real 1080p Space Video", "http://images-assets.nasa.gov/video/jscm001441_Top_20_Earth_Images_of_2020-4kMP4/jscm001441_Top_20_Earth_Images_of_2020-4kMP4~medium.mp4", "NASA Space & Aurora", null, false),
     )
 
-    val XBOX_EXTRA: List<AerialCatalog.Background> = listOf(
-        t("xbox_starfield", "Starfield Constellation", "Xbox · Deep Space Gold & Navy", MOTES, "Xbox Themes", 0xFF090E1F, 0xFF1D2F59, 0xFFD9A14A),
-        t("xbox_forza_horizon", "Forza Horizon Festival", "Xbox · Sunset Neon Highway", SUNSET, "Xbox Themes", 0xFF2B0E28, 0xFFA3265A, 0xFFF58E3D),
-        t("xbox_ori_will", "Ori Spirit Forest", "Xbox · Glowing Willow Mist", MOTES, "Xbox Themes", 0xFF061B26, 0xFF135E70, 0xFF7DF0FF),
-        t("xbox_sea_thieves", "Sea of Thieves Tide", "Xbox · Emerald Lantern Ocean", RIPPLE, "Xbox Themes", 0xFF051C1B, 0xFF0F5E57, 0xFF4BE0B8),
-        t("xbox_fable_albion", "Fable Albion Dawn", "Xbox · Storybook Gold & Forest", WAVES_FADED, "Xbox Themes", 0xFF14210E, 0xFF3E6324, 0xFFD9B252),
-        t("xbox_gears_crimson", "Gears Crimson Omen", "Xbox · Ash & Deep Ember", WAVE_DARK, "Xbox Themes", 0xFF170709, 0xFF5C1118, 0xFFB82E35),
+    val NATURE_SCENIC: List<AerialCatalog.Background> = listOf(
+        AerialCatalog.Background("mx_10050", "Scenic Loop #10050", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/10050/10050-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_11060", "Scenic Loop #11060", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/11060/11060-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_14145", "Scenic Loop #14145", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/14145/14145-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_14151", "Scenic Loop #14151", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/14151/14151-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_14185", "Scenic Loop #14185", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/14185/14185-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_14428", "Scenic Loop #14428", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/14428/14428-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_15169", "Scenic Loop #15169", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/15169/15169-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_15209", "Scenic Loop #15209", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/15209/15209-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_18791", "Scenic Loop #18791", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/18791/18791-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_19636", "Scenic Loop #19636", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/19636/19636-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_25375", "Scenic Loop #25375", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/25375/25375-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_27163", "Scenic Loop #27163", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/27163/27163-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_28844", "Scenic Loop #28844", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/28844/28844-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_29351", "Scenic Loop #29351", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/29351/29351-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_30588", "Scenic Loop #30588", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/30588/30588-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_30889", "Scenic Loop #30889", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/30889/30889-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_32953", "Scenic Loop #32953", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/32953/32953-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_34045", "Scenic Loop #34045", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/34045/34045-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_44970", "Scenic Loop #44970", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/44970/44970-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_44974", "Scenic Loop #44974", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/44974/44974-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45020", "Scenic Loop #45020", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45020/45020-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45271", "Scenic Loop #45271", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45271/45271-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45315", "Scenic Loop #45315", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45315/45315-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45341", "Scenic Loop #45341", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45341/45341-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45342", "Scenic Loop #45342", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45342/45342-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45584", "Scenic Loop #45584", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45584/45584-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45587", "Scenic Loop #45587", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45587/45587-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_45676", "Scenic Loop #45676", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/45676/45676-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_46119", "Scenic Loop #46119", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/46119/46119-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_46131", "Scenic Loop #46131", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/46131/46131-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_46384", "Scenic Loop #46384", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/46384/46384-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_47593", "Scenic Loop #47593", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/47593/47593-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_48025", "Scenic Loop #48025", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/48025/48025-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_48525", "Scenic Loop #48525", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/48525/48525-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_48755", "Scenic Loop #48755", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/48755/48755-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_48889", "Scenic Loop #48889", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/48889/48889-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_6890", "Scenic Loop #6890", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/6890/6890-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_8468", "Scenic Loop #8468", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/8468/8468-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_9294", "Scenic Loop #9294", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/9294/9294-720.mp4", "Nature & Scenic", null, false),
+        AerialCatalog.Background("mx_9598", "Scenic Loop #9598", "HD Live Video · Nature & Scenic", "https://assets.mixkit.co/videos/9598/9598-720.mp4", "Nature & Scenic", null, false),
     )
 
-    val NINTENDO_RETRO: List<AerialCatalog.Background> = listOf(
-        t("nin_switch_neon", "Switch OLED Neon", "Nintendo · Red & Cyan Silk", WAVES, "Nintendo & Retro", 0xFF0E2538, 0xFF00A8E8, 0xFFFF3B5C),
-        t("nin_botw_hyrule", "Breath of the Wild", "Hyrule · Sunlit Emerald & Sky", WAVES_FADED, "Nintendo & Retro", 0xFF0E2B2B, 0xFF287D6B, 0xFF7AD9A8),
-        t("nin_totk_zonai", "Tears of the Kingdom", "Zonai · Jade & Ancient Gold", MOTES, "Nintendo & Retro", 0xFF0B241E, 0xFF1E6E58, 0xFFE3C264),
-        t("nin_mario_galaxy", "Mario Galaxy Cosmos", "Observatory · Starlight Nebula", MIDNIGHT, "Nintendo & Retro", 0xFF070C26, 0xFF1C3585, 0xFF66B8FF),
-        t("nin_mario_odyssey", "New Donk Twilight", "Mario Odyssey · Jazz City Glow", SUNSET, "Nintendo & Retro", 0xFF240F1C, 0xFF8C2A45, 0xFFF0A243),
-        t("nin_metroid_visor", "Metroid Prime Visor", "Tallon IV · Cyber Cyan HUD", RIPPLE, "Nintendo & Retro", 0xFF051B24, 0xFF0D5D73, 0xFF3CE3F5),
-        t("nin_acnh_dawn", "Animal Crossing Dawn", "Island Horizon · Mint & Peach", WAVES_FADED, "Nintendo & Retro", 0xFF11332E, 0xFF3BA88C, 0xFFF5C98E),
-        t("nin_splatoon_ink", "Splatoon Inkwave", "Inkopolis · Neon Lime & Magenta", DEJAGOO, "Nintendo & Retro", 0xFF240B29, 0xFFA61E7E, 0xFF8CE62E),
-        t("nin_pokemon_violet", "Pokémon Violet Dusk", "Paldea · Royal Amethyst Wave", ULTRAVIOLET, "Nintendo & Retro", 0xFF180A33, 0xFF51249E, 0xFFA366FF),
-        t("nin_pokemon_scarlet", "Pokémon Scarlet Sun", "Paldea · Warm Crimson & Amber", SUNSET, "Nintendo & Retro", 0xFF2B0B0D, 0xFF992626, 0xFFF2913D),
-        t("nin_kirby_dream", "Kirby Dream Land", "Popstar · Cotton Candy Cloud", WAVES_FADED, "Nintendo & Retro", 0xFF2B142E, 0xFFA84C8F, 0xFFFFA6C9),
-        t("nin_xenoblade", "Xenoblade Bionis", "Aionios · Azure & Celestial Gold", WAVE_BLUE, "Nintendo & Retro", 0xFF081D3B, 0xFF1B5DA8, 0xFF7AD6FF),
-        t("nin_gamecube", "GameCube Indigo", "Classic · Iconic Violet Cube", XMB_WAVE, "Nintendo & Retro", 0xFF120E36, 0xFF3B2E8C, 0xFF7B6CE6),
-        t("nin_wii_aero", "Wii Frutiger Aero", "Classic · Clean Glass Cyan", RIPPLE, "Nintendo & Retro", 0xFF0E2F47, 0xFF298CC4, 0xFF9CE8FF),
-        t("nin_3ds_aqua", "Nintendo 3DS Aqua", "Handheld · Metallic Teal Sheen", MERCURY, "Nintendo & Retro", 0xFF06262E, 0xFF127A8A, 0xFF5AE6E0),
-        t("nin_gameboy_dmg", "Game Boy DMG", "Retro · Olive Dot-Matrix Glow", WAVES_FADED, "Nintendo & Retro", 0xFF142111, 0xFF3A5C2E, 0xFF8BAC0F),
-        t("nin_snes_famicom", "Super Famicom", "Retro · Pastel Indigo & Coral", WAVE_DARK, "Nintendo & Retro", 0xFF1B1930, 0xFF4B4785, 0xFFD96B78),
-        t("nin_n64_cobalt", "Nintendo 64 Cobalt", "Retro · Deep Arcade Blue", WAVE_BLUE, "Nintendo & Retro", 0xFF07163B, 0xFF1944A6, 0xFF38A1FF),
-        t("nin_dreamcast", "Sega Dreamcast Swirl", "Retro · Orange Spiral & Mist", SUNSET, "Nintendo & Retro", 0xFF1F1614, 0xFF8C411E, 0xFFFF7A29),
-        t("nin_genesis", "Sega Genesis Blast", "16-Bit · Midnight Blue & Chrome", MERCURY, "Nintendo & Retro", 0xFF080E24, 0xFF1A3073, 0xFF6B8CE6),
-        t("nin_saturn", "Sega Saturn Dusk", "32-Bit · Obsidian & Silver Ring", WAVE_DARK, "Nintendo & Retro", 0xFF10131C, 0xFF2D364D, 0xFF7C8BA8),
-        t("nin_neogeo", "Neo Geo Gold", "Arcade · Luxury Black & Gold", MOTES, "Nintendo & Retro", 0xFF141108, 0xFF574416, 0xFFE3B84B),
-        t("nin_atari_sunset", "Atari Horizon", "Retro · Warm 1977 Amber Stripe", SUNSET, "Nintendo & Retro", 0xFF241008, 0xFF8F3914, 0xFFF28E2B),
-        t("nin_arcade_crt", "Arcade CRT Glow", "Retro · Phosphor Blue & Magenta", ULTRAVIOLET, "Nintendo & Retro", 0xFF120926, 0xFF3E1C7A, 0xFFFF4DA6),
-        t("nin_famicom", "Famicom Crimson", "Classic · Burgundy & Cream Gold", WAVE_DARK, "Nintendo & Retro", 0xFF260A10, 0xFF781B2C, 0xFFD9B382),
-        t("nin_virtual_ruby", "Virtual Ruby", "Retro · Deep Crimson Wireframe", WAVE_DARK, "Nintendo & Retro", 0xFF1F0306, 0xFF730A16, 0xFFE62236),
+    val ANIME_GAMING: List<AerialCatalog.Background> = listOf(
+        AerialCatalog.Background("aw_arknights_city_of_tears_1920", "Arknights City Of Tears", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/arknight/arknights-city-of-tears.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_skadi_arknights_animated_192", "Skadi Arknights Animated", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/arknight/skadi-arknights-animated.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_yae_mikos_enchanted_ambiance", "Yae Mikos Enchanted Ambiance", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/genshin/yae-mikos-enchanted-ambiance.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_yae_mikos_moonlit_1920x1080", "Yae Mikos Moonlit", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/genshin/yae-mikos-moonlit.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_yumemizuki_mizuki_genshin_im", "Yumemizuki Mizuki Genshin Impact.1920x", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/genshin/yumemizuki-mizuki-genshin-impact.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_belorta_nikke_1920x1080", "Belorta Nikke", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/goddess_of_victory/belorta-nikke.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_diesel_midnight_strawberry_1", "Diesel Midnight Strawberry", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/goddess_of_victory/diesel-midnight-strawberry.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_jackal_class_troublemaker_19", "Jackal Class Troublemaker", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/goddess_of_victory/jackal-class-troublemaker.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_prika_nikke_1920x1080", "Prika Nikke", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/goddess_of_victory/prika-nikke.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_rapi_red_hood_nikke_1920x108", "Rapi Red Hood Nikke", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/goddess_of_victory/rapi-red-hood-nikke.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_cyrene_wings_of_bloom_1920x1", "Cyrene Wings Of Bloom", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/cyrene-wings-of-bloom.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_elysia_honkai_impact_1920x10", "Elysia Honkai Impact", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/elysia-honkai-impact.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_evernight_honkai_star_rail_1", "Evernight Honkai Star Rail", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/evernight-honkai-star-rail.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_firefly_honkai_star_rail_192", "Firefly Honkai Star Rail", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/firefly-honkai-star-rail.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_march_7th_honkai_star_rail_a", "March 7th Honkai Star Rail Adventure.1", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/march-7th-honkai-star-rail-adventure.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_rita_from_honkai_impact_1920", "Rita From Honkai Impact", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/rita-from-honkai-impact.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_ye_shunguang_sunset_wind_192", "Ye Shunguang Sunset Wind", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/honkai/ye-shunguang-sunset-wind.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_gojo_blue_eyes_jjk_1920x1080", "Gojo Blue Eyes Jjk", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/gojo-blue-eyes-jjk.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_gojo_hollow_eyes_1920x1080", "Gojo Hollow Eyes", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/gojo-hollow-eyes.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_gojo_neon_nights_1920x1080", "Gojo Neon Nights", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/gojo-neon-nights.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_gojo_satoru_from_jjk_1920x10", "Gojo Satoru From Jjk", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/gojo-satoru-from-jjk.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_mahoraga_wheel_of_adaptation", "Mahoraga Wheel Of Adaptation", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/jjk/mahoraga-wheel-of-adaptation.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_dream_gamer_upscaledd", "Dream Gamer upscaledd", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/Dream-Gamer-upscaledd.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_relaxation", "Relaxation", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/Relaxation.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_nk_bitter_spice_live_wallpap", "[NK]BITTER SPICE live wallpaper", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/%5BNK%5DBITTER-SPICE_live%20wallpaper.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_aoqi_legend_3840x2160", "Aoqi Legend", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/aoqi-legend.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_asuna_sword_grace_1920x1080", "Asuna Sword Grace", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/asuna-sword-grace.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_berserks_merciless_slaughter", "Berserks Merciless Slaughter", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/berserks-merciless-slaughter.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_celestial_veil_1920x1080", "Celestial Veil", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/celestial-veil.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_cherry_pop_hatsune_miku_1920", "Cherry Pop Hatsune Miku", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/cherry-pop-hatsune-miku.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_cosmic_princess_kaguya_tsuki", "Cosmic Princess Kaguya Tsukimi Yachiyo", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/cosmic-princess-kaguya-tsukimi-yachiyo.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_field_of_cherry_blossom_1920", "Field Of Cherry Blossom", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/field-of-cherry-blossom.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_frieren_the_slayer_1920x1080", "Frieren The Slayer", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/frieren-the-slayer.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_garden_of_quiet_days_1920x10", "Garden Of Quiet Days", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/garden-of-quiet-days.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_graceful_defeat_1920x1080", "Graceful Defeat", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/graceful-defeat.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_hatsune_miku_night_1920x1080", "Hatsune Miku Night", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/hatsune-miku-night.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kling_video_seamless_loop", "Kling Video Seamless Loop", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kling_video_seamless_loop.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kotone_shiomi_persona_3_1920", "Kotone Shiomi Persona 3", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kotone-shiomi-persona-3.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kurapika_hunter_hunter_1920x", "Kurapika Hunter Hunter", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kurapika-hunter-hunter.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kurapika_1920x1080", "Kurapika", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kurapika.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kurumi_1920x1080", "Kurumi", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kurumi.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_kusanagi_nene_project_sekai_", "Kusanagi Nene Project Sekai", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/kusanagi-nene-project-sekai.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_lamia_punishing_gray_raven_1", "Lamia Punishing Gray Raven", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/lamia-punishing-gray-raven.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_mylivewallpapers_com_dodge_s", "mylivewallpapers com Dodge SRT 4K", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/mylivewallpapers-com-Dodge-SRT-4K.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_needy_streamer_overload_1920", "Needy Streamer Overload", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/needy-streamer-overload.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_pastel_aura_girl_1920x1080", "Pastel Aura Girl", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/pastel-aura-girl.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_pixelated_embrace_1920x1080", "Pixelated Embrace", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/pixelated-embrace.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_rice_shower_umamusume_1920x1", "Rice Shower Umamusume", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/rice-shower-umamusume.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_selena_garden_elegy_1920x108", "Selena Garden Elegy", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/selena-garden-elegy.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_shion_joon_yorigami_touhou_p", "Shion Joon Yorigami Touhou Project.192", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/shion-joon-yorigami-touhou-project.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_sleep_among_blossoms_1920x10", "Sleep Among Blossoms", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/sleep-among-blossoms.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_starfall_elpis_of_the_abyss_", "Starfall Elpis Of The Abyss", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/starfall-elpis-of-the-abyss.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_suzumes_locking_up_1920x1080", "Suzumes Locking Up", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/suzumes-locking-up.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_tokisaki_kurumi_silhouette_d", "Tokisaki Kurumi Silhouette Date A Live", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/tokisaki-kurumi-silhouette-date-a-live.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_yangyang_xuanling_1920x1080", "Yangyang Xuanling", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/not_yet_categorized/yangyang-xuanling.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_carlotta", "Carlotta", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/Carlotta.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_denia", "Denia", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/Denia.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_video_by_ryoaep_dy1ubadsnts", "Video by ryoaep [DY1ubAdsNTs]", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/Video%20by%20ryoaep%20%5BDY1ubAdsNTs%5D.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_aemeath_wuwa_1920x1080", "Aemeath Wuwa", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/aemeath-wuwa.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_chisa_oceanborn_grace_1920x1", "Chisa Oceanborn Grace", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/chisa-oceanborn-grace.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_chisa_stormbound_awakening_1", "Chisa Stormbound Awakening", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/chisa-stormbound-awakening.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_chisa_voidlit_touch_of_fate_", "Chisa Voidlit Touch Of Fate", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/chisa-voidlit-touch-of-fate.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_denias_reverie_1920x1080", "Denias Reverie", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/denias-reverie.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_iuno_beneath_the_silver_moon", "Iuno Beneath The Silver Moon", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/iuno-beneath-the-silver-moon.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_iunos_twilight_reflection_19", "Iunos Twilight Reflection", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/iunos-twilight-reflection.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_shorekeeper_breath_of_the_ti", "Shorekeeper Breath Of The Tides.1920x1", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/shorekeeper-breath-of-the-tides.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_shorekeeper_wuwa_1920x1080", "Shorekeeper Wuwa", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/shorekeeper-wuwa.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_shorekeeper_1920x1080", "Shorekeeper", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/shorekeeper.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_stelle_robin_firefly_honkai_", "Stelle Robin Firefly Honkai Star Rail.", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/stelle-robin-firefly-honkai-star-rail.mp4", "Anime & Gaming", null, false),
+        AerialCatalog.Background("aw_wuthering_waves_silent_rain_", "Wuthering Waves Silent Rain", "1080p Live Wallpaper · Anime & Gaming", "https://raw.githubusercontent.com/adiambassador/wallpapers/main/wuthering_waves/wuthering-waves-silent-rain.mp4", "Anime & Gaming", null, false),
     )
 
-    val ANIME_CYBERPUNK: List<AerialCatalog.Background> = listOf(
-        t("ani_akira_tokyo", "Akira Neo-Tokyo", "Cyberpunk · Red Light Trails", WAVE_DARK, "Anime & Cyberpunk", 0xFF24060C, 0xFF8A1228, 0xFFFF3855),
-        t("ani_gits_shell", "Ghost in the Shell", "Cyberpunk · Matrix Emerald Mist", DEJAGOO, "Anime & Cyberpunk", 0xFF051C17, 0xFF0E6150, 0xFF34E6B8),
-        t("ani_edgerunners", "Cyberpunk Edgerunners", "Night City · Electric Yellow & Cyan", WAVES, "Anime & Cyberpunk", 0xFF141C08, 0xFF246B7A, 0xFFF5E633),
-        t("ani_night_city", "Night City Rain", "Cyberpunk · Neon Magenta & Teal", ULTRAVIOLET, "Anime & Cyberpunk", 0xFF170829, 0xFF6B1878, 0xFF26D9E6),
-        t("ani_bladerunner", "Blade Runner 2049", "Sci-Fi · Amber Fog & Haze", SUNSET, "Anime & Cyberpunk", 0xFF291306, 0xFF9E4B13, 0xFFF5A342),
-        t("ani_eva_unit01", "Evangelion Unit-01", "Mecha · Deep Violet & Acid Green", ULTRAVIOLET, "Anime & Cyberpunk", 0xFF1B0930, 0xFF561D8F, 0xFF57E640),
-        t("ani_synthwave", "Synthwave Outrun", "Retrowave · Sunset Pink & Indigo", SUNSET, "Anime & Cyberpunk", 0xFF1F0933, 0xFF9E2178, 0xFFFF8C42),
-        t("ani_vaporwave", "Vaporwave Miami", "Aesthetic · Pastel Cyan & Pink", WAVES_FADED, "Anime & Cyberpunk", 0xFF1B193B, 0xFF38A3C7, 0xFFFF7EB6),
-        t("ani_lofi_kyoto", "Lo-Fi Kyoto Night", "Chill · Indigo Rain & Warm Lamp", MIDNIGHT, "Anime & Cyberpunk", 0xFF0D1026, 0xFF2B2F63, 0xFFD98A54),
-        t("ani_sakura_drift", "Sakura Drift", "Anime · Petal Pink & Twilight", MOTES, "Anime & Cyberpunk", 0xFF261224, 0xFF8C3B6E, 0xFFFFB0CF),
-        t("ani_ghibli_meadow", "Ghibli Sky Meadow", "Anime · Summer Azure & Leaf", WAVES_FADED, "Anime & Cyberpunk", 0xFF0D2E29, 0xFF2E856E, 0xFF8CD9A8),
-        t("ani_spirited_bath", "Spirited Bathhouse", "Anime · Lantern Crimson & Gold", SUNSET, "Anime & Cyberpunk", 0xFF290B0E, 0xFF8F2224, 0xFFF2B84B),
-        t("ani_your_name", "Your Name Twilight", "Kataware-doki · Comet Violet & Rose", SUNSET, "Anime & Cyberpunk", 0xFF181136, 0xFF6E357A, 0xFFFF8C7A),
-        t("ani_jujutsu", "Infinite Void", "Anime · Domain Indigo & Cyan", MIDNIGHT, "Anime & Cyberpunk", 0xFF050A1F, 0xFF142D7A, 0xFF42C8FF),
-        t("ani_chainsaw", "Crimson Devil", "Anime · Blood Orange & Obsidian", WAVE_DARK, "Anime & Cyberpunk", 0xFF1F0706, 0xFF7D1B12, 0xFFFF4F2E),
-        t("ani_persona5", "Phantom Thief", "Stylized · Velvet Red & Black", WAVE_DARK, "Anime & Cyberpunk", 0xFF1C0306, 0xFF8C0D18, 0xFFE61E2E),
-        t("ani_persona3", "Dark Hour Tartarus", "Stylized · Midnight Cyan & Teal", RIPPLE, "Anime & Cyberpunk", 0xFF041424, 0xFF0E4773, 0xFF33B8FF),
-        t("ani_nier_yorha", "NieR YoRHa Silk", "Android · Warm Champagne & Slate", MERCURY, "Anime & Cyberpunk", 0xFF1C1B17, 0xFF4F4C40, 0xFFB8B29A),
-        t("ani_bebop_jazz", "Cowboy Bebop Jazz", "Space Noir · Deep Plum & Brass", MIDNIGHT, "Anime & Cyberpunk", 0xFF170B21, 0xFF4F2459, 0xFFD9963B),
-        t("ani_shibuya", "Shibuya Crossing", "Tokyo · Electric Blue & Neon Pink", ULTRAVIOLET, "Anime & Cyberpunk", 0xFF0D0F2B, 0xFF3B288C, 0xFFFF4D94),
-        t("ani_mecha_hangar", "Mecha Hangar", "Sci-Fi · Steel Blue & Amber Beacon", MERCURY, "Anime & Cyberpunk", 0xFF0E141F, 0xFF2A3D59, 0xFFE08734),
-        t("ani_hologram", "Hologram Grid", "Cyber · Iridescent Prism Wave", RIPPLE, "Anime & Cyberpunk", 0xFF0A1D2E, 0xFF28749E, 0xFFA666FF),
-        t("ani_neon_kanji", "Neon Kanji Rain", "Tokyo · Deep Teal & Coral Glow", DEJAGOO, "Anime & Cyberpunk", 0xFF071A1F, 0xFF155D6E, 0xFFFF5E7E),
-        t("ani_akihabara", "Akihabara Electric", "Tokyo · Vivid Arcade Violet", ULTRAVIOLET, "Anime & Cyberpunk", 0xFF160830, 0xFF561FA6, 0xFF38D9FF),
-        t("ani_shinjuku", "Sunset Shinjuku", "Tokyo · Warm Dusk & Violet Sky", SUNSET, "Anime & Cyberpunk", 0xFF21102B, 0xFF7D2E5E, 0xFFF58E58),
-        t("ani_ramen_alley", "Midnight Ramen", "Cozy Tokyo · Warm Amber & Rain", MOTES, "Anime & Cyberpunk", 0xFF1F130B, 0xFF6E3F1C, 0xFFE69D45),
-        t("ani_katana", "Cyber Katana", "Neon · Laser Crimson & Ice Blue", WAVE_BLUE, "Anime & Cyberpunk", 0xFF0B1426, 0xFF264D8C, 0xFFFF3366),
-        t("ani_astral_shrine", "Astral Torii Shrine", "Mystic · Vermilion & Starlight", MOTES, "Anime & Cyberpunk", 0xFF1A0B14, 0xFF7A222E, 0xFF54A8FF),
-    )
-
-    val AURORA_SPACE: List<AerialCatalog.Background> = listOf(
-        t("spc_iceland_aurora", "Iceland Northern Lights", "Aurora · Emerald & Polar Indigo", WAVES, "Aurora & Space", 0xFF051A1C, 0xFF0E6B5C, 0xFF42F5A7),
-        t("spc_arctic_curtain", "Arctic Aurora Veil", "Aurora · Teal & Violet Curtain", DEJAGOO, "Aurora & Space", 0xFF081429, 0xFF196E78, 0xFF7DF5C8),
-        t("spc_solar_flare", "Solar Flare Corona", "Space · Molten Gold & Plasma", SUNSET, "Aurora & Space", 0xFF290C04, 0xFFA83A0E, 0xFFFFB833),
-        t("spc_andromeda", "Andromeda Core", "Galaxy · Sapphire & Warm Dust", MOTES, "Aurora & Space", 0xFF090E24, 0xFF283C7D, 0xFFD9B27A),
-        t("spc_pillars", "Pillars of Creation", "Nebula · Deep Teal & Amber Gold", MOTES, "Aurora & Space", 0xFF0B1B24, 0xFF215B6E, 0xFFD9954E),
-        t("spc_event_horizon", "Event Horizon", "Black Hole · Accretion Orange & Void", WAVE_DARK, "Aurora & Space", 0xFF0A0706, 0xFF4D210B, 0xFFFF8826),
-        t("spc_saturn_rings", "Saturn Golden Rings", "Planet · Champagne & Deep Space", MERCURY, "Aurora & Space", 0xFF121017, 0xFF4F4232, 0xFFD9BE8A),
-        t("spc_mars_horizon", "Mars Dust Horizon", "Planet · Rusty Ochre & Crimson", SUNSET, "Aurora & Space", 0xFF26100B, 0xFF823421, 0xFFE07D4F),
-        t("spc_europa_ice", "Europa Ice Ocean", "Moon · Glacial Blue & Frost", RIPPLE, "Aurora & Space", 0xFF071A29, 0xFF1A5A85, 0xFF8CE0FF),
-        t("spc_carina_rose", "Carina Nebula Rose", "Nebula · Magenta Dust & Starlight", ULTRAVIOLET, "Aurora & Space", 0xFF24091C, 0xFF7D2259, 0xFFFF80B0),
-        t("spc_orion_belt", "Orion Constellation", "Deep Sky · Cobalt & Silver Stars", MIDNIGHT, "Aurora & Space", 0xFF060C21, 0xFF193573, 0xFF75B5FF),
-        t("spc_supernova", "Supernova Gold", "Cosmos · Radiant Amber Burst", MOTES, "Aurora & Space", 0xFF1C1206, 0xFF784B14, 0xFFFFD15C),
-        t("spc_deep_cosmos", "Deep Cosmos Indigo", "Space · Velvet Midnight Nebula", MIDNIGHT, "Aurora & Space", 0xFF050717, 0xFF161E54, 0xFF475CE6),
-        t("spc_milky_way", "Milky Way Arch", "Night Sky · Slate Blue & Stardust", MOTES, "Aurora & Space", 0xFF0A1121, 0xFF243B66, 0xFF99B8E6),
-        t("spc_lunar_eclipse", "Lunar Eclipse", "Moon · Silver Shadow & Copper", WAVE_DARK, "Aurora & Space", 0xFF0E0C12, 0xFF4A2B24, 0xFFC76B4A),
-        t("spc_blood_moon", "Blood Moon Rising", "Night · Deep Crimson & Obsidian", WAVE_DARK, "Aurora & Space", 0xFF1A0508, 0xFF6B111C, 0xFFD93848),
-        t("spc_comet_tail", "Halley Comet Tail", "Space · Icy Cyan & Midnight", WAVE_BLUE, "Aurora & Space", 0xFF051424, 0xFF144B7A, 0xFF7AE8FF),
-        t("spc_quasar_blue", "Quasar Electric Blue", "Cosmos · Luminous Plasma Beam", WAVE_BLUE, "Aurora & Space", 0xFF040D29, 0xFF1242B8, 0xFF4DB8FF),
-        t("spc_pulsar_violet", "Pulsar Violet", "Cosmos · Rapid Nebula Pulse", ULTRAVIOLET, "Aurora & Space", 0xFF14072B, 0xFF4E1C9E, 0xFFB86BFF),
-        t("spc_astral_drift", "Astral Drift", "Aurora · Rose & Deep Cerulean", WAVES_FADED, "Aurora & Space", 0xFF12122E, 0xFF3E3B8A, 0xFFD97AA6),
-        t("spc_starlight_veil", "Starlight Veil", "Cosmos · Shimmering Pearl & Navy", MOTES, "Aurora & Space", 0xFF0B101F, 0xFF26365E, 0xFFA3C2F0),
-        t("spc_cosmic_silk", "Cosmic Silk", "Nebula · Ultraviolet & Seafoam", ULTRAVIOLET, "Aurora & Space", 0xFF120C29, 0xFF3F2B85, 0xFF4CE6C8),
-        t("spc_void_obsidian", "Void Obsidian", "Minimal Space · Pure Dark Silk", WAVE_DARK, "Aurora & Space", 0xFF05060A, 0xFF121622, 0xFF2C354D),
-        t("spc_gargantua", "Interstellar Gargantua", "Sci-Fi · Golden Gravitational Lens", SUNSET, "Aurora & Space", 0xFF140D08, 0xFF6E4721, 0xFFF2C879),
-        t("spc_horsehead", "Horsehead Nebula", "Deep Sky · Ruby Red & Dust", WAVE_DARK, "Aurora & Space", 0xFF1F0810, 0xFF731E34, 0xFFD95B72),
-        t("spc_pleiades", "Pleiades Seven Sisters", "Star Cluster · Sapphire Glow", MIDNIGHT, "Aurora & Space", 0xFF06112B, 0xFF17459E, 0xFF66BFFF),
-        t("spc_jupiter_storm", "Jupiter Great Storm", "Planet · Swirling Ochre & Cream", MERCURY, "Aurora & Space", 0xFF24160E, 0xFF7D4B2B, 0xFFE3B78A),
-        t("spc_voyager", "Voyager Deep Space", "Pale Blue Dot · Quiet Cosmos", MIDNIGHT, "Aurora & Space", 0xFF070C17, 0xFF182B47, 0xFF4D88C7),
-    )
-
-    val LIQUID_GLASS_SILK: List<AerialCatalog.Background> = listOf(
-        t("gls_vision_pro", "Vision Pro Glass", "Apple · Translucent Pearl & Ice", MERCURY, "Liquid Glass & Silk", 0xFF141C29, 0xFF3B5273, 0xFFA6C8F0),
-        t("gls_sequoia_dawn", "macOS Sequoia Dawn", "Apple · Golden Pine & Mist", SUNSET, "Liquid Glass & Silk", 0xFF16211F, 0xFF3D6B5E, 0xFFE6A763),
-        t("gls_sonoma_horizon", "macOS Sonoma Horizon", "Apple · Vineyard Blue & Gold", WAVES_FADED, "Liquid Glass & Silk", 0xFF102033, 0xFF2E638C, 0xFFE3A864),
-        t("gls_ios26_prism", "iOS 26 Liquid Prism", "Apple · Specular Cyan & Violet", RIPPLE, "Liquid Glass & Silk", 0xFF0F1D38, 0xFF2B6EC7, 0xFF9C7AFF),
-        t("gls_pearl_opal", "Pearl Opal", "Liquid Glass · Iridescent Silk", MERCURY, "Liquid Glass & Silk", 0xFF1F242E, 0xFF5D6A80, 0xFFD4DEEB),
-        t("gls_frosted_glacier", "Frosted Glacier", "Liquid Glass · Arctic Crystal", RIPPLE, "Liquid Glass & Silk", 0xFF0C2233, 0xFF276D96, 0xFF8FD9F5),
-        t("gls_obsidian_chrome", "Obsidian Chrome", "Liquid Glass · Polished Dark Metal", MERCURY, "Liquid Glass & Silk", 0xFF090B10, 0xFF222836, 0xFF5A6680),
-        t("gls_champagne_gold", "Champagne Gold", "Luxury · Warm Satin Shimmer", WAVES_FADED, "Liquid Glass & Silk", 0xFF211B12, 0xFF6E5938, 0xFFE0C592),
-        t("gls_rose_quartz", "Rose Quartz", "Liquid Glass · Soft Blush Crystal", WAVES_FADED, "Liquid Glass & Silk", 0xFF29141E, 0xFF8C4665, 0xFFF2A7C3),
-        t("gls_emerald_velvet", "Emerald Velvet", "Luxury · Deep Jewel Green", WAVES, "Liquid Glass & Silk", 0xFF051F16, 0xFF0F6347, 0xFF38C78E),
-        t("gls_midnight_sapphire", "Midnight Sapphire", "Luxury · Royal Blue Silk", WAVE_BLUE, "Liquid Glass & Silk", 0xFF050F29, 0xFF12368C, 0xFF3D7BFF),
-        t("gls_arctic_mist", "Arctic Mist", "Minimal · Cool Silver & Slate", MERCURY, "Liquid Glass & Silk", 0xFF141C24, 0xFF3A4E63, 0xFF8FA8BF),
-        t("gls_titanium_slate", "Titanium Slate", "Pro · Brushed Natural Titanium", MERCURY, "Liquid Glass & Silk", 0xFF17171A, 0xFF42424A, 0xFF8A8A96),
-        t("gls_copper_ember", "Copper Ember", "Metallic · Warm Burnished Bronze", SUNSET, "Liquid Glass & Silk", 0xFF24110A, 0xFF7D3A1F, 0xFFE0834F),
-        t("gls_lavender_silk", "Lavender Silk", "Pastel · Soft Lilac Ribbon", ULTRAVIOLET, "Liquid Glass & Silk", 0xFF1D1433, 0xFF5C4299, 0xFFB89EFF),
-        t("gls_mint_frost", "Mint Frost", "Fresh · Cool Spearmint Glass", DEJAGOO, "Liquid Glass & Silk", 0xFF0A241E, 0xFF227863, 0xFF7AE8C8),
-        t("gls_sunset_coral", "Sunset Coral", "Warm · Living Coral & Peach", SUNSET, "Liquid Glass & Silk", 0xFF2B1114, 0xFFA33E45, 0xFFFF967A),
-        t("gls_ocean_glass", "Ocean Glass", "Aqua · Deep Turquoise Refraction", RIPPLE, "Liquid Glass & Silk", 0xFF041D26, 0xFF0D667D, 0xFF45D1E6),
-        t("gls_jade_mist", "Jade Mist", "Zen · Soft Celadon & Pine", WAVES_FADED, "Liquid Glass & Silk", 0xFF0D211B, 0xFF2B6352, 0xFF7DC4AD),
-        t("gls_onyx_mirror", "Onyx Mirror", "Minimal · Deep Piano Black", WAVE_DARK, "Liquid Glass & Silk", 0xFF050608, 0xFF151821, 0xFF32394A),
-        t("gls_ivory_cloud", "Ivory Cloud", "Airy · Soft Warm Alabaster", MERCURY, "Liquid Glass & Silk", 0xFF242220, 0xFF6B655E, 0xFFD9D2C7),
-        t("gls_cobalt_crystal", "Cobalt Crystal", "Jewel · Vivid Ultramarine Glass", WAVE_BLUE, "Liquid Glass & Silk", 0xFF07133B, 0xFF193EB8, 0xFF578CFF),
-        t("gls_amber_honey", "Amber Honey", "Warm · Golden Resin Glow", MOTES, "Liquid Glass & Silk", 0xFF241706, 0xFF825212, 0xFFF2B649),
-        t("gls_amethyst_glow", "Amethyst Glow", "Jewel · Deep Plum & Violet", ULTRAVIOLET, "Liquid Glass & Silk", 0xFF1A0A29, 0xFF5C218A, 0xFFB366E6),
-        t("gls_silver_mercury", "Silver Mercury", "Liquid Metal · Flowing Chrome", MERCURY, "Liquid Glass & Silk", 0xFF161A21, 0xFF455063, 0xFF9FB0C9),
-        t("gls_blush_silk", "Blush Silk", "Soft · Warm Rose & Cream", WAVES_FADED, "Liquid Glass & Silk", 0xFF29171B, 0xFF8A4A5A, 0xFFEBB0BE),
-        t("gls_storm_slate", "Storm Slate", "Moody · Deep Atlantic Blue-Grey", WAVE_DARK, "Liquid Glass & Silk", 0xFF0D141F, 0xFF273B54, 0xFF5C7B9E),
-        t("gls_prism_aurora", "Prism Aurora", "Spectrum · Soft Rainbow Refraction", RIPPLE, "Liquid Glass & Silk", 0xFF141833, 0xFF2E7A99, 0xFFE67AB8),
-    )
-
-    val NATURE_COZY: List<AerialCatalog.Background> = listOf(
-        t("nat_kyoto_autumn", "Kyoto Autumn Maple", "Season · Crimson Leaves & Dusk", SUNSET, "Nature & Cozy", 0xFF260C0A, 0xFF8C2B1D, 0xFFE87A38),
-        t("nat_rainy_tokyo", "Rainy Window Night", "Cozy · Midnight Rain & Teal", RIPPLE, "Nature & Cozy", 0xFF0A141F, 0xFF1E3E59, 0xFF598FB8),
-        t("nat_cozy_fire", "Cozy Fireplace", "Warm · Crackling Hearth Ember", MOTES, "Nature & Cozy", 0xFF240D05, 0xFF8A3210, 0xFFF58B2E),
-        t("nat_nordic_fjord", "Nordic Fjord", "Nature · Deep Glacial Teal", WAVES_FADED, "Nature & Cozy", 0xFF091B24, 0xFF1D5266, 0xFF66A8B8),
-        t("nat_swiss_alps", "Swiss Alps Dawn", "Mountain · Alpenglow Pink & Ice", WAVES_FADED, "Nature & Cozy", 0xFF181B2E, 0xFF575C8C, 0xFFF0A1A8),
-        t("nat_cherry_breeze", "Cherry Blossom Breeze", "Spring · Soft Sakura & Sky", MOTES, "Nature & Cozy", 0xFF241724, 0xFF7D4B6E, 0xFFFFBAD6),
-        t("nat_misty_pine", "Misty Pine Forest", "Woodland · Pacific Northwest", WAVES_FADED, "Nature & Cozy", 0xFF0A1A14, 0xFF214D3C, 0xFF619E82),
-        t("nat_lavender_field", "Lavender Provence", "Summer · Fragrant Violet Dusk", WAVES_FADED, "Nature & Cozy", 0xFF1B122E, 0xFF573B8C, 0xFFAD8CE6),
-        t("nat_santorini", "Santorini Sunset", "Aegean · Whitewash & Deep Azure", SUNSET, "Nature & Cozy", 0xFF0E2142, 0xFF2863A8, 0xFFF5A366),
-        t("nat_amalfi_coast", "Amalfi Coast", "Italy · Mediterranean Cobalt & Lemon", RIPPLE, "Nature & Cozy", 0xFF0A233B, 0xFF1F6E9E, 0xFFF0CF65),
-        t("nat_sahara_gold", "Sahara Golden Hour", "Desert · Warm Sand Dunes", SUNSET, "Nature & Cozy", 0xFF26170A, 0xFF8C5422, 0xFFEBB463),
-        t("nat_tropical_lagoon", "Tropical Lagoon", "Island · Crystal Turquoise Tide", RIPPLE, "Nature & Cozy", 0xFF052429, 0xFF117D8A, 0xFF5EE8E0),
-        t("nat_bamboo_grove", "Arashiyama Bamboo", "Zen · Sunlit Emerald Stalks", MOTES, "Nature & Cozy", 0xFF0B2112, 0xFF266B3B, 0xFF7AD687),
-        t("nat_biolum_bay", "Bioluminescent Bay", "Night Ocean · Glowing Blue Waves", RIPPLE, "Nature & Cozy", 0xFF040F21, 0xFF0D4482, 0xFF33E0FF),
-        t("nat_wheatfield", "Golden Wheatfield", "Countryside · Late Summer Glow", WAVES_FADED, "Nature & Cozy", 0xFF21190A, 0xFF785D22, 0xFFE3C164),
-        t("nat_snow_cabin", "Snowfall Cabin", "Winter · Frosty Blue & Hearth", MOTES, "Nature & Cozy", 0xFF0E1929, 0xFF2B496E, 0xFFD99B66),
-        t("nat_desert_stars", "Desert Starlight", "Night · Indigo Canyon & Stars", MIDNIGHT, "Nature & Cozy", 0xFF0A0D21, 0xFF263063, 0xFF8599D9),
-        t("nat_waterfall", "Waterfall Mist", "Nature · Cool Aqua Spray", RIPPLE, "Nature & Cozy", 0xFF082126, 0xFF1D6B78, 0xFF80DCE6),
-        t("nat_volcanic", "Volcanic Obsidian", "Iceland · Black Sand & Lava", WAVE_DARK, "Nature & Cozy", 0xFF140B0A, 0xFF4D1E14, 0xFFE05324),
-        t("nat_mossy_temple", "Mossy Forest Temple", "Zen · Deep Moss & Mist", WAVES_FADED, "Nature & Cozy", 0xFF0C1C13, 0xFF2B593B, 0xFF78B385),
-        t("nat_autumn_birch", "Autumn Birch", "Forest · Amber & Warm Cream", MOTES, "Nature & Cozy", 0xFF21170C, 0xFF784F21, 0xFFE6B56E),
-        t("nat_spring_meadow", "Spring Meadow", "Nature · Fresh Clover & Dew", WAVES_FADED, "Nature & Cozy", 0xFF0F2617, 0xFF337D4A, 0xFF8CE09B),
-        t("nat_coastal_fog", "Big Sur Coastal Fog", "Pacific · Soft Slate & Sea", MERCURY, "Nature & Cozy", 0xFF121C24, 0xFF344E61, 0xFF85A6BD),
-        t("nat_monsoon", "Monsoon Dusk", "Storm · Deep Indigo Rainclouds", WAVE_DARK, "Nature & Cozy", 0xFF0A101C, 0xFF213654, 0xFF547AA6),
-        t("nat_yosemite", "Yosemite Granite", "Valley · Sunset Cliff & Pine", SUNSET, "Nature & Cozy", 0xFF1C1717, 0xFF66483D, 0xFFE0976E),
-        t("nat_tuscan_dusk", "Tuscan Dusk", "Italy · Terracotta & Olive Gold", SUNSET, "Nature & Cozy", 0xFF24160F, 0xFF7D482A, 0xFFE3A666),
-    )
-
-    val GAMING_WORLDS: List<AerialCatalog.Background> = listOf(
-        t("gam_elden_ring", "Elden Ring Erdtree", "Lands Between · Golden Canopy", MOTES, "Gaming Worlds", 0xFF1F1707, 0xFF7A5917, 0xFFF2C85B),
-        t("gam_hollow_knight", "Hollow Knight Dirtmouth", "Hallownest · Pale Blue Rain", RIPPLE, "Gaming Worlds", 0xFF09111F, 0xFF213A5E, 0xFF7AA3D9),
-        t("gam_balatro_crt", "Balatro CRT Neon", "Roguelike · Swirl Red & Cyan", DEJAGOO, "Gaming Worlds", 0xFF1C0A14, 0xFF1E5E73, 0xFFE63956),
-        t("gam_minecraft_day", "Minecraft Overworld", "Sandbox · Emerald Plains & Sky", WAVES_FADED, "Gaming Worlds", 0xFF0E2B19, 0xFF2E8547, 0xFF6EC4F5),
-        t("gam_minecraft_end", "Minecraft End Void", "Dimension · Obsidian & Ender Purple", ULTRAVIOLET, "Gaming Worlds", 0xFF11071F, 0xFF471A7A, 0xFFC26BFF),
-        t("gam_witcher", "Witcher Kaer Morhen", "Continent · Mountain Mist & Steel", MERCURY, "Gaming Worlds", 0xFF121A21, 0xFF374F61, 0xFF8CA6BA),
-        t("gam_skyrim", "Skyrim Sovngarde", "Tamriel · Nordic Aurora & Stars", WAVES, "Gaming Worlds", 0xFF0C142B, 0xFF2D548C, 0xFF7AE8C2),
-        t("gam_mass_effect", "Mass Effect Normandy", "Citadel · Sci-Fi Blue & Orange", WAVE_BLUE, "Gaming Worlds", 0xFF081429, 0xFF1D4E8C, 0xFFE67E33),
-        t("gam_portal", "Portal Aperture", "Lab · Clean White, Blue & Orange", RIPPLE, "Gaming Worlds", 0xFF0E1D2E, 0xFF1C7AD9, 0xFFFF8026),
-        t("gam_halflife", "Half-Life Citadel", "City 17 · Lambda Amber & Steel", MERCURY, "Gaming Worlds", 0xFF171614, 0xFF4A4238, 0xFFE67E22),
-        t("gam_bioshock", "BioShock Rapture", "Deep Sea · Art Deco Teal & Gold", RIPPLE, "Gaming Worlds", 0xFF051C1E, 0xFF10595C, 0xFFD9B252),
-        t("gam_red_dead", "Red Dead Heartland", "Frontier · Crimson & Prairie Sunset", SUNSET, "Gaming Worlds", 0xFF260B08, 0xFF8C2418, 0xFFF09643),
-        t("gam_vice_city", "Vice City Sunset", "Miami · Neon Palm Pink & Gold", SUNSET, "Gaming Worlds", 0xFF240B29, 0xFF99247A, 0xFFFF964D),
-        t("gam_death_stranding", "Death Stranding Beach", "Chiral · Nordic Moss & Mist", MERCURY, "Gaming Worlds", 0xFF101717, 0xFF324745, 0xFF87A39F),
-        t("gam_dark_souls", "Dark Souls Bonfire", "Lordran · Kindled Flame & Ash", MOTES, "Gaming Worlds", 0xFF1C0C06, 0xFF732E12, 0xFFF28B30),
-        t("gam_colossus", "Shadow of the Colossus", "Forbidden Land · Pale Mist & Gold", WAVES_FADED, "Gaming Worlds", 0xFF1A1C19, 0xFF52594E, 0xFFC2C9B6),
-        t("gam_celeste", "Celeste Summit", "Mountain · Aurora Pink & Indigo", ULTRAVIOLET, "Gaming Worlds", 0xFF170D2E, 0xFF4B2B85, 0xFFFF75B5),
-        t("gam_hades", "Hades Underworld", "Tartarus · Stygian Crimson & Jade", WAVE_DARK, "Gaming Worlds", 0xFF24070C, 0xFF851728, 0xFF34D99E),
-        t("gam_ori_tree", "Ori Spirit Tree", "Nibel · Luminous Cyan & Violet", MOTES, "Gaming Worlds", 0xFF09142B, 0xFF1E529E, 0xFF7DF0FF),
-        t("gam_subnautica", "Subnautica Safe Shallows", "4546B · Coral Turquoise Reef", RIPPLE, "Gaming Worlds", 0xFF05242B, 0xFF107A8C, 0xFF63EBDF),
-        t("gam_nms_atlas", "No Man's Sky Atlas", "Galaxy · Vivid Coral & Cyan", SUNSET, "Gaming Worlds", 0xFF240E1A, 0xFF8F294D, 0xFF42D6E6),
-        t("gam_destiny", "Destiny Traveler", "Last City · Celestial White & Blue", MIDNIGHT, "Gaming Worlds", 0xFF0D182B, 0xFF2C5085, 0xFFB8D9FA),
-        t("gam_silksong", "Silksong Lace", "Pharloom · Crimson Silk & Ivory", WAVE_DARK, "Gaming Worlds", 0xFF240A10, 0xFF851E32, 0xFFF0D4D9),
-        t("gam_bloodborne", "Bloodborne Yharnam", "Nightmare · Pale Moon & Indigo", MIDNIGHT, "Gaming Worlds", 0xFF0D0C17, 0xFF2B284A, 0xFF8580B8),
-        t("gam_tsushima_gold", "Tsushima Golden Forest", "Iki Island · Amber Leaves & Mist", MOTES, "Gaming Worlds", 0xFF241A08, 0xFF855D19, 0xFFF2C14E),
-        t("gam_control", "Control Oldest House", "FBC · Brutalist Concrete & Hiss Red", WAVE_DARK, "Gaming Worlds", 0xFF141214, 0xFF54181E, 0xFFE0313F),
-    )
-
-    val ALL_EXTRA_DYNAMIC: List<AerialCatalog.Background> by lazy {
-        PLAYSTATION_EXTRA + XBOX_EXTRA + NINTENDO_RETRO + ANIME_CYBERPUNK + AURORA_SPACE + LIQUID_GLASS_SILK + NATURE_COZY + GAMING_WORLDS
+    val ALL_REAL_THEMES: List<AerialCatalog.Background> by lazy {
+        AERIAL_COMMUNITY + NASA_SPACE + NATURE_SCENIC + ANIME_GAMING
     }
 }

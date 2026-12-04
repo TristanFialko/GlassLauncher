@@ -145,9 +145,6 @@ class TvOsSettingsView(
     private fun requestThemeThumb(item: AerialCatalog.Background): android.graphics.Bitmap? {
         thumbCache.get(item.id)?.let { return it }
         loadBundledThumbSync(item.id)?.let { return it }
-        DynamicThemePacks.baseThumbIdForUrl(item.videoUrl)?.let { baseId ->
-            loadBundledThumbSync(baseId)?.let { return it }
-        }
         val url = item.videoUrl ?: return null
         if (!thumbLoading.add(item.id)) return null
         thumbPool.execute {
@@ -781,7 +778,7 @@ class TvOsSettingsView(
         title.color = Color.WHITE; title.textSize = 44f
         canvas.drawText("Wallpapers & Dynamic Themes", W / 2f, 92f, title)
         subTitle.color = Color.argb((210 * p).toInt(), 228, 236, 248)
-        canvas.drawText("350+ Aerials, Console, Anime, Space, Liquid Glass, Nature & Gaming Themes · Live preview updates automatically.", W / 2f, 134f, subTitle)
+        canvas.drawText("350+ Real Live-Video Themes (Apple Aerials, NASA Space, Scenic, Anime & Console) · Live preview updates automatically.", W / 2f, 134f, subTitle)
 
         // Left category rail (scrollable for all 12 theme collections)
         val cats = AerialCatalog.CATEGORIES

@@ -25,14 +25,12 @@ object AerialCatalog {
         "Earth",
         "Landscape",
         "Underwater",
+        "Aerial Community",
+        "NASA Space & Aurora",
+        "Nature & Scenic",
+        "Anime & Gaming",
         "PlayStation Themes",
         "Xbox Themes",
-        "Nintendo & Retro",
-        "Anime & Cyberpunk",
-        "Aurora & Space",
-        "Liquid Glass & Silk",
-        "Nature & Cozy",
-        "Gaming Worlds",
     )
 
     private const val PSX_WAVE_BLUE =
@@ -96,14 +94,12 @@ object AerialCatalog {
     }
 
     fun byCategory(category: String): List<Background> = when (category) {
-        "PlayStation Themes" -> PLAYSTATION_THEMES + DynamicThemePacks.PLAYSTATION_EXTRA
-        "Xbox Themes" -> XBOX_THEMES + DynamicThemePacks.XBOX_EXTRA
-        "Nintendo & Retro" -> DynamicThemePacks.NINTENDO_RETRO
-        "Anime & Cyberpunk" -> DynamicThemePacks.ANIME_CYBERPUNK
-        "Aurora & Space" -> DynamicThemePacks.AURORA_SPACE
-        "Liquid Glass & Silk" -> DynamicThemePacks.LIQUID_GLASS_SILK
-        "Nature & Cozy" -> DynamicThemePacks.NATURE_COZY
-        "Gaming Worlds" -> DynamicThemePacks.GAMING_WORLDS
+        "PlayStation Themes" -> PLAYSTATION_THEMES
+        "Xbox Themes" -> XBOX_THEMES
+        "Aerial Community" -> DynamicThemePacks.AERIAL_COMMUNITY
+        "NASA Space & Aurora" -> DynamicThemePacks.NASA_SPACE
+        "Nature & Scenic" -> DynamicThemePacks.NATURE_SCENIC
+        "Anime & Gaming" -> DynamicThemePacks.ANIME_GAMING
         else -> ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
     }
 
@@ -319,7 +315,7 @@ object AerialCatalog {
     fun byId(id: String?): Background =
         PLAYSTATION_THEMES.firstOrNull { it.id == id }
             ?: XBOX_THEMES.firstOrNull { it.id == id }
-            ?: DynamicThemePacks.ALL_EXTRA_DYNAMIC.firstOrNull { it.id == id }
+            ?: DynamicThemePacks.ALL_REAL_THEMES.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.videoUrl != null }
             ?: ambient
