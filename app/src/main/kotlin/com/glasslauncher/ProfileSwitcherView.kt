@@ -43,15 +43,15 @@ class ProfileSwitcherView(
         isFocusableInTouchMode = true
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(9, 248, 250, 255)
-        blurAmount = .08f
-        saturation = 130f
-        displacementScale = 16f
-        bevelWidth = 18f
-        refractionHeight = 34f
+        glassTint = Color.argb(18, 10, 14, 24)
+        blurAmount = .26f
+        saturation = 132f
+        displacementScale = 14f
+        bevelWidth = 14f
+        refractionHeight = 28f
         enableCompatibleRefraction()
         enableDynamicBackground = false
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         enablePressEffect = false
         enableSensorHighlight = false
@@ -149,11 +149,16 @@ class ProfileSwitcherView(
             val activeProfile = !add && profiles[i] == active
             val r = if (focused) 66f else 60f
 
-            fill.color = if (add) (if (dark) 0x45FFFFFF else 0x2E000000) else {
+            fill.color = if (add) (if (dark) 0x52FFFFFF else 0x36000000) else {
                 val base = AVATAR_COLORS[i % AVATAR_COLORS.size]
-                Color.argb(if (focused) 206 else 162, Color.red(base), Color.green(base), Color.blue(base))
+                Color.argb(if (focused) 224 else 182, Color.red(base), Color.green(base), Color.blue(base))
             }
             canvas.drawCircle(cx, cy, r, fill)
+            if (add) {
+                stroke.strokeWidth = 1.6f
+                stroke.color = if (dark) 0x88FFFFFF.toInt() else 0x55000000
+                canvas.drawCircle(cx, cy, r, stroke)
+            }
 
             if (focused) {
                 stroke.strokeWidth = 2.2f

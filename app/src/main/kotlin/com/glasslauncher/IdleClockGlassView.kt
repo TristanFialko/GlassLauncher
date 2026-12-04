@@ -59,7 +59,7 @@ internal class IdleClockGlassView(
         backdropSource = aerialBackdrop
         enableDynamicBackground = false
         enableOptimizedCapture = true
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         enablePressEffect = false
         enableSensorHighlight = false

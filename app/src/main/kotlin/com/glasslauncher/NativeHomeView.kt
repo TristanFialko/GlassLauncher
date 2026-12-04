@@ -888,8 +888,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (layer) c.saveLayerAlpha(0f, 0f, W, H, (255 * uiFade).toInt())
                 drawHero(c)
                 drawSidebar(c)
-                if (!profileSwitcherOpen && ccMix < .015f) drawHead(c)
-                drawRowsMasked(c, if (searchMix > 0f) (255 * (1f - .5f * searchMix)).toInt() else 255)   // searchopen #stage .5
+                if (!profileSwitcherOpen && ccMix < .015f && searchMix < .015f) drawHead(c)
+                val rowsAlpha = ((1f - ccMix * 1.5f).coerceIn(0f, 1f) * (1f - .5f * searchMix) * 255f).toInt()
+                if (rowsAlpha > 2) drawRowsMasked(c, rowsAlpha)
                 if (ccMix > 0f) cc.draw(c, ccMix)
                 if (toastLayer == null) drawToast(c)
                 if (layer) c.restore()
@@ -1143,14 +1144,16 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         var art = (if (night) artDark else artLight)[ri][ci]
         if (art == null) art = (if (night) artLight else artDark)[ri][ci]
         val logo = if (night) cardLogoDark[ri][ci] ?: cardLogoLight[ri][ci] else cardLogoLight[ri][ci] ?: cardLogoDark[ri][ci]
+        val banner = cardBanner[ri][ci]
         if (art == null) art = logo ?: cardIcon[ri][ci]
         if (card.placeholder) drawPlaceholder(c, card, x, y)
         else if (art != null && !card.useAppIcon) c.drawBitmap(art, x, y, pBmp)
         else if (card.action.isNotEmpty()) drawActionCard(c, card, x, y, night)
-        else if (card.useAppIcon) drawUnifiedAppCard(c, ri, ci, x, y, night, logo ?: cardIcon[ri][ci], f)
+        else if (logo != null) drawUnifiedAppCard(c, ri, ci, x, y, night, logo, f)
+        else if (banner != null) drawPackageBanner(c, banner, card, x, y, night)
         else {
-            // Missing packages use the same app-surface treatment as discovered icons, never a raw single-letter box.
-            drawUnifiedAppCard(c, ri, ci, x, y, night, logo ?: cardIcon[ri][ci], f)
+            // Clean single-surface 16:9 Liquid Glass card with centered app mark.
+            drawUnifiedAppCard(c, ri, ci, x, y, night, cardIcon[ri][ci], f)
         }
         if (f > 0f) {
             r.set(x, y, x + TILE_W, y + TILE_H)
@@ -1169,31 +1172,24 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     /** Full-bleed, rounded 16:9 artwork from the installed Android TV app's banner metadata. */
     private fun drawPackageBanner(c: Canvas, banner: Bitmap, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean) {
-        c.drawBitmap(banner, x, y, pBmp)
         r.set(x, y, x + TILE_W, y + TILE_H)
-        pFill.shader = null
-        pFill.color = Color.argb(if (night) 20 else 12, 0, 0, 0)
-        if (!night) pFill.color = Color.argb(10, 255, 255, 255)
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        pFill.color = Color.argb(if (night) 18 else 12, Color.red(card.accent), Color.green(card.accent), Color.blue(card.accent))
-        r.inset(2f, 2f); c.drawRoundRect(r, TILE_R - 2f, TILE_R - 2f, pFill); r.inset(-2f, -2f)
+        c.drawBitmap(banner, null, r, pBmp)
         pStroke.shader = null; pStroke.strokeWidth = 1f
-        pStroke.color = if (night) 0x42FFFFFF else 0x35FFFFFF
+        pStroke.color = if (night) 0x45FFFFFF else 0x38FFFFFF
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
     }
 
-    /** App icons are presented as contained marks on the same coherent 16:9 surfaces as the supplied branded cards. */
+    /** App icons are presented as contained marks on a single clean 16:9 Liquid Glass surface (no nested box). */
     private fun drawUnifiedAppCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, night: Boolean, icon: Bitmap?, focus: Float) {
         r.set(x, y, x + TILE_W, y + TILE_H)
         pFill.shader = if (night) appCardDark[ri][ci] else appCardLight[ri][ci]
-        pFill.alpha = if (focus > .01f) 74 else 150
+        pFill.alpha = if (focus > .01f) 110 else 168
         c.drawRoundRect(r, TILE_R, TILE_R, pFill); pFill.shader = null; pFill.alpha = 255
-        val accent = cfg.rows[ri].cards[ci].accent
-        pFill.color = Color.argb(if (focus > .01f) 20 else if (night) 42 else 30, Color.red(accent), Color.green(accent), Color.blue(accent))
-        r.set(x + 18f, y + 14f, x + TILE_W - 18f, y + TILE_H - 14f)
-        c.drawRoundRect(r, TILE_R - 6f, TILE_R - 6f, pFill)
+        pStroke.shader = null; pStroke.strokeWidth = 1f
+        pStroke.color = if (night) 0x38FFFFFF else 0x4DFFFFFF
+        c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
         if (icon != null) {
-            val size = minOf(TILE_H * .72f, TILE_W * .42f)
+            val size = minOf(TILE_H * .68f, TILE_W * .40f)
             val px = (stickTiltX * 7f - navTiltX * 5f * navTiltMix) * focus
             val py = (stickTiltY * 5f + navTiltY * 4f * navTiltMix) * focus
             r.set(x + (TILE_W - size) / 2f + px, y + (TILE_H - size) / 2f + py,

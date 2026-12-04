@@ -60,13 +60,13 @@ class TvOsSettingsView(
         enableCompatibleRefraction(classicAberration = .10f, modernDispersion = .04f)
         enableDynamicBackground = false
         enableOptimizedCapture = true
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         enablePressEffect = false
         enableSensorHighlight = false
-        blurAmount = .16f
-        saturation = 102f
-        glassTint = Color.argb(204, 15, 20, 30)
+        blurAmount = .20f
+        saturation = 104f
+        glassTint = Color.argb(226, 12, 16, 24)
         displacementScale = 16f
         bevelWidth = 8f
         refractionHeight = 14f
@@ -236,7 +236,7 @@ class TvOsSettingsView(
         }
 
         rect.set(0f, 0f, W, H)
-        fill.color = if (dark) Color.argb((202 * p).toInt(), 14, 18, 27) else Color.argb((210 * p).toInt(), 235, 240, 247)
+        fill.color = if (dark) Color.argb((232 * p).toInt(), 12, 16, 24) else Color.argb((238 * p).toInt(), 238, 242, 248)
         canvas.drawRect(rect, fill)
 
         // Material stays a high-opacity dark frost; content and selection remain crisp above it.
@@ -246,16 +246,16 @@ class TvOsSettingsView(
         canvas.scale(sc, sc, W / 2f, H / 2f)
 
         val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        title.color = Color.argb((178 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+        title.color = Color.argb((210 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
         canvas.drawText(if (pane == 0) "Settings" else CATEGORIES[category], W / 2f, 108f, title)
 
         // Left: Large Liquid Glass Emblem Squircle (matches tvOS reference)
         rect.set(220f, 290f, 680f, 750f)
-        fill.color = if (dark) Color.argb((46 * p).toInt(), 255, 255, 255) else Color.argb((170 * p).toInt(), 255, 255, 255)
+        fill.color = if (dark) Color.argb((28 * p).toInt(), 255, 255, 255) else Color.argb((195 * p).toInt(), 255, 255, 255)
         canvas.drawRoundRect(rect, 92f, 92f, fill)
-        stroke.color = if (dark) Color.argb((84 * p).toInt(), 255, 255, 255) else Color.argb((52 * p).toInt(), 0, 0, 0)
+        stroke.color = if (dark) Color.argb((72 * p).toInt(), 255, 255, 255) else Color.argb((48 * p).toInt(), 0, 0, 0)
         canvas.drawRoundRect(rect, 92f, 92f, stroke)
-        drawCategoryIcon(canvas, category, rect.centerX(), rect.centerY(), 112f, if (dark) 0xCCFFFFFF.toInt() else 0xFF2B384A.toInt(), p)
+        drawCategoryIcon(canvas, category, rect.centerX(), rect.centerY(), 112f, if (dark) 0xE6FFFFFF.toInt() else 0xFF2B384A.toInt(), p)
 
         // Right: Floating capsule pills
         val rx = 890f
@@ -267,16 +267,14 @@ class TvOsSettingsView(
                 val y = startY + i * step
                 rect.set(rx, y, rx + rw, y + 72f)
                 val focused = i == category
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((142 * p).toInt(), 255, 255, 255) else Color.argb((218 * p).toInt(), 255, 255, 255)
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((34 * p).toInt(), 255, 255, 255) else Color.argb((218 * p).toInt(), 255, 255, 255)
                 canvas.drawRoundRect(rect, 36f, 36f, fill)
-                if (focused) {
-                    stroke.color = Color.argb((200 * p).toInt(), 255, 255, 255)
-                    canvas.drawRoundRect(rect, 36f, 36f, stroke)
-                }
+                stroke.color = if (focused) Color.argb((220 * p).toInt(), 255, 255, 255) else Color.argb((44 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 36f, 36f, stroke)
                 val rowInk = if (focused) 0xFF171B24.toInt() else ink
                 body.color = rowInk
                 canvas.drawText(CATEGORIES[i], rx + 36f, y + 46f, body)
-                chev.color = if (focused) 0xFF536071.toInt() else Color.argb((140 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+                chev.color = if (focused) 0xFF536071.toInt() else Color.argb((150 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
                 canvas.drawText("›", rx + rw - 32f, y + 47f, chev)
             }
         } else {
@@ -287,8 +285,10 @@ class TvOsSettingsView(
                 val y = startY + i * step
                 rect.set(rx, y, rx + rw, y + 80f)
                 val focused = i == option
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((148 * p).toInt(), 255, 255, 255) else Color.argb((222 * p).toInt(), 255, 255, 255)
+                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((34 * p).toInt(), 255, 255, 255) else Color.argb((222 * p).toInt(), 255, 255, 255)
                 canvas.drawRoundRect(rect, 40f, 40f, fill)
+                stroke.color = if (focused) Color.argb((220 * p).toInt(), 255, 255, 255) else Color.argb((44 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 40f, 40f, stroke)
                 val rowInk = if (focused) 0xFF171B24.toInt() else ink
                 body.color = rowInk
                 canvas.drawText(opts[i], rx + 36f, y + 50f, body)

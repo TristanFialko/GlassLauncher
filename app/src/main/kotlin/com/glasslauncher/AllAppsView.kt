@@ -109,12 +109,12 @@ class AllAppsView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(8, 248, 250, 255)
-        blurAmount = .10f; saturation = 128f; displacementScale = 16f
-        bevelWidth = 20f; refractionHeight = 38f
+        glassTint = Color.argb(96, 10, 14, 24)
+        blurAmount = .14f; saturation = 122f; displacementScale = 16f
+        bevelWidth = 20f; refractionHeight = 36f
         enableCompatibleRefraction()
         enableDynamicBackground = false
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         enablePressEffect = false; enableSensorHighlight = false
     }

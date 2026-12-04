@@ -195,7 +195,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             videoView = bgVideo
             val heroVideo = android.view.TextureView(this).apply {
                 alpha = 0f
-                visibility = View.GONE
+                visibility = View.VISIBLE
                 surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
                         heroVideoSurface = android.view.Surface(st)
@@ -223,7 +223,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val movingBackdropProvider: () -> Boolean = {
                 v.videoActive || heroVideo.visibility == View.VISIBLE && heroVideo.alpha > .01f
             }
-            val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider)
+            val overlayOpenProvider: () -> Boolean = {
+                s.isOpen || drawer.isOpen() || settingsScreen.isOpen() || profileScreen.isOpen() || storeScreen.isOpen()
+            }
+            val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider, overlayOpenProvider)
             v.glassSurfaceSync = { glassSurfaceLayer.sync() }
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
@@ -339,7 +342,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 else -> null
             }
             if (pkg != null && pkg in snap && k.useAppIcon) requestDashboardLogos(view, ri, ci, pkg, k.name)
-            ui.post { view.cardIcon[ri][ci] = bm; view.cardBanner[ri][ci] = null; view.invalidate() }
+            ui.post { view.cardIcon[ri][ci] = bm; view.invalidate() }
         }
     }
 
@@ -835,10 +838,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         storeView?.show(home.dark, installed.keys)
+        home.invalidate()
     }
 
     private fun closeStore() {
         storeView?.visibility = View.GONE
+        view?.invalidate()
         view?.requestFocus()
     }
 
@@ -913,7 +918,6 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         heroGeneration++
         heroVideoView?.animate()?.cancel()
         heroVideoView?.alpha = 0f
-        heroVideoView?.visibility = View.GONE
         view?.setHeroTrailerActive(false)
         val old = heroPlayer
         heroPlayer = null
@@ -1119,10 +1123,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
         drawer.show(home.dark)
+        home.invalidate()
     }
 
     private fun closeAllApps() {
         allApps?.visibility = View.GONE
+        view?.invalidate()
         view?.requestFocus()
     }
 

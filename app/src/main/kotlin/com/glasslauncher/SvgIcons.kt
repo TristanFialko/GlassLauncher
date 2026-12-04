@@ -36,7 +36,11 @@ object SvgIcons {
         "slider.horizontal.3" to listOf(s("M3 6h18M3 12h18M3 18h18"), s(circle(8f, 6f, 2f), true), s(circle(16f, 12f, 2f), true), s(circle(10f, 18f, 2f), true)),
         "wifi" to WIFI.map { s(it) } + s(circle(12f, 19.5f, 1.2f), true),
         "wifi.slash" to WIFI.map { s(it) } + s(circle(12f, 19.5f, 1.2f), true) + s("M3 3l18 18"),
-        "ethernet" to listOf(s(rect(3f, 8f, 18f, 12f, 2.5f)), s("M7 3v5M12 3v5M17 3v5")),
+        "ethernet" to listOf(
+            s(circle(12f, 12f, 8.8f)),
+            s(ellipse(12f, 12f, 4.2f, 8.8f)),
+            s("M3.5 9.2h17M3.5 14.8h17"),
+        ),
         "speaker.wave.2.fill" to listOf(s("M3 9h4l5-4v14l-5-4H3z", true), s("M15 9a4 4 0 0 1 0 6"), s("M17.5 6.5a8 8 0 0 1 0 11")),
         "moon.fill" to listOf(s("M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z", true)),
         "sun.max.fill" to listOf(s(circle(12f, 12f, 3.2f), true), s("M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42")),
@@ -89,7 +93,10 @@ object SvgIcons {
             val commands = try { normalize(parse(pathData), bounds) } catch (_: Throwable) { continue }
             val shape = listOf(Shape(commands, fill = true))
             val aliases = row.optJSONArray("aliases") ?: JSONArray()
-            for (j in 0 until aliases.length()) aliases.optString(j).takeIf { it.isNotBlank() }?.let { merged[it] = shape }
+            for (j in 0 until aliases.length()) {
+                val alias = aliases.optString(j)
+                if (alias.isNotBlank() && alias != "ethernet") merged[alias] = shape
+            }
         }
         ICONS = merged
     }

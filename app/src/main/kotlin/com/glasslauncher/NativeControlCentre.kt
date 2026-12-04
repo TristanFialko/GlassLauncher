@@ -194,11 +194,24 @@ class NativeControlCentre(private val home: NativeHomeView) {
         val y = INSET
         c.save()
         c.translate(x, y)
-        // Floating Control Centre controls sit directly over the active wallpaper.
+        // Floating Control Centre header matches tvOS 27: time on left, CC switch badge + profile avatar on right.
         val hy = 72f
-        text.textAlign = Paint.Align.RIGHT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
-        text.textSize = 40f
-        c.drawText(home.ccTime, PW - 32f, hy + 13f, text)
+        text.textAlign = Paint.Align.LEFT; text.typeface = semi; text.color = Color.WHITE; text.alpha = (255 * mix).toInt()
+        text.textSize = 38f
+        c.drawText(home.ccTime, GRID_X + 12f, hy + 13f, text)
+        val badgeCx = PW - 122f
+        val avatarCx = PW - 58f
+        fill.color = Color.argb((74 * mix).toInt(), 255, 255, 255)
+        c.drawCircle(badgeCx, hy, 26f, fill)
+        stroke.strokeWidth = 1.4f; stroke.color = Color.argb((120 * mix).toInt(), 255, 255, 255)
+        c.drawCircle(badgeCx, hy, 26f, stroke)
+        NativeIcons.controlCentre(c, badgeCx, hy, 14f, Color.WHITE, mix)
+        fill.color = Color.argb((235 * mix).toInt(), 148, 183, 216)
+        c.drawCircle(avatarCx, hy, 26f, fill)
+        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 20f
+        text.color = Color.argb((255 * mix).toInt(), 22, 32, 44)
+        c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
+        text.textAlign = Paint.Align.LEFT
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),
@@ -222,9 +235,13 @@ class NativeControlCentre(private val home: NativeHomeView) {
         val radius = when (cls) { BIG -> 56f; WIDE -> h / 2f; else -> tw / 2f }
         r.set(tx, y, tx + tw, y + h)
         // The shape and refraction come from a LiquidGlassView behind this sharp content pass.
+        if (cls == MINI && f > .01f) {
+            fill.color = Color.argb((235 * a * f).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, radius, radius, fill)
+        }
         if (f > .01f) {
             stroke.strokeWidth = 2.2f
-            stroke.color = Color.argb((190 * a * f).toInt(), 255, 255, 255)
+            stroke.color = Color.argb((205 * a * f).toInt(), 255, 255, 255)
             c.drawRoundRect(r, radius, radius, stroke)
         }
 

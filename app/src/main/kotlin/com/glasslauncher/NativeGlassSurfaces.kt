@@ -15,20 +15,23 @@ internal class NativeGlassSurfaces(
     private val home: NativeHomeView,
     private val backdropProvider: () -> View,
     private val movingBackdrop: () -> Boolean,
+    private val overlayOpen: () -> Boolean = { false },
 ) : FrameLayout(context) {
     private val status = glassView()
-    private val sidebar = glassView()
+    private val sidebarCollapsed = glassView()
+    private val sidebarExpanded = glassView()
     private val topDock = glassView()
     private val lowerDock = glassView()
     private val focusedCard = glassView().apply { enableDynamicBackground = false }
     private val controlTiles = Array(CcLogic.COUNT) { glassView().apply { enableDynamicBackground = false } }
-    private val allSurfaces = listOf(status, sidebar, topDock, lowerDock, focusedCard) + controlTiles
+    private val controlSelected = BooleanArray(CcLogic.COUNT)
+    private val allSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard) + controlTiles
     private data class Shape(val width: Int, val height: Int, val radius: Int)
     private val shapes = IdentityHashMap<LiquidGlassView, Shape>()
     private var captureSource: View? = null
     private var surfaceScale = 0f
     private var refreshIndex = 0
-    private val movingThrottler = GlassBackdropThrottler(this, movingBackdrop, 180L) {
+    private val movingThrottler = GlassBackdropThrottler(this, movingBackdrop, 200L) {
         for (step in allSurfaces.indices) {
             val index = (refreshIndex + step) % allSurfaces.size
             val surface = allSurfaces[index]
@@ -45,15 +48,13 @@ internal class NativeGlassSurfaces(
         clipToPadding = false
         setBackgroundColor(Color.TRANSPARENT)
         allSurfaces.forEach { addView(it, LayoutParams(1, 1)) }
-        sidebar.pivotX = 0f
-        sidebar.pivotY = 0f
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     private fun glassView() = LiquidGlassView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(12, 247, 250, 255)
+        glassTint = Color.argb(14, 247, 250, 255)
         enableBackdropBlur = true
         enableCompatibleRefraction(classicAberration = .28f, modernDispersion = .12f)
         displacementScale = 22f
@@ -67,7 +68,7 @@ internal class NativeGlassSurfaces(
         enableSensorHighlight = false
         enableDynamicBackground = false
         enableOptimizedCapture = true
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         elevation = 0f
         isClickable = false
@@ -87,11 +88,21 @@ internal class NativeGlassSurfaces(
         surfaceScale = scale
         val sizes = IdentityHashMap<LiquidGlassView, Pair<Float, Float>>().apply {
             put(status, 198f to 84f)
-            put(sidebar, 258f to 354f)
+            put(sidebarCollapsed, 78f to 354f)
+            put(sidebarExpanded, 258f to 354f)
             put(topDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(lowerDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(focusedCard, NativeHomeView.TILE_W to NativeHomeView.TILE_H)
-        controlTiles.forEachIndexed { i, v -> put(v, CcLogic.tileW(i) to CcLogic.tileH(i)) }
+            controlTiles.forEachIndexed { i, v ->
+                val tw = CcLogic.tileW(i)
+                val th = CcLogic.tileH(i)
+                if (i >= CcLogic.T_CTRL) {
+                    val side = minOf(tw, th)
+                    put(v, side to side)
+                } else {
+                    put(v, tw to th)
+                }
+            }
         }
         sizes.forEach { (v, size) ->
             val params = v.layoutParams as LayoutParams
@@ -107,39 +118,47 @@ internal class NativeGlassSurfaces(
         ensureGeometry()
         val source = backdropProvider()
         if (captureSource !== source) bindBackdrop(source)
-        val scale = width / NativeHomeView.W
         val ccProgress = home.glassControlProgress().coerceIn(0f, 1f)
-        val hasMovingSurfaces = !home.idleMode && (ccProgress > .01f || home.zone == 0 || home.zone == 1)
-        movingThrottler.setActive(movingBackdrop() && hasMovingSurfaces)
-        if (home.idleMode) {
+        if (home.idleMode || overlayOpen() || home.glassProfileOpen()) {
+            movingThrottler.setActive(false)
             allSurfaces.forEach(::hide)
             return
         }
+        val hasMovingSurfaces = ccProgress > .01f || home.zone == 0 || home.zone == 1 || home.zone == 2
+        movingThrottler.setActive(movingBackdrop() && hasMovingSurfaces)
 
         val ccShowing = ccProgress > .01f
-        if (ccShowing || home.glassProfileOpen()) hide(status)
+        if (ccShowing) hide(status)
         else place(status, RectF(1680f, 32f, 1878f, 116f), 42f)
 
         val scroll = home.glassScrollOffset()
-        val sidebarAlpha = (1f - scroll * 2.5f).coerceIn(0f, 1f)
-        if (sidebarAlpha < .02f) hide(sidebar) else {
+        val sidebarAlpha = ((1f - scroll * 2.5f) * (1f - ccProgress * 1.6f)).coerceIn(0f, 1f)
+        if (sidebarAlpha < .02f || ccShowing) {
+            hide(sidebarCollapsed)
+            hide(sidebarExpanded)
+        } else {
             val expanded = home.zone == 1
             val left = 36f - (1f - sidebarAlpha) * 60f
-            val w = if (expanded) 258f else 78f
-            place(sidebar, RectF(left, 248f, left + 258f, 602f), if (expanded) 44f else 39f, sidebarAlpha)
-            sidebar.scaleX = if (expanded) 1f else 78f / 258f
+            if (expanded) {
+                hide(sidebarCollapsed)
+                place(sidebarExpanded, RectF(left, 248f, left + 258f, 602f), 44f, sidebarAlpha)
+            } else {
+                hide(sidebarExpanded)
+                place(sidebarCollapsed, RectF(left, 248f, left + 78f, 602f), 39f, sidebarAlpha)
+            }
         }
 
+        val dockAlpha = (1f - ccProgress * 1.5f).coerceIn(0f, 1f)
         for (row in 0..1) {
             val visible = home.glassVisibleCardIndices(row)
             val surface = if (row == 0) topDock else lowerDock
-            if (visible.isEmpty()) { hide(surface); continue }
+            if (visible.isEmpty() || dockAlpha < .02f) { hide(surface); continue }
             val dockWidth = NativeHomeView.DOCK_W
             val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll + row * (NativeHomeView.DOCK_H + NativeHomeView.ROW_GAP)
-            place(surface, RectF((NativeHomeView.W - dockWidth) / 2f, y, (NativeHomeView.W + dockWidth) / 2f, y + NativeHomeView.DOCK_H), NativeHomeView.DOCK_R)
+            place(surface, RectF((NativeHomeView.W - dockWidth) / 2f, y, (NativeHomeView.W + dockWidth) / 2f, y + NativeHomeView.DOCK_H), NativeHomeView.DOCK_R, dockAlpha)
         }
 
-        if (home.zone == 0) {
+        if (home.zone == 0 && dockAlpha > .02f) {
             val row = home.vpos.coerceIn(0, 1)
             val visible = home.glassVisibleCardIndices(row)
             val position = visible.indexOf(home.col[row])
@@ -147,9 +166,9 @@ internal class NativeGlassSurfaces(
                 val x = (NativeHomeView.W - visible.size * NativeHomeView.TILE_W - (visible.size - 1) * NativeHomeView.GAP) / 2f + position * (NativeHomeView.TILE_W + NativeHomeView.GAP)
                 val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll + row * (NativeHomeView.DOCK_H + NativeHomeView.ROW_GAP) + 1f + NativeHomeView.PAD_Y
                 val focus = home.glassFocusAmount()
-                place(focusedCard, RectF(x, y, x + NativeHomeView.TILE_W, y + NativeHomeView.TILE_H), NativeHomeView.TILE_R, focus)
+                place(focusedCard, RectF(x, y, x + NativeHomeView.TILE_W, y + NativeHomeView.TILE_H), NativeHomeView.TILE_R, focus * dockAlpha)
                 val zoom = 1f + .08f * focus
-                focusedCard.scaleX = zoom; focusedCard.scaleY = zoom
+                if (focusedCard.scaleX != zoom) { focusedCard.scaleX = zoom; focusedCard.scaleY = zoom }
             } else hide(focusedCard)
         } else hide(focusedCard)
 
@@ -158,20 +177,26 @@ internal class NativeGlassSurfaces(
                 (1f - ccProgress) * (NativeControlCentre.PW + NativeControlCentre.INSET + 60f)
             val panelY = NativeControlCentre.INSET
             for (i in 0 until CcLogic.COUNT) {
-                val tileX = panelX + NativeControlCentre.GRID_X + CcLogic.tileX(i)
+                val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)
+                val mini = i >= CcLogic.T_CTRL
+                val tileW = if (mini) minOf(rawW, rawH) else rawW
+                val tileH = if (mini) tileW else rawH
+                val tileX = panelX + NativeControlCentre.GRID_X + CcLogic.tileX(i) + if (mini) (rawW - tileW) / 2f else 0f
                 val tileY = panelY + NativeControlCentre.GRID_TOP + CcLogic.tileY(i)
-                val tileW = CcLogic.tileW(i); val tileH = CcLogic.tileH(i)
-                val radius = if (i == CcLogic.T_POWER) 56f else if (i >= CcLogic.T_CTRL) minOf(tileW, tileH) / 2f else tileH / 2f
+                val radius = if (i == CcLogic.T_POWER) 56f else tileH / 2f
                 val selected = i == home.cc.sel
-                val focus = if (selected) home.cc.selAmt.coerceIn(.35f, 1f) else .68f
+                val focus = if (selected) home.cc.selAmt.coerceIn(.35f, 1f) else .82f
                 val lens = controlTiles[i]
                 place(lens, RectF(tileX, tileY, tileX + tileW, tileY + tileH), radius, ccProgress * focus)
-                val lift = if (selected) .018f + .032f * home.cc.selAmt.coerceIn(0f, 1f) else 0f
-                lens.scaleX = 1f + lift
-                lens.scaleY = 1f + lift
-                lens.glassTint = if (selected) Color.argb(30, 255, 255, 255) else Color.argb(12, 247, 250, 255)
-                lens.bevelWidth = if (selected) 30f else 24f
-                lens.refractionHeight = if (selected) 72f else 54f
+                val lift = if (selected) .018f + .026f * home.cc.selAmt.coerceIn(0f, 1f) else 0f
+                val targetScale = 1f + lift
+                if (lens.scaleX != targetScale) { lens.scaleX = targetScale; lens.scaleY = targetScale }
+                if (controlSelected[i] != selected) {
+                    controlSelected[i] = selected
+                    lens.glassTint = if (selected) Color.argb(38, 255, 255, 255) else Color.argb(14, 247, 250, 255)
+                    lens.bevelWidth = if (selected) 28f else 22f
+                    lens.refractionHeight = if (selected) 66f else 50f
+                }
             }
         }
     }
@@ -179,10 +204,13 @@ internal class NativeGlassSurfaces(
     private fun place(view: LiquidGlassView, rect: RectF, radius: Float, alpha: Float = 1f) {
         if (alpha <= .01f) { hide(view); return }
         val scale = width / NativeHomeView.W
-        view.translationX = rect.left * scale
-        view.translationY = rect.top * scale
-        view.alpha = alpha.coerceIn(0f, 1f)
-        view.visibility = View.VISIBLE
+        val tx = rect.left * scale
+        val ty = rect.top * scale
+        val clampedAlpha = alpha.coerceIn(0f, 1f)
+        if (view.translationX != tx) view.translationX = tx
+        if (view.translationY != ty) view.translationY = ty
+        if (view.alpha != clampedAlpha) view.alpha = clampedAlpha
+        if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
         val shape = Shape((rect.width() * scale).toInt(), (rect.height() * scale).toInt(), (radius * scale).toInt())
         if (shapes[view] != shape) {
             view.setPrimaryShape(RectF(0f, 0f, shape.width.toFloat(), shape.height.toFloat()), radius * scale)

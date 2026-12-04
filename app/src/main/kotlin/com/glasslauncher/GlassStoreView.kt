@@ -116,12 +116,12 @@ class GlassStoreView(
         isFocusableInTouchMode = true
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(8, 248, 250, 255)
-        blurAmount = .10f; saturation = 128f; displacementScale = 16f
-        bevelWidth = 20f; refractionHeight = 38f
+        glassTint = Color.argb(122, 10, 14, 24)
+        blurAmount = .18f; saturation = 118f; displacementScale = 16f
+        bevelWidth = 20f; refractionHeight = 36f
         enableCompatibleRefraction()
         enableDynamicBackground = false
-        downsampleScale = 3
+        downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f
         enablePressEffect = false; enableSensorHighlight = false
     }
@@ -178,8 +178,6 @@ class GlassStoreView(
                     val hex = o.optString("color", "#2684FF")
                     val col = try { Color.parseColor(hex) } catch (_: Exception) { 0xFF2684FF.toInt() }
                     val repo = o.optString("repo")
-                    val owner = repo.substringBefore("/", "")
-                    val fallbackIcon = if (owner.isNotEmpty()) "https://github.com/$owner.png?size=128" else ""
                     loaded.add(
                         Item(
                             name = o.optString("name"),
@@ -190,16 +188,17 @@ class GlassStoreView(
                             repo = repo,
                             apkMatch = o.optString("apkMatch", ".apk"),
                             url = o.optString("url"),
-                            iconUrl = o.optString("iconUrl", fallbackIcon),
+                            iconUrl = o.optString("iconUrl", ""),
                         )
                     )
                 }
             } catch (_: Exception) {
             }
             loaded.add(0, Item(
-                name = "Google Play Store", category = "Google Play", packageId = "", accent = 0xFF168B52.toInt(),
+                name = "Google Play Store", category = "Google Play", packageId = "com.android.vending", accent = 0xFF168B52.toInt(),
                 desc = "Browse and install apps from the Play Store on this TV",
                 repo = "", apkMatch = "", url = "market://home",
+                iconUrl = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-play.png",
             ))
             allItems = loaded
         }

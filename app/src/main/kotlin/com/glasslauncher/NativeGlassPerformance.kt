@@ -6,6 +6,8 @@ import android.view.View
 import com.example.liquidglass.LiquidGlassView
 
 /** Keep the library's refractive effect available on the VIP7802's classic API 24–32 renderer. */
+internal fun recommendedGlassDownsample(): Int = if (Build.VERSION.SDK_INT >= 33) 3 else 4
+
 internal fun LiquidGlassView.enableCompatibleRefraction(
     classicAberration: Float = .32f,
     modernDispersion: Float = .14f,
