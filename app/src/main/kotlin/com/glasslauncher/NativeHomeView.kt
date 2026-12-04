@@ -1256,83 +1256,71 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
     }
 
-    private fun blendColor(a: Int, b: Int, t: Float): Int {
-        val inv = 1f - t
-        return Color.rgb(
-            (Color.red(a) * inv + Color.red(b) * t).toInt().coerceIn(0, 255),
-            (Color.green(a) * inv + Color.green(b) * t).toInt().coerceIn(0, 255),
-            (Color.blue(a) * inv + Color.blue(b) * t).toInt().coerceIn(0, 255),
-        )
+    private fun cleanBannerTitle(raw: String): String = when (raw.trim()) {
+        "Google Play Store" -> "Play Store"
+        "Google Play Games" -> "Play Games"
+        "Google Play Movies & TV" -> "Play Movies"
+        "Android TV Settings" -> "Settings"
+        else -> raw.trim()
     }
 
-    /** On-the-fly 16:9 Apple tvOS hero banner generator using homarr-labs/dashboard-icons or native app mark + brand gradient. */
+    /** On-the-fly 16:9 Orpheon-style obsidian/clean banner card: centered [Logo Mark] + [Bold Wordmark] lockup. */
     private fun drawUnifiedAppCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, night: Boolean, icon: Bitmap?, focus: Float) {
         val card = cfg.rows[ri].cards[ci]
-        val brand = if (card.accent != 0) card.accent else 0xFF2B4C7E.toInt()
-        val cDeep = blendColor(brand, 0xFF0A0E17.toInt(), 0.72f)
-        val cMid = blendColor(brand, 0xFF141B29.toInt(), 0.42f)
-        val cGlow = blendColor(brand, Color.WHITE, 0.18f)
-
         r.set(x, y, x + TILE_W, y + TILE_H)
-        // 1. Rich full-bleed 16:9 brand studio gradient
-        pFill.shader = LinearGradient(x, y, x + TILE_W, y + TILE_H, intArrayOf(cDeep, cMid, cDeep), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        pFill.alpha = 248
+        // Clean, rich matte obsidian surface (identical to Orpheon's native 16:9 tile)
+        pFill.shader = null
+        pFill.color = if (night) 0xFF0C0E13.toInt() else 0xFFF7F9FC.toInt()
+        pFill.alpha = 255
         c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        // 2. Ambient radial brand bloom behind the app mark
-        pFill.shader = android.graphics.RadialGradient(x + TILE_W * 0.30f, y + TILE_H * 0.50f, TILE_W * 0.62f, Color.argb(128, Color.red(cGlow), Color.green(cGlow), Color.blue(cGlow)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        // 3. Subtle Apple tvOS top glass specular highlight
-        pFill.shader = LinearGradient(x, y, x, y + TILE_H * 0.52f, Color.argb(44, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        pFill.shader = null; pFill.alpha = 255
-
-        pStroke.shader = null; pStroke.strokeWidth = 1.2f
-        pStroke.color = if (night) 0x48FFFFFF else 0x55FFFFFF
+        // Very subtle 1px edge hairline
+        pStroke.shader = null; pStroke.strokeWidth = 1f
+        pStroke.color = if (night) 0x26FFFFFF else 0x22000000
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
 
-        val px = (stickTiltX * 7f - navTiltX * 5f * navTiltMix) * focus
-        val py = (stickTiltY * 5f + navTiltY * 4f * navTiltMix) * focus
-        val label = card.name.ifBlank { labels[ri][ci] }
+        val px = (stickTiltX * 6f - navTiltX * 4f * navTiltMix) * focus
+        val py = (stickTiltY * 4f + navTiltY * 3f * navTiltMix) * focus
+        val label = cleanBannerTitle(card.name.ifBlank { labels[ri][ci] })
 
         if (icon != null && !icon.isRecycled) {
             val aspect = icon.width.toFloat() / icon.height.coerceAtLeast(1).toFloat()
             if (aspect > 1.38f) {
-                // Wide wordmark logo from dashboard-icons — center full-width
-                val maxW = TILE_W * 0.72f
-                val maxH = TILE_H * 0.58f
+                val maxW = TILE_W * 0.74f
+                val maxH = TILE_H * 0.60f
                 val drawW = minOf(maxW, maxH * aspect)
                 val drawH = drawW / aspect
                 r.set(x + (TILE_W - drawW) / 2f + px, y + (TILE_H - drawH) / 2f + py,
                     x + (TILE_W + drawW) / 2f + px, y + (TILE_H + drawH) / 2f + py)
                 c.drawBitmap(icon, null, r, pBmp)
             } else {
-                // Square mark (dashboard-icons or native icon) -> compose true 16:9 tvOS banner: [Rounded Icon] + [Bold Title]
-                val iconSize = TILE_H * 0.56f
-                val iconX = x + 26f + px
+                // Optically centered [Mark] + [Bold Title] lockup matching Orpheon's exact proportions
+                val iconSize = TILE_H * 0.46f
+                val gap = 14f
+                val maxTotalW = TILE_W - 44f
+                pText.typeface = NativeTypography.bold
+                pText.color = if (night) Color.WHITE else 0xFF141822.toInt()
+                pText.textAlign = Paint.Align.LEFT
+                var ts = 28f
+                pText.textSize = ts
+                while (ts > 19f && (iconSize + gap + pText.measureText(label)) > maxTotalW) {
+                    ts -= 1f
+                    pText.textSize = ts
+                }
+                val shown = if (iconSize + gap + pText.measureText(label) > maxTotalW) label.take(11) + "…" else label
+                val textW = pText.measureText(shown)
+                val totalW = iconSize + gap + textW
+                val startX = x + (TILE_W - totalW) / 2f + px
                 val iconY = y + (TILE_H - iconSize) / 2f + py
-                val iconRect = RectF(iconX, iconY, iconX + iconSize, iconY + iconSize)
+                val iconRect = RectF(startX, iconY, startX + iconSize, iconY + iconSize)
                 c.save()
-                val clipP = Path().apply { addRoundRect(iconRect, 18f, 18f, Path.Direction.CW) }
+                val clipP = Path().apply { addRoundRect(iconRect, 14f, 14f, Path.Direction.CW) }
                 c.clipPath(clipP)
                 c.drawBitmap(icon, null, iconRect, pBmp)
                 c.restore()
 
-                // Crisp Apple tvOS wordmark beside the icon
-                val textX = iconRect.right + 18f
-                val availW = (x + TILE_W - 20f) - textX
-                pText.typeface = NativeTypography.bold
-                pText.color = Color.WHITE
-                pText.textAlign = Paint.Align.LEFT
-                var ts = 24f
-                pText.textSize = ts
-                while (ts > 17f && pText.measureText(label) > availW) {
-                    ts -= 1.5f
-                    pText.textSize = ts
-                }
-                val shown = if (pText.measureText(label) > availW) label.take(12) + "…" else label
                 val fm = pText.fontMetrics
-                val baseY = y + TILE_H / 2f - (fm.ascent + fm.descent) / 2f + py * 0.7f
-                c.drawText(shown, textX, baseY, pText)
+                val baseY = y + TILE_H / 2f - (fm.ascent + fm.descent) / 2f + py * 0.8f
+                c.drawText(shown, iconRect.right + gap, baseY, pText)
             }
         }
     }
