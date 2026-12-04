@@ -1256,22 +1256,84 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
     }
 
-    /** App icons are presented as contained marks on a single clean 16:9 Liquid Glass surface (no nested box). */
+    private fun blendColor(a: Int, b: Int, t: Float): Int {
+        val inv = 1f - t
+        return Color.rgb(
+            (Color.red(a) * inv + Color.red(b) * t).toInt().coerceIn(0, 255),
+            (Color.green(a) * inv + Color.green(b) * t).toInt().coerceIn(0, 255),
+            (Color.blue(a) * inv + Color.blue(b) * t).toInt().coerceIn(0, 255),
+        )
+    }
+
+    /** On-the-fly 16:9 Apple tvOS hero banner generator using homarr-labs/dashboard-icons or native app mark + brand gradient. */
     private fun drawUnifiedAppCard(c: Canvas, ri: Int, ci: Int, x: Float, y: Float, night: Boolean, icon: Bitmap?, focus: Float) {
+        val card = cfg.rows[ri].cards[ci]
+        val brand = if (card.accent != 0) card.accent else 0xFF2B4C7E.toInt()
+        val cDeep = blendColor(brand, 0xFF0A0E17.toInt(), 0.72f)
+        val cMid = blendColor(brand, 0xFF141B29.toInt(), 0.42f)
+        val cGlow = blendColor(brand, Color.WHITE, 0.18f)
+
         r.set(x, y, x + TILE_W, y + TILE_H)
-        pFill.shader = if (night) appCardDark[ri][ci] else appCardLight[ri][ci]
-        pFill.alpha = if (focus > .01f) 110 else 168
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill); pFill.shader = null; pFill.alpha = 255
-        pStroke.shader = null; pStroke.strokeWidth = 1f
-        pStroke.color = if (night) 0x38FFFFFF else 0x4DFFFFFF
+        // 1. Rich full-bleed 16:9 brand studio gradient
+        pFill.shader = LinearGradient(x, y, x + TILE_W, y + TILE_H, intArrayOf(cDeep, cMid, cDeep), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        pFill.alpha = 248
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        // 2. Ambient radial brand bloom behind the app mark
+        pFill.shader = android.graphics.RadialGradient(x + TILE_W * 0.30f, y + TILE_H * 0.50f, TILE_W * 0.62f, Color.argb(128, Color.red(cGlow), Color.green(cGlow), Color.blue(cGlow)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        // 3. Subtle Apple tvOS top glass specular highlight
+        pFill.shader = LinearGradient(x, y, x, y + TILE_H * 0.52f, Color.argb(44, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = null; pFill.alpha = 255
+
+        pStroke.shader = null; pStroke.strokeWidth = 1.2f
+        pStroke.color = if (night) 0x48FFFFFF else 0x55FFFFFF
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
-        if (icon != null) {
-            val size = minOf(TILE_H * .68f, TILE_W * .40f)
-            val px = (stickTiltX * 7f - navTiltX * 5f * navTiltMix) * focus
-            val py = (stickTiltY * 5f + navTiltY * 4f * navTiltMix) * focus
-            r.set(x + (TILE_W - size) / 2f + px, y + (TILE_H - size) / 2f + py,
-                x + (TILE_W + size) / 2f + px, y + (TILE_H + size) / 2f + py)
-            c.drawBitmap(icon, null, r, pBmp)
+
+        val px = (stickTiltX * 7f - navTiltX * 5f * navTiltMix) * focus
+        val py = (stickTiltY * 5f + navTiltY * 4f * navTiltMix) * focus
+        val label = card.name.ifBlank { labels[ri][ci] }
+
+        if (icon != null && !icon.isRecycled) {
+            val aspect = icon.width.toFloat() / icon.height.coerceAtLeast(1).toFloat()
+            if (aspect > 1.38f) {
+                // Wide wordmark logo from dashboard-icons — center full-width
+                val maxW = TILE_W * 0.72f
+                val maxH = TILE_H * 0.58f
+                val drawW = minOf(maxW, maxH * aspect)
+                val drawH = drawW / aspect
+                r.set(x + (TILE_W - drawW) / 2f + px, y + (TILE_H - drawH) / 2f + py,
+                    x + (TILE_W + drawW) / 2f + px, y + (TILE_H + drawH) / 2f + py)
+                c.drawBitmap(icon, null, r, pBmp)
+            } else {
+                // Square mark (dashboard-icons or native icon) -> compose true 16:9 tvOS banner: [Rounded Icon] + [Bold Title]
+                val iconSize = TILE_H * 0.56f
+                val iconX = x + 26f + px
+                val iconY = y + (TILE_H - iconSize) / 2f + py
+                val iconRect = RectF(iconX, iconY, iconX + iconSize, iconY + iconSize)
+                c.save()
+                val clipP = Path().apply { addRoundRect(iconRect, 18f, 18f, Path.Direction.CW) }
+                c.clipPath(clipP)
+                c.drawBitmap(icon, null, iconRect, pBmp)
+                c.restore()
+
+                // Crisp Apple tvOS wordmark beside the icon
+                val textX = iconRect.right + 18f
+                val availW = (x + TILE_W - 20f) - textX
+                pText.typeface = NativeTypography.bold
+                pText.color = Color.WHITE
+                pText.textAlign = Paint.Align.LEFT
+                var ts = 24f
+                pText.textSize = ts
+                while (ts > 17f && pText.measureText(label) > availW) {
+                    ts -= 1.5f
+                    pText.textSize = ts
+                }
+                val shown = if (pText.measureText(label) > availW) label.take(12) + "…" else label
+                val fm = pText.fontMetrics
+                val baseY = y + TILE_H / 2f - (fm.ascent + fm.descent) / 2f + py * 0.7f
+                c.drawText(shown, textX, baseY, pText)
+            }
         }
     }
 

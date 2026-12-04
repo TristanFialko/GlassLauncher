@@ -329,7 +329,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             initSounds(c)
             ProfileAvatars.init(assets, cacheDir)
             ProfileAvatars.prewarmAll()
-            ui.postDelayed({ StoreAutoUpdater.scheduleCheck(this) { msg -> ui.post { view?.showToast(msg) } } }, 15_000L)
+            ui.postDelayed({ StoreAutoUpdater.scheduleCheck(this, onToast = { msg -> ui.post { view?.showToast(msg) } }) }, 15_000L)
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
             worker.execute { loadAssets(c, v, dark0) }
@@ -428,6 +428,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                         dashboardLogoLoading.remove(requestKey)
                         val current = cfg?.rows?.getOrNull(row)?.cards?.getOrNull(column)
                         if (logo != null && current?.id == packageId && current.name == label) {
+                            current.accent = dominantAccent(logo, current.accent)
                             val dest = if (darkBackground) view.cardLogoDark else view.cardLogoLight
                             dest[row][column]?.let { old -> if (old !== logo && !old.isRecycled) old.recycle() }
                             dest[row][column] = logo

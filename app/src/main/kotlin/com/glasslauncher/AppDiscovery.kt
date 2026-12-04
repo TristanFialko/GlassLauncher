@@ -128,6 +128,8 @@ class AppDiscovery(private val ctx: Context) {
             "amazon-prime" to "amazon-prime-video",
             "google-play-store" to "google-play",
             "play-store" to "google-play",
+            "play-games" to "google-play-games",
+            "google-play-games" to "google-play-games",
             "hbo-max" to "max",
             "apple-tv-plus" to "apple-tv",
             "steam-link" to "steam",

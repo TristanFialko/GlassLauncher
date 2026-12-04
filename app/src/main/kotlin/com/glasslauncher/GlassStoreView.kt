@@ -61,7 +61,7 @@ class GlassStoreView(
         private const val W = NativeHomeView.W
         private const val H = NativeHomeView.H
         private const val COLS = 2
-        private val CATEGORIES = arrayOf("Google Play", "All", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
+        private val CATEGORIES = arrayOf("Google Play", "All", "Updates", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
         private const val ACTION_INSTALL_RESULT = "com.glasslauncher.ACTION_INSTALL_RESULT"
         private const val EXTRA_ITEM_PKG = "glass.install.pkg"
         private const val EXTRA_ITEM_NAME = "glass.install.name"
@@ -303,6 +303,7 @@ class GlassStoreView(
             it.installed = it.packageId.isNotEmpty() && installedPackages.contains(it.packageId)
             if (it.progress < 0) {
                 it.status = when {
+                    StoreAutoUpdater.pendingUpdates.containsKey(it.packageId) -> "Update Ready (${StoreAutoUpdater.pendingUpdates[it.packageId]?.newVersion}) · OK to Update"
                     it.installed -> "Installed · OK to Open"
                     it.url == "market://home" -> "Open Google Play"
                     it.url.startsWith("market://details") -> "Open in Google Play"
@@ -454,6 +455,13 @@ class GlassStoreView(
         visibleItems = when (cat) {
             "Google Play" -> allItems.filter { it.category == "Google Play" || it.url.startsWith("market://") }
             "All" -> allItems
+            "Updates" -> {
+                val ready = allItems.filter { StoreAutoUpdater.pendingUpdates.containsKey(it.packageId) }
+                if (ready.isEmpty()) {
+                    StoreAutoUpdater.scheduleCheck(context, force = true, onDone = { ui.post { refreshItemStatus(allItems, installedPkgs); invalidate() } })
+                }
+                ready
+            }
             "Search" -> searchItems
             else -> allItems.filter { it.category.equals(cat, ignoreCase = true) }
         }
@@ -794,6 +802,16 @@ class GlassStoreView(
 
     private fun activateSelected() {
         val item = visibleItems.getOrNull(selected) ?: return
+        if (item.packageId.isNotEmpty() && StoreAutoUpdater.pendingUpdates.containsKey(item.packageId)) {
+            item.progress = 100
+            item.status = "Installing pre-downloaded update..."
+            invalidate()
+            downloadPool.execute {
+                val ok = StoreAutoUpdater.installPendingNow(context, item.packageId)
+                if (!ok) ui.post { item.progress = -1; item.status = "Update failed"; invalidate() }
+            }
+            return
+        }
         if (item.installed) {
             onClose()
             onLaunch(item.packageId, item.name)
@@ -1047,7 +1065,9 @@ class GlassStoreView(
         var tx = 172f
         val ty = 178f
         for (i in CATEGORIES.indices) {
-            val label = CATEGORIES[i]
+            val baseLabel = CATEGORIES[i]
+            val pendingCount = StoreAutoUpdater.pendingUpdates.size
+            val label = if (baseLabel == "Updates" && pendingCount > 0) "Updates ($pendingCount)" else baseLabel
             val tw = tabPaint.measureText(label) + 42f
             val active = i == catIndex
             rect.set(tx, ty, tx + tw, ty + 42f)
