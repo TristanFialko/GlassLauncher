@@ -995,7 +995,14 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             }
         }
         if (videoActive) {
-            if (idleMix < 1f) c.drawColor(Color.argb((72 * (1f - idleMix)).toInt(), 6, 10, 18))
+            // Subtle color-grade overlay for PlayStation/console themes so every color variant looks distinct over live video.
+            if (ps != null) {
+                pFill.shader = ps; pFill.alpha = (92 * (1f - idleMix * 0.4f)).toInt()
+                c.drawRect(0f, 0f, W, H, pFill)
+                pFill.shader = null; pFill.alpha = 255
+            } else if (idleMix < 1f) {
+                c.drawColor(Color.argb((48 * (1f - idleMix)).toInt(), 6, 10, 18))
+            }
             return
         }
         c.drawColor(0xFF0B0B14.toInt())
@@ -1042,7 +1049,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val sbAlpha = (1f - scroll * 2.5f).coerceIn(0f, 1f) * (1f - dimMix())
         if (sbAlpha <= 0.02f) return
         val sm = sidebarMix.coerceIn(0f, 1f)
-        val left = 36f - (1f - sbAlpha) * 60f; val top = 248f
+        val left = 36f; val top = 248f
         val width = 78f + (258f - 78f) * sm
         c.save()
         for (i in sidebarNames.indices) {

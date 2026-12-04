@@ -47,8 +47,39 @@ class NativeControlCentre(private val home: NativeHomeView) {
     /** 0 = body (tiles or profiles grid), 1 = Control Centre header icon, 2 = Profile header icon. */
     var headerFocus = 0
     var profileTabOpen = false
+    var customiseOpen = false
+    private var customiseSel = 0
     private var profileSel = 0
     private var connectedControllerName: String? = null
+
+    data class CustomModule(val id: String, val label: String, val icon: Int)
+    private val customModules = listOf(
+        CustomModule("ctrl", "Controller", CcIcon.CONTROLLER),
+        CustomModule("access", "Accessibility", CcIcon.ACCESSIBILITY),
+        CustomModule("srch", "Search", CcIcon.SEARCH),
+        CustomModule("settings", "Settings", CcIcon.SETTINGS),
+        CustomModule("all_apps", "All Apps", CcIcon.DEVICE),
+        CustomModule("screensaver", "Screensaver", CcIcon.THEME),
+        CustomModule("soundpack", "Sound Packs", CcIcon.VOLUME),
+        CustomModule("prof", "Profiles", CcIcon.PROFILES),
+    )
+    private val ccPrefs by lazy { home.context.getSharedPreferences("glass_cc_custom", android.content.Context.MODE_PRIVATE) }
+    private val customSlots = arrayOf("ctrl", "access", "srch")
+
+    private fun loadCustomSlots() {
+        val saved = ccPrefs.getString("slots", null)?.split(",")?.filter { it.isNotBlank() }
+        if (saved != null && saved.size == 3) {
+            for (i in 0..2) customSlots[i] = saved[i]
+        }
+        syncCustomSlotIcons()
+    }
+
+    private fun syncCustomSlotIcons() {
+        for (i in 0..2) {
+            val mod = customModules.firstOrNull { it.id == customSlots[i] } ?: customModules[i]
+            tiles[CcLogic.T_CTRL + i] = CcTile("", "", false, mod.icon)
+        }
+    }
     private var tabMix = 0f
     private val tabValue = FloatValueHolder(0f)
     private var tabSpring: SpringAnimation? = null
@@ -176,13 +207,47 @@ class NativeControlCentre(private val home: NativeHomeView) {
 
     // ---------------- input ----------------
     fun open(focus: Int = CcLogic.T_THEME) {
-        isOpen = true; sel = focus; selAmt = 1f; headerFocus = 0; profileTabOpen = false; tabMix = 0f; profileSel = 0
+        isOpen = true; sel = focus; selAmt = 1f; headerFocus = 0; profileTabOpen = false; customiseOpen = false; tabMix = 0f; profileSel = 0
+        loadCustomSlots()
         refreshConnectedController()
         home.host.playOpen()
         home.host.controlCentreAction("open", 0)
     }
 
     fun onKey(code: Int, e: KeyEvent): Boolean {
+        // In-built Control Centre Customisation overlay (no separate menu needed!)
+        if (customiseOpen) {
+            when (code) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X -> {
+                    home.host.playBack(); customiseOpen = false; home.invalidate(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> if (customiseSel >= 2) { customiseSel -= 2; home.host.playNav(); home.invalidate() }
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (customiseSel + 2 <= customModules.lastIndex) { customiseSel += 2; home.host.playNav(); home.invalidate() }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (customiseSel % 2 == 1) { customiseSel--; home.host.playNav(); home.invalidate() }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (customiseSel % 2 == 0 && customiseSel + 1 <= customModules.lastIndex) { customiseSel++; home.host.playNav(); home.invalidate() }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (e.repeatCount == 0) {
+                        val mod = customModules[customiseSel]
+                        val existing = customSlots.indexOf(mod.id)
+                        if (existing >= 0) {
+                            // Rotate slot to next unused module
+                            val fallback = customModules.firstOrNull { it.id !in customSlots } ?: customModules[0]
+                            customSlots[existing] = fallback.id
+                        } else {
+                            // Shift into active 3-slot dock
+                            customSlots[0] = customSlots[1]
+                            customSlots[1] = customSlots[2]
+                            customSlots[2] = mod.id
+                        }
+                        ccPrefs.edit().putString("slots", customSlots.joinToString(",")).apply()
+                        syncCustomSlotIcons()
+                        home.host.playClick()
+                        home.invalidate()
+                    }
+                }
+            }
+            return true
+        }
         // Header bar: Control Centre icon (1) and Profile icon (2) are two separate focusable/clickable buttons.
         if (headerFocus != 0) {
             when (code) {
@@ -307,11 +372,19 @@ class NativeControlCentre(private val home: NativeHomeView) {
                 return move(CcLogic.NAV[sel][CcLogic.RIGHT])
             }
             KeyEvent.KEYCODE_TAB -> { selectNav(CcLogic.tab(sel, if (e.isShiftPressed) -1 else 1)); return true }
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                if (e.repeatCount == 0) {
+                    customiseOpen = true; customiseSel = 0
+                    home.host.playOpen(); home.invalidate()
+                }
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (e.repeatCount > 0) return true      // holding OK must not toggle repeatedly
                 home.host.playClick()
-                if (sel == CcLogic.T_SRCH) home.closeControlCentre()
-                home.host.controlCentreAction(CcLogic.IDS[sel], 0)
+                val actionId = if (sel >= CcLogic.T_CTRL) customSlots[sel - CcLogic.T_CTRL] else CcLogic.IDS[sel]
+                if (actionId == "srch") home.closeControlCentre()
+                home.host.controlCentreAction(actionId, 0)
                 return true
             }
             // hardware volume keys belong to the system; the activity re-reads the volume ~250 ms later
@@ -378,6 +451,12 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
         text.textAlign = Paint.Align.LEFT
 
+        if (customiseOpen) {
+            drawCustomiseTab(c, mix)
+            c.restore()
+            return
+        }
+
         if (profileTabOpen || tabMix > 0.02f) {
             c.save()
             c.translate((1f - tabMix) * 42f, 0f)
@@ -418,18 +497,77 @@ class NativeControlCentre(private val home: NativeHomeView) {
                 c,
                 listOf(
                     PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, when (headerFocus) { 1 -> "CONTROLS"; 2 -> "PROFILES"; else -> "SELECT" }),
+                    PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "CUSTOMISE"),
                     PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "PROFILES"),
                     PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
                 ),
                 PW / 2f,
                 GRID_TOP + 754f,
-                textSize = 18f,
-                alpha = tilesAlpha * 0.9f,
-                gap = 26f,
+                textSize = 17f,
+                alpha = tilesAlpha * 0.92f,
+                gap = 20f,
             )
             c.restore()
         }
         c.restore()
+    }
+
+    /** In-built Control Centre Customisation panel (press Square inside Control Centre to add/swap quick modules). */
+    private fun drawCustomiseTab(c: Canvas, mix: Float) {
+        text.textAlign = Paint.Align.LEFT; text.typeface = semi; text.textSize = 26f
+        text.color = Color.argb((240 * mix).toInt(), 255, 255, 255)
+        c.drawText("Customise Quick Controls", GRID_X + 12f, GRID_TOP + 22f, text)
+        text.typeface = reg; text.textSize = 17f
+        text.color = Color.argb((175 * mix).toInt(), 215, 226, 240)
+        c.drawText("Toggle modules for the bottom 3 circular quick-action slots.", GRID_X + 12f, GRID_TOP + 50f, text)
+
+        val cardW = 342f
+        val cardH = 104f
+        val gapX = 24f
+        val gapY = 18f
+        val startX = GRID_X + 8f
+        val startY = GRID_TOP + 82f
+
+        for (i in customModules.indices) {
+            val mod = customModules[i]
+            val col = i % 2
+            val row = i / 2
+            val x = startX + col * (cardW + gapX)
+            val y = startY + row * (cardH + gapY)
+            val focused = i == customiseSel
+            val slotIdx = customSlots.indexOf(mod.id)
+            val active = slotIdx >= 0
+
+            r.set(x, y, x + cardW, y + cardH)
+            fill.color = if (focused) Color.argb((245 * mix).toInt(), 255, 255, 255)
+            else Color.argb(((if (active) 76 else 42) * mix).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, 34f, 34f, fill)
+            stroke.strokeWidth = if (focused) 2.5f else 1.4f
+            stroke.color = if (focused) Color.WHITE else if (active) Color.argb((200 * mix).toInt(), 48, 209, 88) else Color.argb((64 * mix).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, 34f, 34f, stroke)
+
+            val ink = if (focused) 0xFF141822.toInt() else Color.WHITE
+            drawIcon(c, mod.icon, x + 46f, y + cardH / 2f, 20f, mix, ink)
+            text.textAlign = Paint.Align.LEFT; text.typeface = semi; text.textSize = 21f; text.color = ink
+            c.drawText(mod.label, x + 84f, y + 48f, text)
+            text.typeface = reg; text.textSize = 15f
+            text.color = if (active) (if (focused) 0xFF138A36.toInt() else 0xFF34D364.toInt())
+            else if (focused) 0xFF536071.toInt() else Color.argb((170 * mix).toInt(), 210, 222, 238)
+            c.drawText(if (active) "✓ ACTIVE · SLOT ${slotIdx + 1}" else "+ ADD TO DOCK", x + 84f, y + 74f, text)
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            c,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "TOGGLE MODULE"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "DONE"),
+            ),
+            PW / 2f,
+            GRID_TOP + 754f,
+            textSize = 18f,
+            alpha = mix * 0.92f,
+            gap = 28f,
+        )
     }
 
     /** 1:1 Apple tvOS 27 inline 2-column circular Profile Grid inside Control Centre (matches user reference photo). */

@@ -833,7 +833,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun previewAerial(id: String) {
         failedAerialUrls.clear()
         val background = AerialCatalog.byId(id)
-        view?.setPlayStationTheme(background.themeColors)
+        view?.setPlayStationTheme(if (background.id.startsWith("ps")) background.themeColors else null)
         if (background.videoUrl == null) {
             stopAerialVideo()
             currentVideoUrl = null
@@ -846,7 +846,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun syncAerialPlayback(id: String?) {
         val background = AerialCatalog.byId(id)
-        view?.setPlayStationTheme(background.themeColors)
+        view?.setPlayStationTheme(if (background.id.startsWith("ps")) background.themeColors else null)
         if (background.videoUrl == null) {
             if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
             currentVideoUrl = null
@@ -1125,13 +1125,43 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         texture.setTransform(Matrix().apply { setScale(sx, sy, texture.width / 2f, texture.height / 2f) })
     }
 
+    private fun cachedThemeFile(url: String): java.io.File {
+        val dir = java.io.File(cacheDir, "themes").apply { mkdirs() }
+        return java.io.File(dir, "${url.hashCode().toUInt().toString(16)}.mp4")
+    }
+
     private fun startAerialVideo(url: String) {
         currentVideoUrl = url
         val surf = videoSurface ?: return
         stopAerialVideo()
         val generation = videoGeneration
-        val player = ExoPlayer.Builder(this).build().apply { volume = 0f }
+        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 30_000, 400, 1_200)
+            .build()
+        val player = ExoPlayer.Builder(this).setLoadControl(loadControl).build().apply { volume = 0f }
         mediaPlayer = player
+        val localCache = if (!AerialCatalog.isAllowedAppleUrl(url) && url.startsWith("http")) cachedThemeFile(url) else null
+        val playUri = if (localCache != null && localCache.exists() && localCache.length() > 32_768L) {
+            android.net.Uri.fromFile(localCache)
+        } else {
+            // Warm local disk cache in the background for 100% seamless loop & instant future selection.
+            if (localCache != null) {
+                worker.execute {
+                    val tmp = java.io.File(localCache.parentFile, "${localCache.name}.part")
+                    try {
+                        val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 8000; readTimeout = 15000; instanceFollowRedirects = true
+                        }
+                        if (c.responseCode in 200..299 && c.contentLengthLong in 1L..28_000_000L) {
+                            c.inputStream.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out) } }
+                            if (tmp.length() > 32_768L) tmp.renameTo(localCache) else tmp.delete()
+                        }
+                        c.disconnect()
+                    } catch (_: Throwable) { tmp.delete() }
+                }
+            }
+            android.net.Uri.parse(url)
+        }
         try {
             player.setVideoSurface(surf)
             player.repeatMode = Player.REPEAT_MODE_ONE
@@ -1157,7 +1187,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
                 }
             })
-            player.setMediaItem(MediaItem.fromUri(url))
+            player.setMediaItem(MediaItem.fromUri(playUri))
             player.prepare()
         } catch (t: Throwable) {
             if (generation == videoGeneration && mediaPlayer === player) {

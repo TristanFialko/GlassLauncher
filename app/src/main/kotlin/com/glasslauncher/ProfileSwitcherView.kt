@@ -192,18 +192,78 @@ class ProfileSwitcherView(
         return true
     }
 
+    private var avatarSearchResults: List<ProfileAvatars.AvatarOption>? = null
+    private var avatarSearchQuery: String = ""
+
+    private fun promptAvatarSearch() {
+        val input = android.widget.EditText(context).apply {
+            hint = "Search GTA, Master Chief, Spider-Man, Disney…"
+            setText(avatarSearchQuery)
+            setSingleLine(true)
+        }
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Search Profile Photos")
+            .setView(input)
+            .setPositiveButton("Search") { _, _ ->
+                val q = input.text?.toString()?.trim().orEmpty()
+                avatarSearchQuery = q
+                if (q.isEmpty()) {
+                    avatarSearchResults = null
+                    pickerSelected = 0; pickerScrollRow = 0
+                    contentView.invalidate()
+                } else {
+                    avatarSearchResults = emptyList()
+                    pickerSelected = 0; pickerScrollRow = 0
+                    contentView.invalidate()
+                    ProfileAvatars.searchOnline(q) { res ->
+                        post {
+                            avatarSearchResults = res
+                            res.take(PICKER_COLS * PICKER_ROWS).forEach { opt ->
+                                ProfileAvatars.loadBitmap(opt.url, worker) { post { contentView.invalidate() } }
+                            }
+                            contentView.invalidate()
+                        }
+                    }
+                }
+            }
+            .setNeutralButton("Clear") { _, _ ->
+                avatarSearchQuery = ""
+                avatarSearchResults = null
+                pickerSelected = 0; pickerScrollRow = 0
+                contentView.invalidate()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun handleAvatarPickerKey(keyCode: Int, event: KeyEvent): Boolean {
-        val options = ProfileAvatars.optionsForCategory(ProfileAvatars.CATEGORIES[pickerCategory])
+        val options = avatarSearchResults ?: ProfileAvatars.optionsForCategory(ProfileAvatars.CATEGORIES[pickerCategory])
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                home.host.playBack()
+                if (avatarSearchResults != null) {
+                    avatarSearchResults = null; avatarSearchQuery = ""
+                    pickerSelected = 0; pickerScrollRow = 0
+                    contentView.invalidate()
+                    return true
+                }
                 avatarPickerOpen = false
                 updateGlassShape()
                 glassCard.invalidate()
                 contentView.invalidate()
                 return true
             }
+            KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_SEARCH -> {
+                if (event.repeatCount == 0) {
+                    home.host.playOpen()
+                    promptAvatarSearch()
+                }
+                return true
+            }
             KeyEvent.KEYCODE_BUTTON_L1 -> {
                 if (event.repeatCount == 0) {
+                    home.host.playNav()
+                    avatarSearchResults = null; avatarSearchQuery = ""
                     pickerCategory = (pickerCategory - 1 + ProfileAvatars.CATEGORIES.size) % ProfileAvatars.CATEGORIES.size
                     pickerSelected = 0; pickerScrollRow = 0
                     loadCurrentCategory()
@@ -212,22 +272,26 @@ class ProfileSwitcherView(
             }
             KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (event.repeatCount == 0) {
+                    home.host.playNav()
+                    avatarSearchResults = null; avatarSearchQuery = ""
                     pickerCategory = (pickerCategory + 1) % ProfileAvatars.CATEGORIES.size
                     pickerSelected = 0; pickerScrollRow = 0
                     loadCurrentCategory()
                 }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (pickerSelected > 0) pickerSelected--
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pickerSelected < options.lastIndex) pickerSelected++
-            KeyEvent.KEYCODE_DPAD_UP -> if (pickerSelected >= PICKER_COLS) pickerSelected -= PICKER_COLS
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (pickerSelected + PICKER_COLS <= options.lastIndex) pickerSelected += PICKER_COLS
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pickerSelected > 0) { home.host.playNav(); pickerSelected-- }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pickerSelected < options.lastIndex) { home.host.playNav(); pickerSelected++ }
+            KeyEvent.KEYCODE_DPAD_UP -> if (pickerSelected >= PICKER_COLS) { home.host.playNav(); pickerSelected -= PICKER_COLS }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (pickerSelected + PICKER_COLS <= options.lastIndex) { home.host.playNav(); pickerSelected += PICKER_COLS }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0 && selected < profiles.size) {
                     options.getOrNull(pickerSelected)?.let { chosen ->
+                        home.host.playClick()
                         ProfileAvatars.saveUrl(prefs, profiles[selected], chosen.url)
                         ProfileAvatars.loadBitmap(chosen.url, worker) { post { contentView.invalidate() } }
                         avatarPickerOpen = false
+                        avatarSearchResults = null; avatarSearchQuery = ""
                         updateGlassShape()
                         glassCard.invalidate()
                         contentView.invalidate()
@@ -366,15 +430,17 @@ class ProfileSwitcherView(
         title.color = Color.argb((245 * p).toInt(), 255, 255, 255)
         canvas.drawText("Choose Photo for $profileName", panel.centerX(), panel.top + 64f, title)
 
-        // Category pills (supports 8 categories cleanly)
+        // Category pills (8 organised categories: Rockstar Games, PlayStation, Xbox, Disney & Pixar, Marvel & DC, Anime, Movies & TV, Music)
         val cats = ProfileAvatars.CATEGORIES
-        val tabW = 148f
-        val tabGap = 14f
+        val tabW = 166f
+        val tabGap = 10f
         val totalTabW = cats.size * tabW + (cats.size - 1) * tabGap
         var tx = panel.centerX() - totalTabW / 2f
         val ty = panel.top + 96f
+        val savedTabSize = tabPaint.textSize
+        tabPaint.textSize = 18f
         for (i in cats.indices) {
-            val activeCat = i == pickerCategory
+            val activeCat = avatarSearchResults == null && i == pickerCategory
             tmpRect.set(tx, ty, tx + tabW, ty + 46f)
             fill.color = if (activeCat) Color.WHITE else Color.argb((38 * p).toInt(), 255, 255, 255)
             canvas.drawRoundRect(tmpRect, 23f, 23f, fill)
@@ -382,11 +448,13 @@ class ProfileSwitcherView(
             canvas.drawText(cats[i], tmpRect.centerX(), ty + 30f, tabPaint)
             tx += tabW + tabGap
         }
+        tabPaint.textSize = savedTabSize
 
-        val options = ProfileAvatars.optionsForCategory(cats[pickerCategory])
+        val options = avatarSearchResults ?: ProfileAvatars.optionsForCategory(cats[pickerCategory])
         if (options.isEmpty()) {
             namePaint.color = Color.argb((190 * p).toInt(), 255, 255, 255)
-            canvas.drawText("Loading ${cats[pickerCategory]} avatars…", panel.centerX(), panel.centerY(), namePaint)
+            val msg = if (avatarSearchResults != null) "Searching “$avatarSearchQuery”…" else "Loading ${cats[pickerCategory]} avatars…"
+            canvas.drawText(msg, panel.centerX(), panel.centerY(), namePaint)
         } else {
             val cellW = 210f
             val cellH = 184f
@@ -422,15 +490,16 @@ class ProfileSwitcherView(
             canvas,
             listOf(
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV CATEGORY"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT CATEGORY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SEARCH"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
             ),
             panel.centerX(),
             panel.bottom - 42f,
             textSize = 18f,
             alpha = p * 0.92f,
-            gap = 28f,
+            gap = 26f,
         )
     }
 

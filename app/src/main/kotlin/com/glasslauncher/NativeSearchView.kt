@@ -165,8 +165,13 @@ class NativeSearchView(
         backdropProvider = provider; movingBackdropProvider = moving; liveVideoProvider = videoView; updateBackdropSource()
     }
 
+    private val glassThrottler = GlassBackdropThrottler(glassPanel, {
+        movingBackdropProvider?.invoke() ?: false
+    }, intervalMs = 180L)
+
     private fun bindBackdropSource(source: View) {
         boundBackdrop = source
+        glassPanel.backdropSource = source
     }
 
     private fun updateBackdropSource() {
@@ -174,32 +179,9 @@ class NativeSearchView(
     }
 
     private fun captureFrozenBackdrop() {
-        val source = backdropProvider?.invoke() ?: boundBackdrop ?: return
-        if (source.width <= 0 || source.height <= 0) return
-        try {
-            val bw = 960
-            val bh = 540
-            val snap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-            val sc = Canvas(snap)
-            sc.drawColor(0xFF0B0B14.toInt())
-            val tv = liveVideoProvider?.invoke()
-            if (tv != null && tv.isAvailable && tv.visibility == View.VISIBLE && tv.alpha > 0.05f) {
-                val frame = tv.getBitmap(bw, bh)
-                if (frame != null) {
-                    sc.drawBitmap(frame, 0f, 0f, null)
-                    frame.recycle()
-                }
-            }
-            sc.save()
-            sc.scale(bw.toFloat() / source.width, bh.toFloat() / source.height)
-            source.draw(sc)
-            sc.restore()
-            frozenBackdrop?.recycle()
-            frozenBackdrop = snap
-            staticBackdropView.setImageBitmap(snap)
-            glassPanel.invalidate()
-        } catch (_: Throwable) {
-        }
+        updateBackdropSource()
+        glassPanel.invalidate()
+        glassThrottler.setActive(controller.isOpen)
     }
 
     private fun redrawContent() { contentView.invalidate() }
@@ -641,6 +623,7 @@ class NativeSearchView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        glassThrottler.stop()
         aOpen.cancel(); aScroll.cancel(); keyFocus.cancel(); rowFocus.cancel()
     }
 

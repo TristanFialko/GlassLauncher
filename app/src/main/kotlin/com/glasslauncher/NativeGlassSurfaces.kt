@@ -91,7 +91,7 @@ internal class NativeGlassSurfaces(
         surfaceScale = scale
         val sizes = IdentityHashMap<LiquidGlassView, Pair<Float, Float>>().apply {
             put(status, 198f to 84f)
-            put(sidebarCollapsed, 78f to 354f)
+            put(sidebarCollapsed, 258f to 354f)
             put(sidebarExpanded, 258f to 354f)
             put(topDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(lowerDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
@@ -158,7 +158,8 @@ internal class NativeGlassSurfaces(
             hide(sidebarExpanded)
         } else {
             val sm = home.glassSidebarMix().coerceIn(0f, 1f)
-            val left = 36f - (1f - sidebarAlpha) * 60f
+            // Never push left < 0 (prevents LiquidGlassView from sampling off-screen black pixels).
+            val left = 36f
             val sbW = 78f + (258f - 78f) * sm
             val sbR = 39f + 5f * sm
             hide(sidebarExpanded)
@@ -174,7 +175,9 @@ internal class NativeGlassSurfaces(
         } else {
             val dockWidth = NativeHomeView.DOCK_W
             val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll
+            val prevY = topDock.translationY
             place(topDock, RectF((NativeHomeView.W - dockWidth) / 2f, y, (NativeHomeView.W + dockWidth) / 2f, y + NativeHomeView.DOCK_H), NativeHomeView.DOCK_R, dockAlpha)
+            if (Math.abs(topDock.translationY - prevY) > 0.5f) topDock.invalidate()
         }
 
         if (home.zone == 0 && dockAlpha > .02f) {
@@ -209,7 +212,7 @@ internal class NativeGlassSurfaces(
             val badgeY = panelY + 72f - badgeRad
             place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + badgeRad * 2f, badgeY + badgeRad * 2f), badgeRad, ccProgress)
             if (justOpened || justSettled) ccHeaderBadge.invalidate()
-            if (home.cc.profileTabOpen) {
+            if (home.cc.profileTabOpen || home.cc.customiseOpen) {
                 controlTiles.forEach(::hide)
             } else for (i in 0 until CcLogic.COUNT) {
                 val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)

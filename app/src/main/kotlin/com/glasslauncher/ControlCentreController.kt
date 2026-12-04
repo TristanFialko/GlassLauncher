@@ -126,6 +126,10 @@ internal class ControlCentreController(
             "access" -> { view.closeControlCentre(); openSettings("accessibility") }
             "prof" -> { view.closeControlCentre(); view.host.openProfileSwitcher() }
             "srch" -> (openSearch ?: { view.showToast("Search is not ready yet") }).invoke()
+            "settings" -> { view.closeControlCentre(); view.host.openSettingsScreen() }
+            "all_apps" -> { view.closeControlCentre(); view.host.launch(NativeHomeConfig.Card().apply { action = "all_apps"; name = "All Apps" }) }
+            "screensaver" -> { view.closeControlCentre(); view.setIdle(true) }
+            "soundpack" -> { view.closeControlCentre(); view.host.openSettingsScreen() }
             "vol" -> if (delta == 0) toggleMute() else adjustVolume(delta)
         }
     }
