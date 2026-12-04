@@ -27,6 +27,7 @@ internal class NativeGlassSurfaces(
     private val controlTiles = Array(CcLogic.COUNT) { glassView().apply { enableDynamicBackground = false } }
     private val controlSelected = BooleanArray(CcLogic.COUNT)
     private var ccWasShowing = false
+    private var ccSettled = false
     private val allSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard, ccHeaderBadge) + controlTiles
     private data class Shape(val width: Int, val height: Int, val radius: Int)
     private val shapes = IdentityHashMap<LiquidGlassView, Shape>()
@@ -177,18 +178,21 @@ internal class NativeGlassSurfaces(
 
         if (!ccShowing) {
             ccWasShowing = false
+            ccSettled = false
             hide(ccHeaderBadge)
             controlTiles.forEach(::hide)
         } else {
             val justOpened = !ccWasShowing
             ccWasShowing = true
+            val justSettled = !ccSettled && ccProgress >= 0.96f
+            if (justSettled) ccSettled = true
             val panelX = NativeHomeView.W - NativeControlCentre.INSET - NativeControlCentre.PW +
-                (1f - ccProgress) * (NativeControlCentre.PW + NativeControlCentre.INSET + 60f)
+                (1f - ccProgress) * 56f
             val panelY = NativeControlCentre.INSET
             val badgeX = panelX + NativeControlCentre.PW - 122f - 26f
             val badgeY = panelY + 72f - 26f
             place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + 52f, badgeY + 52f), 26f, ccProgress)
-            if (justOpened) ccHeaderBadge.invalidate()
+            if (justOpened || justSettled) ccHeaderBadge.invalidate()
             for (i in 0 until CcLogic.COUNT) {
                 val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)
                 val mini = i >= CcLogic.T_CTRL
@@ -211,7 +215,7 @@ internal class NativeGlassSurfaces(
                     lens.refractionHeight = if (selected) 84f else 58f
                     lens.invalidate()
                 }
-                if (justOpened) lens.invalidate()
+                if (justOpened || justSettled) lens.invalidate()
             }
         }
     }

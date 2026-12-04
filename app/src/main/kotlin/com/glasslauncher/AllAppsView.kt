@@ -299,12 +299,12 @@ class AllAppsView(
         val p = openAmt.coerceIn(0f, 1f)
         val sc = 0.90f + 0.10f * p
         val backdropSave = canvas.save(); canvas.scale(scale, scale)
-        canvas.drawColor(Color.argb((252 * p).toInt(), if (dark) 8 else 238, if (dark) 12 else 242, if (dark) 22 else 248))
+        canvas.drawColor(Color.argb((64 * p).toInt(), if (dark) 6 else 238, if (dark) 10 else 242, if (dark) 18 else 248))
         canvas.scale(sc, sc, DESIGN_W / 2f, DESIGN_H / 2f)
         card.set(64f, 44f, DESIGN_W - 64f, DESIGN_H - 44f)
-        fill.color = if (dark) Color.argb((252 * p).toInt(), 16, 22, 34) else Color.argb((252 * p).toInt(), 240, 242, 246)
+        fill.color = if (dark) Color.argb((78 * p).toInt(), 14, 18, 28) else Color.argb((118 * p).toInt(), 240, 242, 246)
         canvas.drawRoundRect(card, 46f, 46f, fill)
-        stroke.strokeWidth = 1.6f; stroke.color = if (dark) 0x38FFFFFF else 0x28000000
+        stroke.strokeWidth = 1.6f; stroke.color = if (dark) 0x52FFFFFF else 0x28000000
         canvas.drawRoundRect(card, 46f, 46f, stroke)
         canvas.restoreToCount(backdropSave)
 

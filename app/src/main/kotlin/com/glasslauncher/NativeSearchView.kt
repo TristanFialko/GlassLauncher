@@ -94,27 +94,10 @@ class NativeSearchView(
     private val controller = SearchController(host, engine, { SystemClock.uptimeMillis() }, ::onChange)
     val isOpen: Boolean get() = controller.isOpen
 
-    /** Decoupled Liquid Glass backdrop lens so keyboard focus/typing/caret blinks NEVER trigger backdrop recapture flashes. */
-    private val glassPanel = LiquidGlassView(context).apply {
-        setBackgroundColor(Color.TRANSPARENT)
-        material = GlassMaterial.CLEAR
-        glassTint = Color.argb(38, 12, 16, 26)
-        blurAmount = .14f
-        saturation = 122f
-        displacementScale = 16f
-        bevelWidth = 20f
-        refractionHeight = 36f
-        enableCompatibleRefraction()
-        enableDynamicBackground = false
-        enableOptimizedCapture = true
-        downsampleScale = recommendedGlassDownsample()
-        globalDownsampleFactor = .25f
-        enablePressEffect = false
-        enableSensorHighlight = false
-        isFocusable = false
-        isClickable = false
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
+    /** Frozen, blurred snapshot of the live Home scene (video + dock apps) captured ONCE on open — physically eliminates keyboard flashing. */
+    private var frozenBackdrop: Bitmap? = null
+    private var frozenShader: BitmapShader? = null
+    private var liveVideoProvider: (() -> android.view.TextureView?)? = null
 
     private val contentView = object : View(context) {
         init {
@@ -137,7 +120,6 @@ class NativeSearchView(
         clipToPadding = false
         setBackgroundColor(Color.TRANSPARENT)
         val full = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        addView(glassPanel, full)
         addView(contentView, full)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -148,18 +130,51 @@ class NativeSearchView(
     private var lastKeyRepeatAt = 0L
 
     fun bindBackdrop(root: View) { backdropProvider = null; bindBackdropSource(root) }
-    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) {
-        backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource()
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean, videoView: (() -> android.view.TextureView?)? = null) {
+        backdropProvider = provider; movingBackdropProvider = moving; liveVideoProvider = videoView; updateBackdropSource()
     }
 
     private fun bindBackdropSource(source: View) {
-        if (boundBackdrop === source) return
-        boundBackdrop = source; glassPanel.backdropSource = source
-        glassPanel.invalidate()
+        boundBackdrop = source
     }
 
     private fun updateBackdropSource() {
         backdropProvider?.invoke()?.let(::bindBackdropSource)
+    }
+
+    private fun captureFrozenBackdrop() {
+        val source = backdropProvider?.invoke() ?: boundBackdrop ?: return
+        if (source.width <= 0 || source.height <= 0) return
+        try {
+            val bw = 384
+            val bh = 216
+            val snap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            val sc = Canvas(snap)
+            sc.drawColor(0xFF0B0B14.toInt())
+            // Draw live TextureView video frame if active, then draw the Home scene (including dock apps) over it.
+            val tv = liveVideoProvider?.invoke()
+            if (tv != null && tv.isAvailable && tv.visibility == View.VISIBLE && tv.alpha > 0.05f) {
+                val frame = tv.getBitmap(bw, bh)
+                if (frame != null) {
+                    sc.drawBitmap(frame, 0f, 0f, null)
+                    frame.recycle()
+                }
+            }
+            sc.save()
+            sc.scale(bw.toFloat() / source.width, bh.toFloat() / source.height)
+            source.draw(sc)
+            sc.restore()
+            val blurred = NativeArt.blurred(snap, bw, bh, 4)
+            snap.recycle()
+            frozenBackdrop?.recycle()
+            frozenBackdrop = blurred
+            frozenShader = BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                m.setScale(W / blurred.width, H / blurred.height)
+                setLocalMatrix(m)
+            }
+        } catch (_: Throwable) {
+            // Fall back cleanly to pre-blurred wallpaper shader
+        }
     }
 
     private fun redrawContent() { contentView.invalidate() }
@@ -490,7 +505,7 @@ class NativeSearchView(
         openedAt = SystemClock.uptimeMillis()
         bakeShadows()
         updateBackdropSource()
-        glassPanel.invalidate()
+        captureFrozenBackdrop()
         aOpen.cancel(); aOpen.duration = OPEN_MS; aOpen.setFloatValues(openV, 1f); aOpen.start()
         requestFocus()
     }
@@ -581,8 +596,6 @@ class NativeSearchView(
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         iconPx = maxOf(32, Math.round(ICON_BOX * w / W))
-        val scale = w / W
-        glassPanel.setPrimaryShape(RectF(PX * scale, PY * scale, (PX + PW) * scale, (PY + PH) * scale), PR * scale)
         clip.reset()
         r.set(LEFT_X + 1, BODY_Y + 1, LEFT_X + LEFT_W - 1, BODY_Y + KB_H - 1)
         clip.addRoundRect(r, LEFT_R - 1, LEFT_R - 1, Path.Direction.CW)
@@ -622,11 +635,21 @@ class NativeSearchView(
 
     private fun drawPanelOverlay(c: Canvas) {
         r.set(PX, PY, PX + PW, PY + PH)
-        pFill.shader = null; pFill.color = if (dark) 0x5C0A0C12 else 0x3D181B24
+        drawShadow(c, shPanel, r, 36f, 66)
+        val sh = frozenShader ?: if (dark) shDark else shLight
+        if (sh != null) {
+            pGlass.shader = sh; pGlass.colorFilter = saturate
+            c.drawRoundRect(r, PR, PR, pGlass)
+            pGlass.shader = null; pGlass.colorFilter = null
+        } else {
+            pFill.shader = null; pFill.color = if (dark) 0xDB12141C.toInt() else 0xD6282C38.toInt()
+            c.drawRoundRect(r, PR, PR, pFill)
+        }
+        pFill.shader = null; pFill.color = if (dark) 0x620A0C12 else 0x42181B24
         c.drawRoundRect(r, PR, PR, pFill)
         m.setTranslate(PX, PY); sheen.setLocalMatrix(m); pFill.shader = sheen
         c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null
-        pStroke.shader = null; pStroke.color = 0x38FFFFFF
+        pStroke.shader = null; pStroke.color = 0x45FFFFFF
         r.inset(.5f, .5f); c.drawRoundRect(r, PR - .5f, PR - .5f, pStroke)
         r.set(PX + 1, PY + 1, PX + PW - 1, PY + PH - 1)
         m.setTranslate(0f, PY + 1); topHi.setLocalMatrix(m); pStroke.shader = topHi

@@ -19,26 +19,32 @@ object AerialCatalog {
         val themeColors: IntArray? = null,
     )
 
-    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "Space", "PlayStation Themes")
+    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes")
 
     val PLAYSTATION_THEMES: List<Background> = listOf(
-        Background("ps_classic", "PlayStation 1 Classic", "PlayStation Theme · 1994 Retro", null, "PlayStation Themes", intArrayOf(0xFF1A2236.toInt(), 0xFF3A4C6E.toInt(), 0xFF8B99AD.toInt())),
-        Background("ps2_towers", "PlayStation 2 Towers", "PlayStation Theme · Midnight Cobalt", null, "PlayStation Themes", intArrayOf(0xFF04091A.toInt(), 0xFF0A2463.toInt(), 0xFF1E88E5.toInt())),
-        Background("ps3_xmb", "PlayStation 3 XMB Wave", "PlayStation Theme · Silk Ribbon", null, "PlayStation Themes", intArrayOf(0xFF0D0B1E.toInt(), 0xFF281D59.toInt(), 0xFF5A3EC8.toInt())),
-        Background("ps4_flow", "PlayStation 4 Flow", "PlayStation Theme · Ocean Wave", null, "PlayStation Themes", intArrayOf(0xFF001433.toInt(), 0xFF003D99.toInt(), 0xFF0072CE.toInt())),
-        Background("ps5_dualsense", "PlayStation 5 DualSense", "PlayStation Theme · Starlight Gold", null, "PlayStation Themes", intArrayOf(0xFF0A0D18.toInt(), 0xFF1C2340.toInt(), 0xFFD99B38.toInt())),
-        Background("ps_30th", "PlayStation 30th Anniversary", "PlayStation Theme · Heritage Prism", null, "PlayStation Themes", intArrayOf(0xFF232730.toInt(), 0xFF3E4656.toInt(), 0xFF006FCD.toInt())),
+        Background("ps_classic", "PlayStation 1 Classic", "PlayStation Theme · 1994 Retro", null, "PlayStation Themes", intArrayOf(0xFF1F2738.toInt(), 0xFF425578.toInt(), 0xFF94A4BA.toInt())),
+        Background("ps2_towers", "PlayStation 2 Towers", "PlayStation Theme · Midnight Cobalt", null, "PlayStation Themes", intArrayOf(0xFF040A1E.toInt(), 0xFF0C2D7A.toInt(), 0xFF2196F3.toInt())),
+        Background("ps3_xmb", "PlayStation 3 XMB Wave", "PlayStation Theme · Silk Ribbon", null, "PlayStation Themes", intArrayOf(0xFF110D29.toInt(), 0xFF332275.toInt(), 0xFF6B4AE0.toInt())),
+        Background("ps3_gold", "PlayStation 3 Gold", "PlayStation Theme · Champagne Silk", null, "PlayStation Themes", intArrayOf(0xFF1A140A.toInt(), 0xFF6E4E1B.toInt(), 0xFFE3B24C.toInt())),
+        Background("ps4_flow", "PlayStation 4 Flow", "PlayStation Theme · Ocean Wave", null, "PlayStation Themes", intArrayOf(0xFF001840.toInt(), 0xFF0047B3.toInt(), 0xFF0084FF.toInt())),
+        Background("ps4_crimson", "PlayStation 4 Crimson", "PlayStation Theme · Ruby Flow", null, "PlayStation Themes", intArrayOf(0xFF1F0610.toInt(), 0xFF7A1230.toInt(), 0xFFD92652.toInt())),
+        Background("ps4_emerald", "PlayStation 4 Emerald", "PlayStation Theme · Jade Flow", null, "PlayStation Themes", intArrayOf(0xFF041C18.toInt(), 0xFF0D6B5E.toInt(), 0xFF1EC4A4.toInt())),
+        Background("ps5_dualsense", "PlayStation 5 DualSense", "PlayStation Theme · Starlight Gold", null, "PlayStation Themes", intArrayOf(0xFF0A0E1C.toInt(), 0xFF202A4F.toInt(), 0xFFE0A43B.toInt())),
+        Background("ps5_midnight", "PlayStation 5 Midnight", "PlayStation Theme · Obsidian Glow", null, "PlayStation Themes", intArrayOf(0xFF07090F.toInt(), 0xFF182032.toInt(), 0xFF384766.toInt())),
+        Background("ps5_cosmic", "PlayStation 5 Cosmic Red", "PlayStation Theme · Nebula Red", null, "PlayStation Themes", intArrayOf(0xFF1C0514.toInt(), 0xFF8C1443.toInt(), 0xFFE82C6A.toInt())),
+        Background("ps5_galactic", "PlayStation 5 Galactic", "PlayStation Theme · Deep Purple", null, "PlayStation Themes", intArrayOf(0xFF120726.toInt(), 0xFF531F9E.toInt(), 0xFF9F4BFF.toInt())),
+        Background("ps_30th", "PlayStation 30th Anniversary", "PlayStation Theme · Heritage Prism", null, "PlayStation Themes", intArrayOf(0xFF262B36.toInt(), 0xFF475063.toInt(), 0xFF0072CE.toInt())),
     )
 
     fun classifyCategory(title: String, id: String = ""): String {
         if (id.startsWith("ps_")) return "PlayStation Themes"
         val s = "$title $id".lowercase(Locale.ROOT)
         return when {
-            listOf("space", "earth", "orbit", "iss", "africa", "aurora", "night earth", "caribbean", "korea", "iran", "italy", "sahara", "nile", "atlantic").any { it in s } ->
-                if ("space" in s || "iss" in s || "orbit" in s) "Space" else "Earth"
-            listOf("underwater", "jellyfish", "kelp", "dolphin", "whale", "coral", "sea", "ocean", "seal", "shark", "barracuda", "cownose", "reef", "palau", "tahiti", "red sea").any { it in s } ->
+            listOf("underwater", "jellyfish", "jellies", "kelp", "dolphin", "whale", "coral", "sea ", "ocean", "seal", "shark", "barracuda", "cownose", "reef", "palau", "tahiti", "red sea", "bumphead", "gray reef", "sea nettle").any { it in s } ->
                 "Underwater"
-            listOf("city", "dubai", "new york", "london", "los angeles", "san francisco", "hong kong", "shanghai", "tokyo", "paris", "seoul", "manhattan", "downtown", "bridge", "harbor", "harbour", "marin", "hollywood", "vegas").any { it in s } ->
+            listOf("space", "earth", "orbit", "iss", "africa", "aurora", "night earth", "caribbean", "korea", "iran", "italy", "sahara", "nile", "atlantic", "australia", "amazon", "himalayas from", "china to", "southern california to", "california to vegas", "north america", "south america").any { it in s } ->
+                "Earth"
+            listOf("city", "dubai", "new york", "london", "los angeles", "san francisco", "hong kong", "shanghai", "tokyo", "paris", "seoul", "manhattan", "downtown", "bridge", "harbor", "harbour", "marin", "hollywood", "vegas", "al-ain", "burj", "central park").any { it in s } ->
                 "Cityscape"
             else -> "Landscape"
         }
@@ -46,8 +52,7 @@ object AerialCatalog {
 
     fun byCategory(category: String): List<Background> {
         if (category == "PlayStation Themes") return PLAYSTATION_THEMES
-        val list = ITEMS.filter { it.category == category && !it.id.startsWith("ps_") && it.id != ambient.id }
-        return if (list.isEmpty()) ITEMS.filter { it.videoUrl != null } else list
+        return ITEMS.filter { it.category == category && !it.id.startsWith("ps_") && it.id != ambient.id }
     }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"

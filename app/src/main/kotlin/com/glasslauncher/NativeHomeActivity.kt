@@ -161,6 +161,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 2 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
                     cat == 2 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already using Aerial" else "Custom video selected"
+                    cat == 3 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "glass")).label
                     cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
                 }
@@ -255,7 +256,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             setContentView(root)
             profileScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
-            s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
+            s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider) { bgVideo }
             settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             storeScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             v.requestFocus()
@@ -280,6 +281,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
             }
             initSounds(c)
+            ProfileAvatars.prewarmAll()
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
             worker.execute { loadAssets(c, v, dark0) }
@@ -567,7 +569,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun loadUiSounds(sp: SoundPool) {
+        val packId = prefs?.getString("glass.soundPack", "glass") ?: "glass"
+        if (packId == "silent") { sNav = 0; sClick = 0; return }
         try {
+            val custom = SoundPackSynthesizer.ensurePackFiles(this, packId)
+            if (custom != null) {
+                sNav = sp.load(custom.first.absolutePath, 1)
+                sClick = sp.load(custom.second.absolutePath, 1)
+                return
+            }
             assets.openFd("sounds/navigate.wav").use { n -> assets.openFd("sounds/click.wav").use { c ->
                 sNav = sp.load(n, 1); sClick = sp.load(c, 1)
             } }
@@ -708,6 +718,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option == "All Apps" -> openAllApps()
             option.contains("Wi-Fi") -> openSystemSettings("wifi")
             option == "Bluetooth" -> openSystemSettings("bluetooth")
+            option == "Sound Pack Theme" -> {
+                val next = SoundPackSynthesizer.nextId(prefs?.getString("glass.soundPack", "glass"))
+                prefs?.edit()?.putString("glass.soundPack", next)?.apply()
+                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playClick() }, 120L) } }
+                val label = SoundPackSynthesizer.byId(next).label
+                settingsView?.invalidate()
+                view?.showToast("Sound Pack: $label")
+            }
             option == "Sound Settings" -> openSystemSettings("sound")
             option.startsWith("Accessibility Settings") -> openSystemSettings("accessibility")
             option == "Android App Settings" -> openSystemSettings("apps")
@@ -729,7 +747,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (background.videoUrl == null) {
             stopAerialVideo()
             currentVideoUrl = null
-        } else if (currentVideoUrl != background.videoUrl || mediaPlayer == null) startAerialVideo(background.videoUrl)
+            videoView?.visibility = View.INVISIBLE
+        } else {
+            videoView?.visibility = View.VISIBLE
+            if (currentVideoUrl != background.videoUrl || mediaPlayer == null) startAerialVideo(background.videoUrl)
+        }
     }
 
     private fun syncAerialPlayback(id: String?) {
@@ -738,8 +760,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (background.videoUrl == null) {
             if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
             currentVideoUrl = null
-        } else if (background.videoUrl != currentVideoUrl || mediaPlayer == null) {
-            startAerialVideo(background.videoUrl)
+            videoView?.visibility = View.INVISIBLE
+        } else {
+            videoView?.visibility = View.VISIBLE
+            if (background.videoUrl != currentVideoUrl || mediaPlayer == null) {
+                startAerialVideo(background.videoUrl)
+            }
         }
     }
 

@@ -108,16 +108,32 @@ object PlayStationPrompts {
                 triPath.close()
                 c.drawPath(triPath, glyphStroke)
             }
-            Button.L1, Button.R1, Button.L2, Button.R2, Button.R3, Button.OPTIONS -> {
-                val txt = when (button) {
-                    Button.L1 -> "L1"
-                    Button.R1 -> "R1"
-                    Button.L2 -> "L2"
-                    Button.R2 -> "R2"
-                    Button.R3 -> "R3"
-                    Button.OPTIONS -> "OPT"
-                    else -> ""
-                }
+            Button.L1, Button.R1 -> {
+                // Authentic DualSense/DS4 curved shoulder-button silhouette inside the white circle (matching IMG_3616)
+                val bw = radius * 1.48f
+                val bh = radius * 1.02f
+                rectF.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
+                glyphStroke.strokeWidth = maxOf(1.8f, radius * 0.13f)
+                c.drawRoundRect(rectF, bh * 0.44f, bh * 0.44f, glyphStroke)
+                glyphText.color = darkInk
+                glyphText.textSize = radius * 0.88f
+                val fm = glyphText.fontMetrics
+                c.drawText(if (button == Button.L1) "L1" else "R1", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
+            }
+            Button.L2, Button.R2 -> {
+                // Authentic DualSense/DS4 trigger silhouette inside the white circle (matching IMG_3618)
+                val bw = radius * 1.28f
+                val bh = radius * 1.24f
+                rectF.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
+                glyphStroke.strokeWidth = maxOf(1.8f, radius * 0.13f)
+                c.drawRoundRect(rectF, bw * 0.34f, bw * 0.34f, glyphStroke)
+                glyphText.color = darkInk
+                glyphText.textSize = radius * 0.86f
+                val fm = glyphText.fontMetrics
+                c.drawText(if (button == Button.L2) "L2" else "R2", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
+            }
+            Button.R3, Button.OPTIONS -> {
+                val txt = if (button == Button.R3) "R3" else "OPT"
                 glyphText.color = darkInk
                 glyphText.textSize = if (txt.length >= 3) radius * 0.82f else radius * 1.02f
                 val fm = glyphText.fontMetrics

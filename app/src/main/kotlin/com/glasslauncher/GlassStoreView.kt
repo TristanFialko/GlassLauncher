@@ -651,15 +651,14 @@ class GlassStoreView(
         val p = openAmt.coerceIn(0f, 1f)
         val sc = 0.94f + 0.06f * p
         val backdropSave = canvas.save(); canvas.scale(scale, scale)
-        fill.color = Color.argb((250 * p).toInt(), 6, 10, 18)
+        fill.color = Color.argb((68 * p).toInt(), 6, 10, 18)
         canvas.drawRect(0f, 0f, W, H, fill)
         canvas.scale(sc, sc, W / 2f, H / 2f)
 
         rect.set(120f, 70f, W - 120f, H - 70f)
-        home.drawBlurBackdrop(canvas, rect, 48f, rect.left, rect.top, p)
-        fill.color = if (dark) Color.argb((252 * p).toInt(), 20, 26, 38) else Color.argb((252 * p).toInt(), 240, 244, 249)
+        fill.color = if (dark) Color.argb((84 * p).toInt(), 14, 18, 28) else Color.argb((120 * p).toInt(), 240, 244, 249)
         canvas.drawRoundRect(rect, 48f, 48f, fill)
-        stroke.color = if (dark) 0x42FFFFFF else 0x33000000
+        stroke.color = if (dark) 0x55FFFFFF else 0x33000000
         canvas.drawRoundRect(rect, 48f, 48f, stroke)
         canvas.restoreToCount(backdropSave)
 

@@ -366,10 +366,10 @@ class ProfileSwitcherView(
         title.color = Color.argb((245 * p).toInt(), 255, 255, 255)
         canvas.drawText("Choose Photo for $profileName", panel.centerX(), panel.top + 64f, title)
 
-        // Category pills
+        // Category pills (supports 8 categories cleanly)
         val cats = ProfileAvatars.CATEGORIES
-        val tabW = 166f
-        val tabGap = 18f
+        val tabW = 148f
+        val tabGap = 14f
         val totalTabW = cats.size * tabW + (cats.size - 1) * tabGap
         var tx = panel.centerX() - totalTabW / 2f
         val ty = panel.top + 96f

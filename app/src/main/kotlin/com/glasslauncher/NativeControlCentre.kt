@@ -167,7 +167,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
         if (headerProfileFocused) {
             when (code) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { headerProfileFocused = false; home.closeControlCentre(); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { headerProfileFocused = false; home.host.playNav(); home.invalidate(); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> { headerProfileFocused = false; home.host.playNav(); home.invalidate(); return true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (e.repeatCount > 0) return true
                     headerProfileFocused = false
@@ -178,6 +178,9 @@ class NativeControlCentre(private val home: NativeHomeView) {
                 }
                 else -> return true
             }
+        }
+        if (code == KeyEvent.KEYCODE_BUTTON_R1 && e.repeatCount == 0) {
+            headerProfileFocused = true; home.host.playNav(); home.invalidate(); return true
         }
         when (code) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.closeControlCentre(); return true }
@@ -235,7 +238,7 @@ class NativeControlCentre(private val home: NativeHomeView) {
     fun draw(c: Canvas, mix: Float) {
         scrim.alpha = (255 * minOf(1f, mix * 1.2f)).toInt()
         c.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, scrim)
-        val x = NativeHomeView.W - INSET - PW + (1f - mix) * (PW + INSET + 60)
+        val x = NativeHomeView.W - INSET - PW + (1f - mix) * 56f
         val y = INSET
         c.save()
         c.translate(x, y)

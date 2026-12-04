@@ -18,15 +18,26 @@ import java.util.concurrent.ExecutorService
 object ProfileAvatars {
     data class AvatarOption(val id: String, val label: String, val url: String, val category: String)
 
-    val CATEGORIES = arrayOf("Marvel", "Gaming", "Movies", "Animated", "Sci-Fi")
+    val CATEGORIES = arrayOf("Marvel", "Gaming", "Cinema", "Anime", "Sci-Fi", "Heroes", "Neon", "Music")
 
     private val CATEGORY_QUERIES = mapOf(
         "Marvel" to listOf("Avengers", "Spider-Man", "Deadpool", "Iron Man", "Guardians of the Galaxy"),
         "Gaming" to listOf("Grand Theft Auto", "Super Mario", "The Last of Us", "Sonic the Hedgehog", "PlayStation"),
-        "Movies" to listOf("Dune", "Batman", "John Wick", "Top Gun", "Oppenheimer"),
-        "Animated" to listOf("Pixar", "Spider-Verse", "Toy Story", "Studio Ghibli", "Frozen"),
+        "Cinema" to listOf("Dune", "Batman", "John Wick", "Top Gun", "Oppenheimer"),
+        "Anime" to listOf("Spider-Verse", "Studio Ghibli", "Dragon Ball", "Demon Slayer", "Pixar"),
         "Sci-Fi" to listOf("Star Wars", "Interstellar", "Blade Runner", "Avatar", "Matrix"),
+        "Heroes" to listOf("Superman", "Wonder Woman", "Wolverine", "Black Panther", "Doctor Strange"),
+        "Neon" to listOf("Cyberpunk", "Tron", "Drive", "Akira", "Synthwave"),
+        "Music" to listOf("The Weeknd", "Daft Punk", "Kendrick Lamar", "Travis Scott", "Billie Eilish"),
     )
+
+    private val avatarPool = java.util.concurrent.Executors.newFixedThreadPool(4)
+
+    fun prewarmAll() {
+        for (cat in CATEGORIES) {
+            if (!catalogCache.containsKey(cat)) fetchCategory(cat, avatarPool) {}
+        }
+    }
 
     private val catalogCache = ConcurrentHashMap<String, List<AvatarOption>>()
     private val bitmapCache = LruCache<String, Bitmap>(128)
@@ -82,7 +93,11 @@ object ProfileAvatars {
             val found = LinkedHashMap<String, AvatarOption>()
             for (q in queries) {
                 val enc = URLEncoder.encode(q, "UTF-8")
-                val media = if (category == "Gaming") "software" else "movie"
+                val media = when (category) {
+                    "Gaming" -> "software"
+                    "Music" -> "music"
+                    else -> "movie"
+                }
                 val endpoint = "https://itunes.apple.com/search?term=$enc&media=$media&limit=8"
                 var conn: HttpURLConnection? = null
                 try {

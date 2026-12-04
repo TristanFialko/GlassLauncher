@@ -26,7 +26,7 @@ class TvOsSettingsView(
             arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Toggle Hero Trailer Previews", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
             arrayOf("Toggle Light / Dark Appearance", "Choose Aerials & PlayStation Themes", "Toggle Giant Liquid Glass Clock", "Choose Local Screensaver Video", "Use Aerial Wallpaper for Screensaver"),
-            arrayOf("Sound Settings", "Volume"),
+            arrayOf("Sound Pack Theme", "Sound Settings", "Volume"),
             arrayOf("Change Wi-Fi Network...", "Bluetooth"),
             arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
             arrayOf("All Apps", "Android App Settings"),
@@ -303,12 +303,20 @@ class TvOsSettingsView(
             return
         }
 
+        // Opaque dark frosted Settings surface (no distracting live video bleeding through!) with subtle glass sheen.
         rect.set(0f, 0f, W, H)
-        fill.color = if (dark) Color.argb((248 * p).toInt(), 11, 15, 23) else Color.argb((248 * p).toInt(), 236, 240, 247)
+        fill.alpha = 255
+        fill.color = if (dark) Color.argb((255 * p).toInt(), 13, 17, 26) else Color.argb((255 * p).toInt(), 234, 239, 246)
         canvas.drawRect(rect, fill)
-
-        // Material stays a high-opacity dark frost; content and selection remain crisp above it.
-        super.onDraw(canvas)
+        // Subtle radial ambient glow behind the left Liquid Glass emblem
+        fill.shader = android.graphics.RadialGradient(
+            450f, 520f, 620f,
+            if (dark) Color.argb((54 * p).toInt(), 64, 118, 224) else Color.argb((42 * p).toInt(), 120, 172, 255),
+            Color.TRANSPARENT,
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(rect, fill)
+        fill.shader = null
 
         val sc = 0.96f + 0.04f * p
         canvas.scale(sc, sc, W / 2f, H / 2f)
@@ -439,14 +447,27 @@ class TvOsSettingsView(
             if (focused) canvas.scale(1.055f, 1.055f, x + cardW / 2f, y + cardH / 2f)
             rect.set(x, y, x + cardW, y + cardH)
             val colors = item.themeColors ?: categoryGradientColors(item.category, idx)
+            fill.alpha = 255
             fill.shader = android.graphics.LinearGradient(
                 x, y, x + cardW, y + cardH, colors, null, android.graphics.Shader.TileMode.CLAMP,
             )
             canvas.drawRoundRect(rect, 24f, 24f, fill)
             fill.shader = null
+            // Rich PlayStation wave ribbon preview inside PlayStation Theme cards
+            if (item.id.startsWith("ps_")) {
+                canvas.save()
+                val clipPath = android.graphics.Path().apply { addRoundRect(rect, 24f, 24f, android.graphics.Path.Direction.CW) }
+                canvas.clipPath(clipPath)
+                fill.color = Color.argb(48, 255, 255, 255)
+                canvas.drawOval(x - 60f, y + cardH * 0.36f, x + cardW + 80f, y + cardH * 1.25f, fill)
+                fill.color = Color.argb(34, 255, 255, 255)
+                canvas.drawOval(x + 40f, y - cardH * 0.45f, x + cardW + 120f, y + cardH * 0.65f, fill)
+                canvas.restore()
+            }
             // Subtle specular top glass sheen
-            fill.color = if (focused) Color.argb(46, 255, 255, 255) else Color.argb(24, 255, 255, 255)
+            fill.color = if (focused) Color.argb(42, 255, 255, 255) else Color.argb(20, 255, 255, 255)
             canvas.drawRoundRect(rect, 24f, 24f, fill)
+            fill.alpha = 255
 
             // Badge for PlayStation Theme or H.264 / Live
             val badge = if (item.id.startsWith("ps_")) "PLAYSTATION THEME" else item.category.uppercase()

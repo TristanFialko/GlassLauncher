@@ -56,7 +56,7 @@ object SvgIcons {
         "speaker.slash" to listOf(s("M4 9v6h4l5 4V5L8 9H4z", true), s("M16 9l5 6M21 9l-5 6")),
         "themeDark" to listOf(s("M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z")),
         "device" to MONITOR,
-        "tv" to listOf(s(rect(2.5f, 5f, 19f, 14f, 2f)), s("M8 22h8M12 19v3M8 2l4 3 4-3")),
+        "tv" to listOf(s(rect(2.5f, 4.5f, 19f, 13f, 2.4f)), s("M8 20.5h8M12 17.5v3")),
         "airplayvideo" to listOf(s(rect(3f, 3f, 18f, 14f, 2f)), s("M8 21l4-5 4 5z", true)),
         "gearshape" to listOf(s("M12 3l1.2 2.2 2.5.4 2-.9 1.9 1.9-.9 2 .4 2.5 2.2 1.2v2.7l-2.2 1.2-.4 2.5.9 2-1.9 1.9-2-.9-2.5.4L12 23h-2.7l-1.2-2.2-2.5-.4-2 .9-1.9-1.9.9-2-.4-2.5L0 13.7V11l2.2-1.2.4-2.5-.9-2 1.9-1.9 2 .9 2.5-.4L9.3 3z"), s(circle(11f, 12f, 3f))),
         "house" to listOf(s("M2.5 11L12 3l9.5 8M5 9v12h14V9M9 21v-7h6v7")),
@@ -100,7 +100,7 @@ object SvgIcons {
             val aliases = row.optJSONArray("aliases") ?: JSONArray()
             for (j in 0 until aliases.length()) {
                 val alias = aliases.optString(j)
-                if (alias.isNotBlank() && alias !in setOf("ethernet", "device", "square.grid.2x2", "bag", "appstore")) merged[alias] = shape
+                if (alias.isNotBlank() && alias !in setOf("ethernet", "device", "tv", "square.grid.2x2", "bag", "appstore")) merged[alias] = shape
             }
         }
         ICONS = merged
