@@ -95,6 +95,7 @@ class GlassStoreView(
         arrayOf("SPACE", "DELETE", "CLEAR", "CANCEL", "SEARCH"),
     )
     private var catIndex = 1
+    private var catFocus = false
     private var selected = 0
     private var scrollRow = 0
     private var dark = true
@@ -200,12 +201,6 @@ class GlassStoreView(
                 }
             } catch (_: Exception) {
             }
-            loaded.add(0, Item(
-                name = "Google Play Store", category = "Google Play", packageId = "com.android.vending", accent = 0xFF168B52.toInt(),
-                desc = "Browse and install apps from the Play Store on this TV",
-                repo = "", apkMatch = "", url = "market://home",
-                iconUrl = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-play.png",
-            ))
             allItems = loaded
         }
         refreshItemStatus(allItems, installedPackages)
@@ -282,7 +277,7 @@ class GlassStoreView(
     private fun filterCategory() {
         val cat = CATEGORIES[catIndex]
         visibleItems = when (cat) {
-            "Google Play" -> allItems.filter { it.category == "Google Play" }
+            "Google Play" -> allItems.filter { it.category == "Google Play" || it.url.startsWith("market://") }
             "All" -> allItems
             "Search" -> searchItems
             else -> allItems.filter { it.category.equals(cat, ignoreCase = true) }
@@ -489,14 +484,33 @@ class GlassStoreView(
                 filterCategory(); invalidate(); return true
             }
         }
+        if (catFocus) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    home.host.playNav()
+                    catIndex = (catIndex - 1 + CATEGORIES.size) % CATEGORIES.size
+                    filterCategory(); invalidate()
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    home.host.playNav()
+                    catIndex = (catIndex + 1) % CATEGORIES.size
+                    filterCategory(); invalidate()
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    home.host.playClick()
+                    if (CATEGORIES[catIndex] == "Search") { promptSearch(); return true }
+                    catFocus = false; invalidate()
+                }
+            }
+            return true
+        }
         if (visibleItems.isEmpty()) return true
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (selected % COLS > 0) { selected--; home.host.playNav() }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (selected % COLS < COLS - 1 && selected + 1 < visibleItems.size) { selected++; home.host.playNav() }
             KeyEvent.KEYCODE_DPAD_UP -> if (selected >= COLS) { selected -= COLS; home.host.playNav() } else {
                 home.host.playNav()
-                catIndex = (catIndex - 1 + CATEGORIES.size) % CATEGORIES.size
-                filterCategory(); invalidate(); return true
+                catFocus = true; invalidate(); return true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> if (selected + COLS < visibleItems.size) { selected += COLS; home.host.playNav() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {

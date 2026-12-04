@@ -19,7 +19,7 @@ object AerialCatalog {
         val themeColors: IntArray? = null,
     )
 
-    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes", "Sci-Fi & Neon")
+    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes")
 
     private const val PSX_WAVE_BLUE =
         "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/blue/background-movie.mp4"
@@ -47,15 +47,6 @@ object AerialCatalog {
         Background("ps2_midnight_wave", "PS2 Midnight Blue", "PlayStation 2 · Classic Deep Wave", PS3_XMB_CLASSIC, "PlayStation Themes", intArrayOf(0xFF03091F.toInt(), 0xFF0C2366.toInt(), 0xFF2855C8.toInt())),
         Background("ps1_classic_grey", "PS1 30th Anniversary", "PlayStation Classic · Retro Silver Wave", PSX_WAVE_BLACK, "PlayStation Themes", intArrayOf(0xFF2A2D32.toInt(), 0xFF565B63.toInt(), 0xFF9EA4AE.toInt())),
         Background("psp_xmb_ocean", "PSP XMB Wave", "PlayStation Portable · Ocean Ribbon", PSX_WAVE_BLUE, "PlayStation Themes", intArrayOf(0xFF062A4F.toInt(), 0xFF0C68A6.toInt(), 0xFF3CC2FF.toInt())),
-    )
-
-    val SCIFI_THEMES: List<Background> = listOf(
-        Background("scifi_ultraviolet", "Cyberpunk Ultraviolet", "Sci-Fi & Neon · Animated Pulse", "${XBOX_BASE}Spotlight%20Ultraviolet.mp4", "Sci-Fi & Neon", intArrayOf(0xFF18082B.toInt(), 0xFF4B1A7A.toInt(), 0xFF9E4CE6.toInt())),
-        Background("scifi_sunset", "Synthwave Horizon", "Sci-Fi & Neon · Warm Vapor Glow", "${XBOX_BASE}Sunset.mp4", "Sci-Fi & Neon", intArrayOf(0xFF29101E.toInt(), 0xFF8C313A.toInt(), 0xFFE68A4C.toInt())),
-        Background("scifi_mercury", "Liquid Chrome", "Sci-Fi & Neon · Fluid Mercury", "${XBOX_BASE}Mercury.mp4", "Sci-Fi & Neon", intArrayOf(0xFF13171F.toInt(), 0xFF343D4D.toInt(), 0xFF7B89A1.toInt())),
-        Background("scifi_dejagoo", "Neon Emerald Flow", "Sci-Fi & Neon · Bioluminescent", "${XBOX_BASE}Spotlight%20Deja%20Goo.mp4", "Sci-Fi & Neon", intArrayOf(0xFF0D211A.toInt(), 0xFF1E6E52.toInt(), 0xFF56D9A0.toInt())),
-        Background("scifi_midnight", "Deep Space Aurora", "Sci-Fi & Neon · Midnight Glow", "${XBOX_BASE}Spotlight%20Midnight.mp4", "Sci-Fi & Neon", intArrayOf(0xFF080E22.toInt(), 0xFF172B59.toInt(), 0xFF3A67BA.toInt())),
-        Background("scifi_ripple", "Quantum Ripple", "Sci-Fi & Neon · Blue Energy Wave", "${XBOX_BASE}Ripple.mp4", "Sci-Fi & Neon", intArrayOf(0xFF061626.toInt(), 0xFF10486E.toInt(), 0xFF2EA3DB.toInt())),
     )
 
     val XBOX_THEMES: List<Background> = listOf(
@@ -93,8 +84,7 @@ object AerialCatalog {
     fun byCategory(category: String): List<Background> {
         if (category == "PlayStation Themes") return PLAYSTATION_THEMES
         if (category == "Xbox Themes") return XBOX_THEMES
-        if (category == "Sci-Fi & Neon") return SCIFI_THEMES
-        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && !it.id.startsWith("scifi_") && it.id != ambient.id }
+        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
     }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"
@@ -309,7 +299,6 @@ object AerialCatalog {
     fun byId(id: String?): Background =
         PLAYSTATION_THEMES.firstOrNull { it.id == id }
             ?: XBOX_THEMES.firstOrNull { it.id == id }
-            ?: SCIFI_THEMES.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.videoUrl != null }
             ?: ambient

@@ -644,17 +644,23 @@ class TvOsSettingsView(
         val packs = SoundPackSynthesizer.PACKS
         val activeId = activeSoundPackProvider?.invoke() ?: "ps5"
         val cols = 2
+        val visibleRows = 6
         val cardW = 740f
         val cardH = 92f
         val gapX = 48f
         val gapY = 22f
         val startX = (W - (cols * cardW + gapX)) / 2f
         val startY = 186f
+        val selRow = soundPackSel / cols
+        val scrollRow = (selRow - (visibleRows - 2)).coerceAtLeast(0)
+        val firstIdx = scrollRow * cols
+        val lastIdx = minOf(packs.size, firstIdx + visibleRows * cols)
 
-        for (i in packs.indices) {
+        for (i in firstIdx until lastIdx) {
             val pack = packs[i]
-            val col = i % cols
-            val row = i / cols
+            val local = i - firstIdx
+            val col = local % cols
+            val row = local / cols
             val x = startX + col * (cardW + gapX)
             val y = startY + row * (cardH + gapY)
             val focused = i == soundPackSel

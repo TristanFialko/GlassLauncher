@@ -9,31 +9,39 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Instant 0ms-indexed profile avatar catalog (299 curated official Gaming, PlayStation, Xbox,
- * Netflix, Anime, Sci-Fi, Movies & TV, and Animated character portraits from GitHub),
- * with 8-thread parallel thumbnail pre-warming and instant local search.
+ * Instant 0ms-indexed profile avatar library (1,100+ real GitHub-hosted PlayStation, Gaming,
+ * Xbox & PC, Nintendo Switch, Netflix, Marvel, Anime, and Animated portraits) organised into
+ * Categories -> Subcategories with 8-thread parallel thumbnail pre-warming and 0ms local search.
  */
 object ProfileAvatars {
-    data class AvatarOption(val id: String, val label: String, val url: String, val category: String)
+    data class AvatarOption(
+        val id: String,
+        val label: String,
+        val url: String,
+        val category: String,
+        val subcategory: String = "All",
+    )
 
     val CATEGORIES = arrayOf(
         "PlayStation",
-        "Gaming Legends",
-        "Anime",
-        "Sci-Fi & Fantasy",
-        "Netflix Icons",
+        "Gaming",
+        "Xbox & PC",
+        "Nintendo",
         "Movies & TV",
-        "Animated & Kids",
-        "Classics",
+        "Anime",
+        "Animated",
+        "Netflix",
     )
 
     private val avatarPool = Executors.newFixedThreadPool(8)
     private val catalogCache = ConcurrentHashMap<String, List<AvatarOption>>()
-    private val allAvatars = java.util.concurrent.CopyOnWriteArrayList<AvatarOption>()
+    private val subCategoryCache = ConcurrentHashMap<String, List<String>>()
+    private val allAvatars = CopyOnWriteArrayList<AvatarOption>()
     private val bitmapCache = LruCache<String, Bitmap>(256)
     private val loadingUrls = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var loaded = false
@@ -50,17 +58,22 @@ object ProfileAvatars {
                     val o = arr.getJSONObject(i)
                     val label = o.optString("label")
                     val url = o.optString("url")
-                    var cat = o.optString("category")
-                    if (cat == "Xbox & Sci-Fi") cat = "Gaming Legends"
-                    if (url.isBlank()) continue
-                    val opt = AvatarOption(url, label, url, cat)
+                    val cat = o.optString("category")
+                    val sub = o.optString("subcategory").ifBlank { "All" }
+                    if (url.isBlank() || cat.isBlank()) continue
+                    val opt = AvatarOption(url, label, url, cat, sub)
                     allAvatars.add(opt)
                     byCat.getOrPut(cat) { ArrayList() }.add(opt)
                 }
-                byCat.forEach { (k, v) -> catalogCache[k] = v }
-                // Pre-warm the first 8 thumbnails of the top categories immediately for zero-wait display.
+                byCat.forEach { (k, v) ->
+                    catalogCache[k] = v
+                    val subs = LinkedHashSet<String>()
+                    subs.add("All")
+                    v.forEach { subs.add(it.subcategory) }
+                    subCategoryCache[k] = subs.toList()
+                }
                 CATEGORIES.take(4).forEach { cat ->
-                    catalogCache[cat]?.take(8)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
+                    catalogCache[cat]?.take(12)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
                 }
             } catch (_: Throwable) {
             }
@@ -68,9 +81,8 @@ object ProfileAvatars {
     }
 
     fun prewarmAll() {
-        // Triggered from NativeHomeActivity; init(assets) handles instant asset loading + parallel thumbnail warmup.
         CATEGORIES.take(4).forEach { cat ->
-            catalogCache[cat]?.take(8)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
+            catalogCache[cat]?.take(12)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
         }
     }
 
@@ -115,26 +127,31 @@ object ProfileAvatars {
         }
     }
 
-    fun optionsForCategory(category: String): List<AvatarOption> = catalogCache[category].orEmpty()
+    fun subcategoriesFor(category: String): List<String> = subCategoryCache[category] ?: listOf("All")
 
-    /** Instant 0ms search across all 299 curated character portraits. */
+    fun optionsForCategory(category: String, subcategory: String = "All"): List<AvatarOption> {
+        val list = catalogCache[category].orEmpty()
+        return if (subcategory == "All") list else list.filter { it.subcategory == subcategory }
+    }
+
+    /** Instant 0ms search across all 1,100+ curated portraits by label, category, or subcategory. */
     fun searchOnline(query: String, onResults: (List<AvatarOption>) -> Unit) {
         val q = query.trim()
         if (q.isEmpty()) { onResults(emptyList()); return }
         val matches = allAvatars.filter {
-            it.label.contains(q, ignoreCase = true) || it.category.contains(q, ignoreCase = true)
-        }.take(36)
-        matches.take(12).forEach { loadBitmap(it.url, avatarPool) {} }
+            it.label.contains(q, ignoreCase = true) ||
+                it.subcategory.contains(q, ignoreCase = true) ||
+                it.category.contains(q, ignoreCase = true)
+        }.take(48)
+        matches.take(18).forEach { loadBitmap(it.url, avatarPool) {} }
         onResults(matches)
     }
 
     fun fetchCategory(category: String, executor: ExecutorService, onReady: () -> Unit) {
         val list = catalogCache[category]
         if (!list.isNullOrEmpty()) {
-            list.take(12).forEach { loadBitmap(it.url, avatarPool) {} }
-            onReady()
-        } else {
-            onReady()
+            list.take(18).forEach { loadBitmap(it.url, avatarPool) {} }
         }
+        onReady()
     }
 }

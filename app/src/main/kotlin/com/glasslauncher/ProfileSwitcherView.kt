@@ -192,8 +192,17 @@ class ProfileSwitcherView(
         return true
     }
 
+    private var pickerSubCategory = 0
     private var avatarSearchResults: List<ProfileAvatars.AvatarOption>? = null
     private var avatarSearchQuery: String = ""
+
+    private fun currentAvatarOptions(): List<ProfileAvatars.AvatarOption> {
+        avatarSearchResults?.let { return it }
+        val cat = ProfileAvatars.CATEGORIES[pickerCategory]
+        val subs = ProfileAvatars.subcategoriesFor(cat)
+        val sub = subs.getOrElse(pickerSubCategory) { "All" }
+        return ProfileAvatars.optionsForCategory(cat, sub)
+    }
 
     private fun promptAvatarSearch() {
         val input = android.widget.EditText(context).apply {
@@ -237,7 +246,9 @@ class ProfileSwitcherView(
     }
 
     private fun handleAvatarPickerKey(keyCode: Int, event: KeyEvent): Boolean {
-        val options = avatarSearchResults ?: ProfileAvatars.optionsForCategory(ProfileAvatars.CATEGORIES[pickerCategory])
+        val options = currentAvatarOptions()
+        val cat = ProfileAvatars.CATEGORIES[pickerCategory]
+        val subs = ProfileAvatars.subcategoriesFor(cat)
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
                 home.host.playBack()
@@ -265,7 +276,7 @@ class ProfileSwitcherView(
                     home.host.playNav()
                     avatarSearchResults = null; avatarSearchQuery = ""
                     pickerCategory = (pickerCategory - 1 + ProfileAvatars.CATEGORIES.size) % ProfileAvatars.CATEGORIES.size
-                    pickerSelected = 0; pickerScrollRow = 0
+                    pickerSubCategory = 0; pickerSelected = 0; pickerScrollRow = 0
                     loadCurrentCategory()
                 }
                 return true
@@ -275,8 +286,28 @@ class ProfileSwitcherView(
                     home.host.playNav()
                     avatarSearchResults = null; avatarSearchQuery = ""
                     pickerCategory = (pickerCategory + 1) % ProfileAvatars.CATEGORIES.size
-                    pickerSelected = 0; pickerScrollRow = 0
+                    pickerSubCategory = 0; pickerSelected = 0; pickerScrollRow = 0
                     loadCurrentCategory()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_L2 -> {
+                if (event.repeatCount == 0 && subs.size > 1) {
+                    home.host.playNav()
+                    avatarSearchResults = null
+                    pickerSubCategory = (pickerSubCategory - 1 + subs.size) % subs.size
+                    pickerSelected = 0; pickerScrollRow = 0
+                    contentView.invalidate()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_R2 -> {
+                if (event.repeatCount == 0 && subs.size > 1) {
+                    home.host.playNav()
+                    avatarSearchResults = null
+                    pickerSubCategory = (pickerSubCategory + 1) % subs.size
+                    pickerSelected = 0; pickerScrollRow = 0
+                    contentView.invalidate()
                 }
                 return true
             }
@@ -448,18 +479,41 @@ class ProfileSwitcherView(
             canvas.drawText(cats[i], tmpRect.centerX(), ty + 30f, tabPaint)
             tx += tabW + tabGap
         }
+        // Subcategory pills row (L2/R2 to browse subcategories within each category!)
+        val subs = ProfileAvatars.subcategoriesFor(cats[pickerCategory])
+        val subY = ty + 54f
+        if (avatarSearchResults == null && subs.size > 1) {
+            val maxVisibleSubs = minOf(subs.size, 6)
+            val startSub = (pickerSubCategory - 2).coerceIn(0, maxOf(0, subs.size - maxVisibleSubs))
+            val subW = 200f
+            val subGap = 10f
+            val totalSubW = maxVisibleSubs * subW + (maxVisibleSubs - 1) * subGap
+            var sx = panel.centerX() - totalSubW / 2f
+            tabPaint.textSize = 15.5f
+            for (k in 0 until maxVisibleSubs) {
+                val sIdx = startSub + k
+                val activeSub = sIdx == pickerSubCategory
+                tmpRect.set(sx, subY, sx + subW, subY + 34f)
+                fill.color = if (activeSub) Color.argb((215 * p).toInt(), 48, 140, 255) else Color.argb((28 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(tmpRect, 17f, 17f, fill)
+                tabPaint.color = Color.WHITE
+                val label = if (subs[sIdx].length > 18) subs[sIdx].take(17) + "…" else subs[sIdx]
+                canvas.drawText(label, tmpRect.centerX(), subY + 23f, tabPaint)
+                sx += subW + subGap
+            }
+        }
         tabPaint.textSize = savedTabSize
 
-        val options = avatarSearchResults ?: ProfileAvatars.optionsForCategory(cats[pickerCategory])
+        val options = currentAvatarOptions()
         if (options.isEmpty()) {
             namePaint.color = Color.argb((190 * p).toInt(), 255, 255, 255)
-            val msg = if (avatarSearchResults != null) "Searching “$avatarSearchQuery”…" else "Loading ${cats[pickerCategory]} avatars…"
+            val msg = if (avatarSearchResults != null) "No avatars matching “$avatarSearchQuery”" else "Loading ${cats[pickerCategory]} avatars…"
             canvas.drawText(msg, panel.centerX(), panel.centerY(), namePaint)
         } else {
             val cellW = 210f
-            val cellH = 184f
+            val cellH = 166f
             val gridLeft = panel.centerX() - (PICKER_COLS * cellW) / 2f
-            val gridTop = panel.top + 178f
+            val gridTop = panel.top + 206f
             val startIdx = pickerScrollRow * PICKER_COLS
             val endIdx = minOf(options.size, startIdx + PICKER_COLS * PICKER_ROWS)
             for (idx in startIdx until endIdx) {
@@ -491,15 +545,17 @@ class ProfileSwitcherView(
             listOf(
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SEARCH"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CAT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "CAT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L2, "SUB"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R2, "SUB"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
             ),
             panel.centerX(),
-            panel.bottom - 42f,
-            textSize = 18f,
+            panel.bottom - 38f,
+            textSize = 17f,
             alpha = p * 0.92f,
-            gap = 26f,
+            gap = 20f,
         )
     }
 
