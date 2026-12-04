@@ -176,17 +176,26 @@ class NativeControlCentre(private val home: NativeHomeView) {
                     profileTabOpen = false; headerProfileFocused = false
                     home.invalidate(); return true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (profileSel % 2 == 1) { profileSel--; home.host.playNav(); home.invalidate() }
+                    else { home.host.playNav(); profileTabOpen = false; headerProfileFocused = false; home.invalidate() }
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
                     home.host.playNav()
                     profileTabOpen = false; headerProfileFocused = false
                     home.invalidate(); return true
                 }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (profileSel % 2 == 0 && profileSel + 1 <= maxIdx) { profileSel++; home.host.playNav(); home.invalidate() }
+                    return true
+                }
                 KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (profileSel > 0) { profileSel--; home.host.playNav(); home.invalidate() }
+                    if (profileSel >= 2) { profileSel -= 2; home.host.playNav(); home.invalidate() }
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (profileSel < maxIdx) { profileSel++; home.host.playNav(); home.invalidate() }
+                    if (profileSel + 2 <= maxIdx) { profileSel += 2; home.host.playNav(); home.invalidate() }
                     return true
                 }
                 KeyEvent.KEYCODE_BUTTON_X -> {
@@ -369,63 +378,64 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.restore()
     }
 
-    /** 1:1 Apple tvOS 27 inline Profile Switcher tab inside Control Centre (matches cc_audio_speakers_liquid_glass.jpg). */
+    /** 1:1 Apple tvOS 27 inline 2-column circular Profile Grid inside Control Centre (matches user reference photo). */
     private fun drawProfileTab(c: Canvas, mix: Float) {
         val profiles = home.host.profileNames()
         val activeName = home.host.activeProfileName()
-        val rowX = GRID_X
-        val rowW = PW - GRID_X * 2f
-        val rowH = 92f
-        val gap = 18f
-        var y = GRID_TOP + 6f
-
-        text.textAlign = Paint.Align.LEFT
-        setText(semi, 20f, 185f * mix, Color.WHITE)
-        c.drawText("PROFILES", rowX + 12f, y - 14f, text)
-
+        val col1X = GRID_X + 185f
+        val col2X = PW - GRID_X - 185f
+        val startY = GRID_TOP + 96f
+        val rowStep = 238f
         val avatarColors = intArrayOf(0xFF2B7FFF.toInt(), 0xFF22B89A.toInt(), 0xFF9366FF.toInt(), 0xFFF26D5B.toInt())
         val total = profiles.size + 1
+
         for (i in 0 until total) {
             val isAdd = i == profiles.size
             val focused = i == profileSel
             val name = if (isAdd) "Add Profile" else profiles[i]
             val isActive = !isAdd && name == activeName
+            val cx = if (i % 2 == 0) col1X else col2X
+            val cy = startY + (i / 2) * rowStep
+            val rad = if (focused) 84f else 74f
 
             c.save()
-            if (focused) c.scale(1.028f, 1.028f, rowX + rowW / 2f, y + rowH / 2f)
-            r.set(rowX, y, rowX + rowW, y + rowH)
-            fill.color = if (focused) Color.argb((244 * mix).toInt(), 250, 252, 255)
-            else Color.argb((84 * mix).toInt(), 18, 24, 38)
-            c.drawRoundRect(r, rowH / 2f, rowH / 2f, fill)
-            stroke.strokeWidth = if (focused) 2.2f else 1.4f
-            stroke.color = if (focused) Color.argb((240 * mix).toInt(), 255, 255, 255)
-            else Color.argb((95 * mix).toInt(), 255, 255, 255)
-            c.drawRoundRect(r, rowH / 2f, rowH / 2f, stroke)
+            if (isAdd) {
+                fill.color = Color.argb((148 * mix).toInt(), 36, 40, 54)
+            } else {
+                val col = avatarColors[i % avatarColors.size]
+                fill.color = Color.argb((240 * mix).toInt(), Color.red(col), Color.green(col), Color.blue(col))
+            }
+            c.drawCircle(cx, cy, rad, fill)
 
-            val cx = rowX + 48f
-            val cy = y + rowH / 2f
-            val col = if (isAdd) (if (focused) 0xFF263042.toInt() else 0x55FFFFFF) else avatarColors[i % avatarColors.size]
-            fill.color = Color.argb((235 * mix).toInt(), Color.red(col), Color.green(col), Color.blue(col))
-            c.drawCircle(cx, cy, 30f, fill)
+            if (isAdd) {
+                stroke.strokeWidth = 1.8f; stroke.color = Color.argb((140 * mix).toInt(), 255, 255, 255)
+                c.drawCircle(cx, cy, rad, stroke)
+            }
+            if (focused) {
+                stroke.strokeWidth = 4.2f; stroke.color = Color.argb((250 * mix).toInt(), 255, 255, 255)
+                c.drawCircle(cx, cy, rad + 7f, stroke)
+            }
+
             text.textAlign = Paint.Align.CENTER
-            setText(semi, 24f, 255f * mix, Color.WHITE)
-            c.drawText(if (isAdd) "+" else NativeHomeConfig.initials(name), cx, cy + 8f, text)
-
-            text.textAlign = Paint.Align.LEFT
-            val ink = if (focused) 0xFF141822.toInt() else Color.WHITE
-            setText(semi, 27f, 255f * mix, ink)
-            c.drawText(name, rowX + 98f, cy + 9f, text)
+            setText(semi, if (isAdd) 58f else 42f, 255f * mix, Color.WHITE)
+            c.drawText(if (isAdd) "+" else NativeHomeConfig.initials(name), cx, cy + (if (isAdd) 19f else 15f), text)
 
             if (isActive) {
-                fill.color = Color.argb((240 * mix).toInt(), 43, 127, 255)
-                c.drawCircle(rowX + rowW - 44f, cy, 18f, fill)
-                text.textAlign = Paint.Align.CENTER
-                setText(semi, 20f, 255f * mix, Color.WHITE)
-                c.drawText("✓", rowX + rowW - 44f, cy + 7f, text)
+                val bx = cx + rad * 0.72f
+                val by = cy - rad * 0.72f
+                fill.color = Color.argb((250 * mix).toInt(), 46, 209, 102)
+                c.drawCircle(bx, by, 20f, fill)
+                stroke.strokeWidth = 2.4f; stroke.color = Color.WHITE
+                c.drawCircle(bx, by, 20f, stroke)
+                setText(semi, 22f, 255f * mix, Color.WHITE)
+                c.drawText("✓", bx, by + 8f, text)
             }
+
+            setText(semi, 24f, (if (focused) 255f else 215f) * mix, Color.WHITE)
+            c.drawText(name, cx, cy + rad + 36f, text)
             c.restore()
-            y += rowH + gap
         }
+        text.textAlign = Paint.Align.LEFT
 
         PlayStationPrompts.drawCenteredBar(
             c,

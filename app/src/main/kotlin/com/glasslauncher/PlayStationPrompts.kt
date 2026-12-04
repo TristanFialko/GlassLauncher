@@ -83,6 +83,37 @@ object PlayStationPrompts {
     fun drawButton(c: Canvas, button: Button, cx: Float, cy: Float, radius: Float, alpha: Int = 255) {
         val darkInk = Color.argb(alpha, 20, 22, 28)
         circleFill.color = Color.argb(alpha, 250, 251, 255)
+
+        // L1/R1 (bumper: flat top, rounded bottom) and L2/R2 (trigger: curved top, flat bottom) — NO outer circle!
+        if (button == Button.L1 || button == Button.R1) {
+            val bw = radius * 2.15f
+            val bh = radius * 1.48f
+            val l = cx - bw / 2f; val t = cy - bh / 2f; val r = cx + bw / 2f; val b = cy + bh / 2f
+            val cr = bh * 0.46f
+            triPath.reset()
+            triPath.addRoundRect(RectF(l, t, r, b), floatArrayOf(4f, 4f, 4f, 4f, cr, cr, cr, cr), Path.Direction.CW)
+            c.drawPath(triPath, circleFill)
+            glyphText.color = darkInk
+            glyphText.textSize = radius * 1.05f
+            val fm = glyphText.fontMetrics
+            c.drawText(if (button == Button.L1) "L1" else "R1", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
+            return
+        }
+        if (button == Button.L2 || button == Button.R2) {
+            val bw = radius * 1.95f
+            val bh = radius * 1.78f
+            val l = cx - bw / 2f; val t = cy - bh / 2f; val r = cx + bw / 2f; val b = cy + bh / 2f
+            val cr = bw * 0.44f
+            triPath.reset()
+            triPath.addRoundRect(RectF(l, t, r, b), floatArrayOf(cr, cr, cr, cr, 4f, 4f, 4f, 4f), Path.Direction.CW)
+            c.drawPath(triPath, circleFill)
+            glyphText.color = darkInk
+            glyphText.textSize = radius * 1.02f
+            val fm = glyphText.fontMetrics
+            c.drawText(if (button == Button.L2) "L2" else "R2", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
+            return
+        }
+
         c.drawCircle(cx, cy, radius, circleFill)
 
         glyphStroke.color = darkInk
@@ -108,30 +139,6 @@ object PlayStationPrompts {
                 triPath.close()
                 c.drawPath(triPath, glyphStroke)
             }
-            Button.L1, Button.R1 -> {
-                // Authentic DualSense/DS4 curved shoulder-button silhouette inside the white circle (matching IMG_3616)
-                val bw = radius * 1.48f
-                val bh = radius * 1.02f
-                rectF.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
-                glyphStroke.strokeWidth = maxOf(1.8f, radius * 0.13f)
-                c.drawRoundRect(rectF, bh * 0.44f, bh * 0.44f, glyphStroke)
-                glyphText.color = darkInk
-                glyphText.textSize = radius * 0.88f
-                val fm = glyphText.fontMetrics
-                c.drawText(if (button == Button.L1) "L1" else "R1", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
-            }
-            Button.L2, Button.R2 -> {
-                // Authentic DualSense/DS4 trigger silhouette inside the white circle (matching IMG_3618)
-                val bw = radius * 1.28f
-                val bh = radius * 1.24f
-                rectF.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
-                glyphStroke.strokeWidth = maxOf(1.8f, radius * 0.13f)
-                c.drawRoundRect(rectF, bw * 0.34f, bw * 0.34f, glyphStroke)
-                glyphText.color = darkInk
-                glyphText.textSize = radius * 0.86f
-                val fm = glyphText.fontMetrics
-                c.drawText(if (button == Button.L2) "L2" else "R2", cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
-            }
             Button.R3, Button.OPTIONS -> {
                 val txt = if (button == Button.R3) "R3" else "OPT"
                 glyphText.color = darkInk
@@ -139,6 +146,7 @@ object PlayStationPrompts {
                 val fm = glyphText.fontMetrics
                 c.drawText(txt, cx, cy - (fm.ascent + fm.descent) / 2f, glyphText)
             }
+            else -> Unit
         }
     }
 }

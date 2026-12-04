@@ -664,8 +664,9 @@ class NativeSearchView(
         r.set(PX, PY, PX + PW, PY + PH)
         pFill.shader = null; pFill.color = if (dark) 0x3A0A0C12 else 0x26181B24
         c.drawRoundRect(r, PR, PR, pFill)
+        pFill.alpha = 255
         m.setTranslate(PX, PY); sheen.setLocalMatrix(m); pFill.shader = sheen
-        c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null
+        c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null; pFill.alpha = 255
         pStroke.shader = null; pStroke.color = 0x52FFFFFF
         r.inset(.5f, .5f); c.drawRoundRect(r, PR - .5f, PR - .5f, pStroke)
         r.set(PX + 1, PY + 1, PX + PW - 1, PY + PH - 1)
@@ -674,6 +675,7 @@ class NativeSearchView(
     }
 
     private fun drawBar(c: Canvas, now: Long) {
+        pFill.alpha = 255
         r.set(BAR_X, BAR_Y, BAR_X + BAR_W, BAR_Y + BAR_H)
         m.setTranslate(0f, BAR_Y); gBar.setLocalMatrix(m); pFill.shader = gBar
         c.drawRoundRect(r, BAR_R, BAR_R, pFill); pFill.shader = null
@@ -705,6 +707,7 @@ class NativeSearchView(
     }
 
     private fun drawResults(c: Canvas) {
+        pFill.alpha = 255
         r.set(LEFT_X, BODY_Y, LEFT_X + LEFT_W, BODY_Y + KB_H)
         m.setTranslate(0f, BODY_Y); gLeft.setLocalMatrix(m); pFill.shader = gLeft
         c.drawRoundRect(r, LEFT_R, LEFT_R, pFill); pFill.shader = null
@@ -797,9 +800,10 @@ class NativeSearchView(
         if (amt > 0f) drawShadow(c, shKey, r, 16f, (52 * amt).toInt())
         val shiftOn = key.type == SearchKeyboard.Type.SHIFT && kb.shifted
         val base = if (shiftOn) gKeyShift else if (key.fn) gKeyFn else gKey
+        pFill.alpha = 255
         m.setTranslate(0f, y); base.setLocalMatrix(m); pFill.shader = base
         c.drawRoundRect(r, 27f, 27f, pFill)
-        pFill.shader = null
+        pFill.shader = null; pFill.alpha = 255
         pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
         if (amt > 0f) {
             // Crisp tvOS white frosted focus pill with dark ink (never dark-on-dark, zero backdrop flash).

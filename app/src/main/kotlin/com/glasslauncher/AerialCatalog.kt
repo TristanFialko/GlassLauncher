@@ -39,14 +39,6 @@ object AerialCatalog {
             intArrayOf(0xFF061539.toInt(), 0xFF0D3B8E.toInt(), 0xFF2874E6.toInt()),
         ),
         Background(
-            "ps5_tiffany",
-            "PS5 Tiffany Edition",
-            "PlayStation 5 · Live Video Loop",
-            "https://archive.org/download/youtube-Px3x-2FXAcU/Px3x-2FXAcU.mp4",
-            "PlayStation Themes",
-            intArrayOf(0xFF04262B.toInt(), 0xFF0E6C7A.toInt(), 0xFF5CE1E6.toInt()),
-        ),
-        Background(
             "ps4_detroit_carl",
             "Detroit: Carl's House",
             "PlayStation 4 · Live Dynamic Theme",
@@ -61,6 +53,14 @@ object AerialCatalog {
             "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20Convenience%20Store%20Ambiance%20(white%20noise%2C%20trains%2C%20rain)%20%5B2UApuwTBgN0%5D.mp4",
             "PlayStation Themes",
             intArrayOf(0xFF0E1324.toInt(), 0xFF2A2654.toInt(), 0xFF68429C.toInt()),
+        ),
+        Background(
+            "ps4_detroit_cyberlife",
+            "Detroit: CyberLife Tower",
+            "PlayStation 4 · Live Dynamic Theme",
+            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20CyberLife%20Tower%20Ambiance%20(water%2C%20music%2C%20drones)%20%5B1FR-6AdL9rk%5D.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF081B33.toInt(), 0xFF1A4B7A.toInt(), 0xFF5FA8D3.toInt()),
         ),
     )
 
