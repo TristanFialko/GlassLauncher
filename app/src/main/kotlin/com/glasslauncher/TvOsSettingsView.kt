@@ -32,14 +32,33 @@ class TvOsSettingsView(
             "System & About",
         )
         private val OPTIONS = arrayOf(
-            arrayOf("Appearance Mode", "Liquid Glass Intensity", "Animation Speed", "Top Movies / TMDB Hero", "Hero Trailer Previews"),
+            arrayOf(
+                "Appearance Mode",
+                "Glass Style",
+                "Icon Style",
+                "Liquid Glass Intensity",
+                "Animation Speed",
+                "Reduce Transparency",
+                "Top Shelf Movies & Series",
+                "Hero Trailer Previews",
+            ),
             arrayOf("Choose Aerials, PS & Xbox Themes", "Giant Liquid Glass Clock", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),
             arrayOf("Choose Sound Pack", "UI Sound Volume", "Android Sound Settings"),
             arrayOf("Who's Watching?", "Add New Profile", "Manage Profiles & Avatars"),
             arrayOf("OS-Wide DS4 / DualSense Service", "Controller Shortcuts Guide"),
             arrayOf("Wi-Fi / Ethernet Settings", "Bluetooth Devices"),
-            arrayOf("Open All Apps Library", "Android App Settings", "Reset Home Layout"),
+            arrayOf("Open All Apps Library", "Auto-Update Direct APKs", "Android App Settings", "Reset Home Layout"),
             arrayOf("About Glass OS", "Device Information", "Date & Time"),
+        )
+        private val SECTION_HEADERS: Array<Map<Int, String>> = arrayOf(
+            mapOf(0 to "APPEARANCE", 3 to "GLASS & MOTION", 6 to "TOP SHELF HERO"),
+            mapOf(0 to "BACKGROUNDS", 1 to "SCREENSAVER"),
+            mapOf(0 to "SOUND PACKS", 2 to "SYSTEM AUDIO"),
+            mapOf(0 to "PROFILES"),
+            mapOf(0 to "GAMEPAD & INPUT"),
+            mapOf(0 to "CONNECTIVITY"),
+            mapOf(0 to "APPS & UPDATES", 2 to "HOME LAYOUT"),
+            mapOf(0 to "SYSTEM"),
         )
         private const val AERIAL_COLS = 3
         private const val AERIAL_ROWS = 3
@@ -564,15 +583,15 @@ class TvOsSettingsView(
             return
         }
 
-        // Opaque dark frosted Settings surface (no distracting live video bleeding through!) with subtle glass sheen.
+        val glassDark = GlassMotion.effectiveGlassDark(dark)
+        // Frosted Apple tvOS Settings surface adapting cleanly to Dark vs Light Glass
         rect.set(0f, 0f, W, H)
         fill.alpha = 255
-        fill.color = if (dark) Color.argb((255 * p).toInt(), 13, 17, 26) else Color.argb((255 * p).toInt(), 234, 239, 246)
+        fill.color = if (glassDark) Color.argb((255 * p).toInt(), 18, 21, 28) else Color.argb((255 * p).toInt(), 236, 241, 248)
         canvas.drawRect(rect, fill)
-        // Subtle radial ambient glow behind the left Liquid Glass emblem
         fill.shader = android.graphics.RadialGradient(
-            450f, 520f, 620f,
-            if (dark) Color.argb((54 * p).toInt(), 64, 118, 224) else Color.argb((42 * p).toInt(), 120, 172, 255),
+            440f, 520f, 640f,
+            if (glassDark) Color.argb((46 * p).toInt(), 70, 120, 210) else Color.argb((52 * p).toInt(), 150, 195, 255),
             Color.TRANSPARENT,
             android.graphics.Shader.TileMode.CLAMP,
         )
@@ -582,75 +601,116 @@ class TvOsSettingsView(
         val sc = 0.96f + 0.04f * p
         canvas.scale(sc, sc, W / 2f, H / 2f)
 
-        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
-        title.color = Color.argb((210 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
-        canvas.drawText(if (pane == 0) "Settings" else CATEGORIES[category], W / 2f, 108f, title)
+        val ink = if (glassDark) Color.WHITE else 0xFF17202B.toInt()
+        val subInk = if (glassDark) 0x99D8E0EC.toInt() else 0xFF637080.toInt()
+        title.color = Color.argb((220 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+        title.textSize = 42f
+        canvas.drawText(if (pane == 0) "Settings" else CATEGORIES[category], W / 2f, 102f, title)
 
-        // Left: Large Liquid Glass Emblem Squircle (matches tvOS reference)
-        rect.set(220f, 290f, 680f, 750f)
-        fill.color = if (dark) Color.argb((28 * p).toInt(), 255, 255, 255) else Color.argb((195 * p).toInt(), 255, 255, 255)
-        canvas.drawRoundRect(rect, 92f, 92f, fill)
-        stroke.color = if (dark) Color.argb((72 * p).toInt(), 255, 255, 255) else Color.argb((48 * p).toInt(), 0, 0, 0)
-        canvas.drawRoundRect(rect, 92f, 92f, stroke)
-        drawCategoryIcon(canvas, category, rect.centerX(), rect.centerY(), 112f, if (dark) 0xE6FFFFFF.toInt() else 0xFF2B384A.toInt(), p)
+        // Left: Properly proportioned Apple tvOS rounded squircle emblem (matches reference)
+        rect.set(200f, 280f, 640f, 720f)
+        fill.color = if (glassDark) Color.argb((30 * p).toInt(), 255, 255, 255) else Color.argb((215 * p).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(rect, 96f, 96f, fill)
+        stroke.strokeWidth = 1.6f
+        stroke.color = if (glassDark) Color.argb((64 * p).toInt(), 255, 255, 255) else Color.argb((36 * p).toInt(), 0, 0, 0)
+        canvas.drawRoundRect(rect, 96f, 96f, stroke)
+        drawCategoryIcon(canvas, category, rect.centerX(), rect.centerY(), 84f, if (glassDark) 0xE6FFFFFF.toInt() else 0xFF2B384A.toInt(), p)
 
-        // Right: Floating capsule pills
-        val rx = 890f
-        val rw = 820f
+        // Right: Grouped Apple tvOS capsule pills (1:1 with Display & Text Size reference)
+        val rx = 870f
+        val rw = 850f
         if (pane == 0) {
             val startY = 188f
-            val step = 88f
+            val step = 84f
             for (i in CATEGORIES.indices) {
                 val y = startY + i * step
-                rect.set(rx, y, rx + rw, y + 72f)
+                rect.set(rx, y, rx + rw, y + 68f)
                 val focused = i == category
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((34 * p).toInt(), 255, 255, 255) else Color.argb((218 * p).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 36f, 36f, fill)
-                stroke.color = if (focused) Color.argb((220 * p).toInt(), 255, 255, 255) else Color.argb((44 * p).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 36f, 36f, stroke)
-                val rowInk = if (focused) 0xFF171B24.toInt() else ink
-                body.color = rowInk
-                canvas.drawText(CATEGORIES[i], rx + 36f, y + 46f, body)
-                chev.color = if (focused) 0xFF536071.toInt() else Color.argb((150 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
-                canvas.drawText("›", rx + rw - 32f, y + 47f, chev)
+                fill.color = if (focused) Color.WHITE else if (glassDark) Color.argb((30 * p).toInt(), 255, 255, 255) else Color.argb((215 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 34f, 34f, fill)
+                stroke.color = if (focused) Color.argb((235 * p).toInt(), 255, 255, 255) else Color.argb((36 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 34f, 34f, stroke)
+                val rowInk = if (focused) 0xFF141822.toInt() else ink
+                body.color = rowInk; body.textSize = 24f
+                canvas.drawText(CATEGORIES[i], rx + 34f, y + 43f, body)
+                chev.color = if (focused) 0xFF536071.toInt() else subInk
+                canvas.drawText("›", rx + rw - 30f, y + 44f, chev)
             }
         } else {
             val opts = OPTIONS[category]
-            val startY = 230f
-            val step = 104f
+            val headers = SECTION_HEADERS[category]
+            // Compute vertical positions with clean Apple tvOS uppercase section headers
+            val rowYs = FloatArray(opts.size)
+            val headerYs = LinkedHashMap<Int, Float>()
+            var curY = 176f
             for (i in opts.indices) {
-                val y = startY + i * step
-                rect.set(rx, y, rx + rw, y + 80f)
+                if (headers.containsKey(i)) {
+                    if (i > 0) curY += 18f
+                    headerYs[i] = curY + 20f
+                    curY += 36f
+                }
+                rowYs[i] = curY
+                curY += 76f
+            }
+            // Smooth scroll if focused option extends below viewport
+            val viewBottom = 900f
+            val focusBottom = rowYs[option] + 68f
+            val scrollOffset = if (focusBottom > viewBottom) focusBottom - viewBottom else 0f
+
+            canvas.save()
+            canvas.clipRect(rx - 20f, 152f, rx + rw + 20f, 916f)
+            canvas.translate(0f, -scrollOffset)
+
+            // Draw section headers
+            hint.textAlign = Paint.Align.LEFT
+            hint.textSize = 17f
+            hint.typeface = NativeTypography.semibold
+            hint.color = subInk
+            for ((idx, hy) in headerYs) {
+                canvas.drawText(headers[idx].orEmpty(), rx + 24f, hy, hint)
+            }
+            hint.typeface = NativeTypography.regular
+            hint.textSize = 20f
+
+            for (i in opts.indices) {
+                val y = rowYs[i]
+                rect.set(rx, y, rx + rw, y + 66f)
                 val focused = i == option
-                fill.color = if (focused) Color.WHITE else if (dark) Color.argb((34 * p).toInt(), 255, 255, 255) else Color.argb((222 * p).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 40f, 40f, fill)
-                stroke.color = if (focused) Color.argb((220 * p).toInt(), 255, 255, 255) else Color.argb((44 * p).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 40f, 40f, stroke)
-                val rowInk = if (focused) 0xFF171B24.toInt() else ink
-                body.color = rowInk
-                canvas.drawText(opts[i], rx + 36f, y + 50f, body)
+                if (focused) {
+                    fill.color = Color.argb((64 * p).toInt(), 0, 0, 0)
+                    canvas.drawRoundRect(rx, y + 5f, rx + rw, y + 71f, 33f, 33f, fill)
+                }
+                fill.color = if (focused) Color.WHITE else if (glassDark) Color.argb((30 * p).toInt(), 255, 255, 255) else Color.argb((218 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 33f, 33f, fill)
+                stroke.strokeWidth = if (focused) 1.8f else 1.1f
+                stroke.color = if (focused) Color.WHITE else Color.argb((38 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 33f, 33f, stroke)
+                val rowInk = if (focused) 0xFF141822.toInt() else ink
+                body.color = rowInk; body.textSize = 23f
+                canvas.drawText(opts[i], rx + 32f, y + 41f, body)
                 val isSlider = opts[i] == "Liquid Glass Intensity" || opts[i] == "Animation Speed"
                 if (isSlider) {
                     val frac = if (opts[i] == "Liquid Glass Intensity") GlassMotion.glassIntensity.coerceIn(0f, 1f)
                     else ((GlassMotion.speedScale - 0.5f) / 1.5f).coerceIn(0f, 1f)
-                    val trackW = 210f
+                    val trackW = 200f
                     val trackX = rx + rw - 110f - trackW
-                    val trackY = y + 40f
+                    val trackY = y + 33f
                     fill.color = if (focused) 0x33171B24 else 0x44FFFFFF
-                    canvas.drawRoundRect(trackX, trackY - 5f, trackX + trackW, trackY + 5f, 5f, 5f, fill)
+                    canvas.drawRoundRect(trackX, trackY - 4.5f, trackX + trackW, trackY + 4.5f, 4.5f, 4.5f, fill)
                     fill.color = if (focused) 0xFF1E7BFF.toInt() else Color.WHITE
-                    canvas.drawRoundRect(trackX, trackY - 5f, trackX + trackW * frac, trackY + 5f, 5f, 5f, fill)
-                    fill.color = if (focused) 0xFF1E7BFF.toInt() else Color.WHITE
-                    canvas.drawCircle(trackX + trackW * frac, trackY, 12f, fill)
+                    canvas.drawRoundRect(trackX, trackY - 4.5f, trackX + trackW * frac, trackY + 4.5f, 4.5f, 4.5f, fill)
+                    canvas.drawCircle(trackX + trackW * frac, trackY, 10.5f, fill)
                 }
                 val status = statusProvider?.invoke(category, i) ?: if (category == 0 && i == 0) (if (dark) "Dark" else "Light") else null
                 if (!status.isNullOrEmpty()) {
-                    hint.color = if (focused) 0xFF536071.toInt() else if (dark) 0xBBCDD6E2.toInt() else 0xFF637080.toInt()
+                    hint.color = if (focused) 0xFF4B5563.toInt() else subInk
                     hint.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(status, rx + rw - 34f, y + 49f, hint)
+                    canvas.drawText(status, rx + rw - 32f, y + 41f, hint)
                     hint.textAlign = Paint.Align.LEFT
                 }
             }
+            canvas.restore()
+            body.textSize = 25f
         }
 
         PlayStationPrompts.drawBar(

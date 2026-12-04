@@ -57,14 +57,37 @@ internal class GlassBackdropThrottler(
     fun stop() = setActive(false)
 }
 
-/** Global OS animation speed & Liquid Glass intensity tuning, controlled via sliders in Settings. */
+/** Global OS animation speed, Liquid Glass intensity, and independent Glass / Icon style controls. */
 object GlassMotion {
     @Volatile var speedScale: Float = 1.0f      // 0.5f (Fast) .. 2.0f (Slow/Cinematic)
     @Volatile var glassIntensity: Float = 0.35f // 0.0f (Ultra Clear) .. 1.0f (Heavy Refractive Frost)
+    @Volatile var glassStyle: String = "auto"   // "auto", "dark", "light"
+    @Volatile var iconStyle: String = "auto"    // "auto", "vibrant", "dark", "light"
+    @Volatile var reduceTransparency: Boolean = false
 
     fun dur(baseMs: Long): Long = (baseMs * speedScale).toLong().coerceAtLeast(60L)
     fun stiffness(base: Float): Float = (base / (speedScale * speedScale)).coerceIn(60f, 1800f)
 
     fun speedLabel(): String = String.format(java.util.Locale.US, "%.2fx", speedScale)
     fun intensityLabel(): String = "${(glassIntensity * 100).toInt()}%"
+    fun glassStyleLabel(): String = when (glassStyle) {
+        "dark" -> "Dark Glass"
+        "light" -> "Light Glass"
+        else -> "Match Mode"
+    }
+    fun iconStyleLabel(): String = when (iconStyle) {
+        "light" -> "Light Icons"
+        "dark" -> "Dark Icons"
+        "vibrant" -> "Vibrant"
+        else -> "Match Mode"
+    }
+    fun effectiveGlassDark(modeDark: Boolean): Boolean = when (glassStyle) {
+        "dark" -> true
+        "light" -> false
+        else -> modeDark
+    }
+    fun effectiveIconMode(modeDark: Boolean): String = when (iconStyle) {
+        "light", "dark", "vibrant" -> iconStyle
+        else -> if (modeDark) "vibrant" else "light"
+    }
 }

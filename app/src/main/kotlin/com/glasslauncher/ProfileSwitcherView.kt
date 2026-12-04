@@ -403,11 +403,24 @@ class ProfileSwitcherView(
     private fun updateGlassShape() {
         if (width <= 0) return
         val scale = width / NativeHomeView.W
-        val rect = computePanelRect()
-        glassCard.setPrimaryShape(
-            RectF(rect.left * scale, rect.top * scale, rect.right * scale, rect.bottom * scale),
-            52f * scale,
-        )
+        if (avatarPickerOpen) {
+            glassCard.blurAmount = .028f
+            glassCard.displacementScale = 38f
+            glassCard.refractionHeight = 72f
+            glassCard.glassTint = Color.argb(12, 245, 250, 255)
+            val rect = computePanelRect()
+            glassCard.setPrimaryShape(
+                RectF(rect.left * scale, rect.top * scale, rect.right * scale, rect.bottom * scale),
+                52f * scale,
+            )
+        } else {
+            // Full-screen heavily blurred live wallpaper/aerial background with ZERO other UI (1:1 Apple tvOS Profile Switcher)
+            glassCard.blurAmount = .62f
+            glassCard.displacementScale = 0f
+            glassCard.refractionHeight = 0f
+            glassCard.glassTint = Color.argb(72, 12, 20, 38)
+            glassCard.setPrimaryShape(RectF(0f, 0f, width.toFloat(), height.toFloat()), 0f)
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -420,31 +433,33 @@ class ProfileSwitcherView(
         val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
 
-        // Crystal-clear QWEA0 Liquid Glass card with luminous specular rim
-        fill.color = Color.argb((34 * p).toInt(), 4, 8, 16)
-        canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
-
-        val rect = computePanelRect()
-        panel.set(rect)
-        fill.color = Color.argb((24 * p).toInt(), 14, 20, 34)
-        canvas.drawRoundRect(panel, 52f, 52f, fill)
-        stroke.strokeWidth = 2.0f
-        stroke.color = Color.argb((178 * p).toInt(), 255, 255, 255)
-        canvas.drawRoundRect(panel, 52f, 52f, stroke)
-
-        if (avatarPickerOpen) drawAvatarPicker(canvas, p) else drawProfiles(canvas, p)
+        if (avatarPickerOpen) {
+            fill.color = Color.argb((34 * p).toInt(), 4, 8, 16)
+            canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
+            val rect = computePanelRect()
+            panel.set(rect)
+            fill.color = Color.argb((24 * p).toInt(), 14, 20, 34)
+            canvas.drawRoundRect(panel, 52f, 52f, fill)
+            stroke.strokeWidth = 2.0f
+            stroke.color = Color.argb((178 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(panel, 52f, 52f, stroke)
+            drawAvatarPicker(canvas, p)
+        } else {
+            // Soft atmospheric vignette over the full-screen blurred wallpaper/aerial — no modal box!
+            fill.color = Color.argb((54 * p).toInt(), 8, 14, 28)
+            canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
+            drawProfiles(canvas, p)
+        }
 
         canvas.restore()
     }
 
+    /** 1:1 Apple tvOS full-screen Profile Switcher: clean centered horizontal circles on blurred wallpaper, zero clutter. */
     private fun drawProfiles(canvas: Canvas, p: Float) {
-        title.color = Color.argb((240 * p).toInt(), 255, 255, 255)
-        canvas.drawText("Who's Watching?", panel.centerX(), panel.top + 74f, title)
-
         val total = profiles.size + 1
-        val spacing = 188f
-        val startX = panel.centerX() - (total - 1) * spacing / 2f
-        val centerY = panel.top + 206f
+        val spacing = 228f
+        val startX = NativeHomeView.W / 2f - (total - 1) * spacing / 2f
+        val centerY = NativeHomeView.H * 0.48f
 
         for (i in 0 until total) {
             val cx = startX + i * spacing
@@ -452,42 +467,51 @@ class ProfileSwitcherView(
             val add = i == profiles.size
             val focused = i == selected
             val activeProfile = !add && profiles[i] == active
-            val r = if (focused) 66f else 58f
+            val r = if (focused) 94f else 80f
+
+            // Subtle drop shadow under each floating circle
+            fill.color = Color.argb(((if (focused) 90 else 50) * p).toInt(), 0, 0, 0)
+            canvas.drawCircle(cx, cy + 10f, r, fill)
 
             val avatarBmp = if (!add) ProfileAvatars.cachedBitmap(ProfileAvatars.savedUrl(prefs, profiles[i])) else null
             if (avatarBmp != null) {
                 drawCircularBitmap(canvas, avatarBmp, cx, cy, r)
             } else {
-                fill.color = if (add) Color.argb((74 * p).toInt(), 255, 255, 255) else {
+                fill.color = if (add) Color.argb((78 * p).toInt(), 220, 232, 255) else {
                     val base = AVATAR_COLORS[i % AVATAR_COLORS.size]
-                    Color.argb(((if (focused) 232 else 188) * p).toInt(), Color.red(base), Color.green(base), Color.blue(base))
+                    Color.argb(((if (focused) 242 else 205) * p).toInt(), Color.red(base), Color.green(base), Color.blue(base))
                 }
                 canvas.drawCircle(cx, cy, r, fill)
                 label.color = Color.WHITE
+                label.textSize = if (add) 66f else 44f
                 val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
-                canvas.drawText(initials, cx, cy + 11f, label)
+                canvas.drawText(initials, cx, cy + (if (add) 22f else 16f), label)
+                label.textSize = 30f
             }
 
             if (add) {
-                stroke.strokeWidth = 1.8f; stroke.color = Color.argb((150 * p).toInt(), 255, 255, 255)
+                stroke.strokeWidth = 2.0f; stroke.color = Color.argb((170 * p).toInt(), 255, 255, 255)
                 canvas.drawCircle(cx, cy, r, stroke)
             }
 
             if (focused) {
-                stroke.strokeWidth = 3.2f
-                stroke.color = Color.argb((250 * p).toInt(), 255, 255, 255)
+                stroke.strokeWidth = 4.2f
+                stroke.color = Color.argb((255 * p).toInt(), 255, 255, 255)
                 canvas.drawCircle(cx, cy, r + 6f, stroke)
             }
 
             if (activeProfile) {
                 fill.color = 0xFF3ACB8A.toInt()
-                canvas.drawCircle(cx + 44f, cy - 44f, 12f, fill)
-                stroke.strokeWidth = 2f; stroke.color = Color.WHITE
-                canvas.drawCircle(cx + 44f, cy - 44f, 12f, stroke)
+                canvas.drawCircle(cx + r * 0.68f, cy - r * 0.68f, 14f, fill)
+                stroke.strokeWidth = 2.4f; stroke.color = Color.WHITE
+                canvas.drawCircle(cx + r * 0.68f, cy - r * 0.68f, 14f, stroke)
             }
 
-            namePaint.color = Color.argb(((if (focused) 255 else 200) * p).toInt(), 255, 255, 255)
-            canvas.drawText(if (add) "Add Profile" else profiles[i], cx, cy + 98f, namePaint)
+            namePaint.textSize = if (focused) 25f else 22f
+            namePaint.color = Color.argb(((if (focused) 255 else 210) * p).toInt(), 255, 255, 255)
+            namePaint.setShadowLayer(8f, 0f, 2f, 0x88000000.toInt())
+            canvas.drawText(if (add) "" else profiles[i], cx, cy + r + 38f, namePaint)
+            namePaint.setShadowLayer(0f, 0f, 0f, 0)
         }
 
         val prompts = if (selected < profiles.size) {
@@ -503,7 +527,7 @@ class ProfileSwitcherView(
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
             )
         }
-        PlayStationPrompts.drawCenteredBar(canvas, prompts, panel.centerX(), panel.bottom - 44f, textSize = 18f, alpha = p * 0.92f, gap = 32f)
+        PlayStationPrompts.drawCenteredBar(canvas, prompts, NativeHomeView.W / 2f, NativeHomeView.H - 64f, textSize = 18f, alpha = p * 0.88f, gap = 34f)
     }
 
     private fun drawAvatarPicker(canvas: Canvas, p: Float) {

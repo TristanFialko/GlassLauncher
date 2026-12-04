@@ -174,13 +174,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             search = s
             val settingsScreen = TvOsSettingsView(this, v, onClose = { closeSettingsScreen() }) { category, option -> onSettingsAction(category, option) }
             settingsScreen.activeSoundPackProvider = { prefs?.getString("glass.soundPack", "ps5") ?: "ps5" }
+            GlassMotion.glassStyle = prefs?.getString("glass.glassStyle", "auto") ?: "auto"
+            GlassMotion.iconStyle = prefs?.getString("glass.iconStyle", "auto") ?: "auto"
+            GlassMotion.reduceTransparency = prefs?.getBoolean("glass.reduceTransparency", false) ?: false
             settingsScreen.statusProvider = { cat, opt ->
                 when {
                     cat == 0 && opt == 0 -> if (v.dark) "Dark" else "Light"
-                    cat == 0 && opt == 1 -> GlassMotion.intensityLabel()
-                    cat == 0 && opt == 2 -> GlassMotion.speedLabel()
-                    cat == 0 && opt == 3 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
-                    cat == 0 && opt == 4 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 1 -> GlassMotion.glassStyleLabel()
+                    cat == 0 && opt == 2 -> GlassMotion.iconStyleLabel()
+                    cat == 0 && opt == 3 -> GlassMotion.intensityLabel()
+                    cat == 0 && opt == 4 -> GlassMotion.speedLabel()
+                    cat == 0 && opt == 5 -> if (GlassMotion.reduceTransparency) "On" else "Off"
+                    cat == 0 && opt == 6 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 7 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 1 && opt == 2 -> {
@@ -193,6 +199,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 2 && opt == 1 -> "${((prefs?.getFloat("glass.soundVolume", 0.85f) ?: 0.85f) * 100).toInt()}%"
                     cat == 3 && opt == 0 -> activeProfile
                     cat == 4 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
+                    cat == 6 && opt == 1 -> if (prefs?.getBoolean("glass.autoUpdateApks", true) == true) "On" else "Off"
                     else -> null
                 }
             }
@@ -297,7 +304,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             root.setBackgroundColor(0xFF0B0B14.toInt())
             root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
-            profileScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
+            profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider) { bgVideo }
             settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
@@ -521,6 +528,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
                 val accent = if (bitmap != null) dominantAccent(bitmap, 0xFF547096.toInt()) else 0xFF547096.toInt()
                 val banner = loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f)
+                    ?: apps?.buildAppleTvBanner(pkg, name, 480, 270, null)
                 val (category, firstInstallTime) = metadata[pkg] ?: ("Utilities" to 0L)
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
             }
@@ -821,18 +829,59 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             category == "Wallpaper" && option.startsWith("Apply:") -> applyAerial(option.removePrefix("Apply:"))
             category == "Wallpaper" && option == "Cancel" -> cancelAerialPreview()
-            option == "Toggle TMDB / Top Movies Hero" || option == "Top Movies / TMDB Hero" -> {
+            option == "Glass Style" -> {
+                val next = when (GlassMotion.glassStyle) {
+                    "auto" -> "dark"
+                    "dark" -> "light"
+                    else -> "auto"
+                }
+                GlassMotion.glassStyle = next
+                prefs?.edit()?.putString("glass.glassStyle", next)?.apply()
+                view?.invalidate()
+                settingsView?.invalidate()
+                view?.showToast("Glass Style: ${GlassMotion.glassStyleLabel()}")
+            }
+            option == "Icon Style" -> {
+                val next = when (GlassMotion.iconStyle) {
+                    "auto" -> "light"
+                    "light" -> "dark"
+                    "dark" -> "vibrant"
+                    else -> "auto"
+                }
+                GlassMotion.iconStyle = next
+                prefs?.edit()?.putString("glass.iconStyle", next)?.apply()
+                val c = cfg; val h = view
+                if (c != null && h != null) pm.execute { loadInstalled(); loadCardIcons(c, h) }
+                settingsView?.invalidate()
+                view?.showToast("Icon Style: ${GlassMotion.iconStyleLabel()}")
+            }
+            option == "Reduce Transparency" -> {
+                GlassMotion.reduceTransparency = !GlassMotion.reduceTransparency
+                prefs?.edit()?.putBoolean("glass.reduceTransparency", GlassMotion.reduceTransparency)?.apply()
+                view?.invalidate()
+                settingsView?.invalidate()
+                view?.showToast("Reduce Transparency: ${if (GlassMotion.reduceTransparency) "On" else "Off"}")
+            }
+            option == "Auto-Update Direct APKs" -> {
+                val next = !(prefs?.getBoolean("glass.autoUpdateApks", true) ?: true)
+                prefs?.edit()?.putBoolean("glass.autoUpdateApks", next)?.apply()
+                if (next) StoreAutoUpdater.scheduleCheck(this, force = true, onToast = { msg -> ui.post { view?.showToast(msg) } })
+                settingsView?.invalidate()
+                view?.showToast("Auto-Update Direct APKs: ${if (next) "On" else "Off"}")
+            }
+            option == "Toggle TMDB / Top Movies Hero" || option == "Top Movies / TMDB Hero" || option == "Top Shelf Movies & Series" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", true) ?: true)
                 prefs?.edit()?.putBoolean("glass.tmdbEnabled", next)?.apply()
                 if (next) loadTmdbHero() else {
                     ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
                     stopHeroTrailerPreview()
-                    view?.setHeroSlide(null, null, null, null)
-                    heroSlides.forEach { slide -> try { slide.poster.recycle(); slide.backdrop.recycle() } catch (_: Throwable) {} }
+                    view?.setHeroSlide(null, null, null, null, null)
+                    heroSlides.forEach { slide -> try { slide.poster.recycle(); if (slide.backdrop !== slide.poster) slide.backdrop.recycle(); slide.logo?.recycle() } catch (_: Throwable) {} }
                     heroSlides = emptyList()
                 }
+                syncBackdropLayerVisibility()
                 settingsView?.invalidate()
-                view?.showToast(if (next) "Top Movies / TMDB Hero enabled" else "Top Movies / TMDB Hero disabled")
+                view?.showToast(if (next) "Top Shelf Movies & Series enabled" else "Top Shelf Movies & Series disabled")
             }
             option == "Who's Watching?" || option == "Manage Profiles" || option == "Manage Profiles & Avatars" -> openProfileSwitcher()
             option == "Add New Profile" -> addProfile()
@@ -888,6 +937,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
     }
 
+    /** Hides the live video TextureView while Widescreen Top Shelf Movie/Series Hero is active so hero backdrops & PNG logos are visible. */
+    private fun syncBackdropLayerVisibility() {
+        val home = view ?: return
+        val heroShowing = !home.idleMode && settingsView?.isAerialPreview() != true &&
+            prefs?.getBoolean("glass.tmdbEnabled", true) == true && heroSlides.isNotEmpty()
+        videoView?.alpha = if (heroShowing) 0f else 1f
+    }
+
     private fun previewAerial(id: String) {
         failedAerialUrls.clear()
         val background = AerialCatalog.byId(id)
@@ -900,6 +957,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             videoView?.visibility = View.INVISIBLE
         } else {
             videoView?.visibility = View.VISIBLE
+            videoView?.alpha = 1f
             activeVideoThemeId = background.id
             if (currentVideoUrl == background.videoUrl && mediaPlayer != null && firstFrameRendered) {
                 // Same underlying stream (e.g. PlayStation color-graded wave variants) — instant live preview!
@@ -938,6 +996,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         previewAerialId = null
         view?.setAerialPreviewMode(false)
         syncAerialPlayback(selectedId)
+        syncBackdropLayerVisibility()
     }
 
     private fun applyAerial(id: String) {
@@ -948,6 +1007,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         previewAerialId = null
         view?.setAerialPreviewMode(false)
         previewAerial(selected.id)
+        syncBackdropLayerVisibility()
         settingsView?.show(view?.dark ?: true, "display")
         view?.showToast("Wallpaper selected: ${selected.title}")
     }
@@ -1132,6 +1192,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         heroSlideIndex = index.mod(heroSlides.size)
         val slide = heroSlides[heroSlideIndex]
         view?.setHeroSlide(slide.title, slide.subtitle, slide.poster, slide.backdrop, slide.logo)
+        syncBackdropLayerVisibility()
         // Give the featured title room to breathe before a muted preview begins.
         if (!slide.trailerUrl.isNullOrBlank()) ui.postDelayed(heroPreviewRunnable, HERO_TRAILER_LINGER_MS)
         ui.postDelayed(heroAdvanceRunnable, HERO_SLIDE_DURATION_MS)
@@ -1379,6 +1440,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
         stopHeroTrailerPreview()
         home.setIdle(true)
+        videoView?.alpha = 1f
         val custom = prefs?.getString(PREF_IDLE_VIDEO, null)?.takeIf { it.isNotBlank() }
         val uri = custom ?: AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).videoUrl ?: return
         idleVideoOverride = custom != null
@@ -1396,6 +1458,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
         stopHeroTrailerPreview()
         if (prefs?.getBoolean("glass.tmdbEnabled", true) == true && heroSlides.isNotEmpty()) showHeroSlide(heroSlideIndex)
+        syncBackdropLayerVisibility()
     }
 
     private fun openScreensaverVideoPicker() {

@@ -161,8 +161,22 @@ class AppDiscovery(private val ctx: Context) {
             }
             if (fullIconForColor != null && fullIconForColor !== mark) fullIconForColor.recycle()
 
-            val topCol = blendRgb(domColor, android.graphics.Color.WHITE, 0.18f)
-            val botCol = blendRgb(domColor, android.graphics.Color.BLACK, 0.35f)
+            val topCol: Int
+            val botCol: Int
+            when (GlassMotion.iconStyle) {
+                "light" -> {
+                    topCol = 0xFFF7F9FC.toInt()
+                    botCol = 0xFFE3EAF4.toInt()
+                }
+                "dark" -> {
+                    topCol = 0xFF1A202E.toInt()
+                    botCol = 0xFF0A0D14.toInt()
+                }
+                else -> {
+                    topCol = blendRgb(domColor, android.graphics.Color.WHITE, 0.18f)
+                    botCol = blendRgb(domColor, android.graphics.Color.BLACK, 0.35f)
+                }
+            }
             paint.shader = android.graphics.LinearGradient(
                 0f, 0f, w * 0.4f, h.toFloat(),
                 topCol, botCol,
