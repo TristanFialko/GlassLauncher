@@ -47,6 +47,12 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         fun controlCentreAction(id: String, delta: Int)
         fun playNav()
         fun playClick()
+        fun playBack() = playNav()
+        fun playOpen() = playClick()
+        fun profileNames(): Array<String> = arrayOf(activeProfileName())
+        fun selectProfileByName(name: String) = Unit
+        fun addNewProfile() = Unit
+        fun renameProfileByName(name: String) = Unit
         fun openSearch()
         fun launchRecent()
         fun exitPrototype()
@@ -996,15 +1002,26 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawHead(c: Canvas) {
         if (ccMix > .01f || profileSwitcherOpen) return
         val selected = zone == 2
+        c.save()
+        if (selected) {
+            c.scale(1.06f, 1.06f, 1779f, 74f)
+            r.set(1680f, 32f, 1878f, 116f)
+            pFill.shader = null; pFill.color = 0x38FFFFFF
+            c.drawRoundRect(r, 42f, 42f, pFill)
+            pStroke.shader = null; pStroke.strokeWidth = 2.8f; pStroke.color = Color.WHITE
+            c.drawRoundRect(r, 42f, 42f, pStroke)
+            pStroke.strokeWidth = 1f
+        }
         pText.shader = null; pText.typeface = NativeTypography.semibold; pText.textSize = 27f
         pText.color = Color.WHITE; pText.textAlign = Paint.Align.RIGHT
         pText.setShadowLayer(if (selected) 0f else 3f, 0f, 2f, 0x99000000.toInt())
         c.drawText(clock, 1802f, 83f, pText)
-        pFill.color = if (selected) 0xFF303846.toInt() else 0xFF94B7D8.toInt()
+        pFill.color = 0xFF94B7D8.toInt()
         c.drawCircle(1840f, 74f, 25f, pFill)
         pText.textAlign = Paint.Align.CENTER; pText.textSize = 19f; pText.color = 0xFF16202C.toInt()
         c.drawText(profileInitials, 1840f, 81f, pText)
         pText.clearShadowLayer(); pText.typeface = REGULAR
+        c.restore()
     }
 
     private fun drawHero(c: Canvas) {

@@ -45,6 +45,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
     var sel = 0
     var selAmt = 1f
     var headerProfileFocused = false
+    var profileTabOpen = false
+    private var profileSel = 0
     private var connectedControllerName: String? = null
 
     @JvmField var sun: Bitmap? = null
@@ -158,32 +160,91 @@ class NativeControlCentre(private val home: NativeHomeView) {
 
     // ---------------- input ----------------
     fun open(focus: Int = CcLogic.T_THEME) {
-        isOpen = true; sel = focus; selAmt = 1f; headerProfileFocused = false
+        isOpen = true; sel = focus; selAmt = 1f; headerProfileFocused = false; profileTabOpen = false; profileSel = 0
         refreshConnectedController()
+        home.host.playOpen()
         home.host.controlCentreAction("open", 0)
     }
 
     fun onKey(code: Int, e: KeyEvent): Boolean {
-        if (headerProfileFocused) {
+        if (profileTabOpen) {
+            val profiles = home.host.profileNames()
+            val maxIdx = profiles.size // last slot is "+ Add Profile"
             when (code) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { headerProfileFocused = false; home.closeControlCentre(); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> { headerProfileFocused = false; home.host.playNav(); home.invalidate(); return true }
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    home.host.playBack()
+                    profileTabOpen = false; headerProfileFocused = false
+                    home.invalidate(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    home.host.playNav()
+                    profileTabOpen = false; headerProfileFocused = false
+                    home.invalidate(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (profileSel > 0) { profileSel--; home.host.playNav(); home.invalidate() }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (profileSel < maxIdx) { profileSel++; home.host.playNav(); home.invalidate() }
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_X -> {
+                    if (e.repeatCount == 0 && profileSel < profiles.size) {
+                        home.host.playClick()
+                        home.host.renameProfileByName(profiles[profileSel])
+                    }
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_Y -> {
+                    if (e.repeatCount == 0 && profileSel < profiles.size) {
+                        home.host.playOpen()
+                        home.closeControlCentre()
+                        home.host.openProfileSwitcher()
+                    }
+                    return true
+                }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (e.repeatCount > 0) return true
-                    headerProfileFocused = false
                     home.host.playClick()
-                    home.closeControlCentre()
-                    home.host.openProfileSwitcher()
+                    if (profileSel == profiles.size) home.host.addNewProfile()
+                    else {
+                        home.host.selectProfileByName(profiles[profileSel])
+                        home.closeControlCentre()
+                    }
+                    home.invalidate()
+                    return true
+                }
+                else -> return true
+            }
+        }
+        if (headerProfileFocused) {
+            when (code) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    headerProfileFocused = false; home.host.playBack(); home.closeControlCentre(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    headerProfileFocused = false; home.host.playNav(); home.invalidate(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (e.repeatCount > 0) return true
+                    profileTabOpen = true
+                    profileSel = home.host.profileNames().indexOf(home.host.activeProfileName()).coerceAtLeast(0)
+                    home.host.playOpen()
+                    home.invalidate()
                     return true
                 }
                 else -> return true
             }
         }
         if (code == KeyEvent.KEYCODE_BUTTON_R1 && e.repeatCount == 0) {
-            headerProfileFocused = true; home.host.playNav(); home.invalidate(); return true
+            profileTabOpen = true
+            headerProfileFocused = true
+            profileSel = home.host.profileNames().indexOf(home.host.activeProfileName()).coerceAtLeast(0)
+            home.host.playOpen(); home.invalidate(); return true
         }
         when (code) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.closeControlCentre(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.host.playBack(); home.closeControlCentre(); return true }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 val up = CcLogic.NAV[sel][CcLogic.UP]
                 if (up < 0) {
@@ -253,17 +314,23 @@ class NativeControlCentre(private val home: NativeHomeView) {
         stroke.strokeWidth = 1.4f; stroke.color = Color.argb((145 * mix).toInt(), 255, 255, 255)
         c.drawCircle(badgeCx, hy, 26f, stroke)
         NativeIcons.controlCentre(c, badgeCx, hy, 14f, Color.WHITE, mix)
-        val avR = if (headerProfileFocused) 30f else 26f
+        val avR = if (headerProfileFocused || profileTabOpen) 30f else 26f
         fill.color = Color.argb((238 * mix).toInt(), 148, 183, 216)
         c.drawCircle(avatarCx, hy, avR, fill)
-        if (headerProfileFocused) {
+        if (headerProfileFocused || profileTabOpen) {
             stroke.strokeWidth = 3f; stroke.color = Color.argb((255 * mix).toInt(), 255, 255, 255)
             c.drawCircle(avatarCx, hy, avR + 4f, stroke)
         }
-        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = if (headerProfileFocused) 22f else 20f
+        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = if (headerProfileFocused || profileTabOpen) 22f else 20f
         text.color = Color.argb((255 * mix).toInt(), 22, 32, 44)
         c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
         text.textAlign = Paint.Align.LEFT
+
+        if (profileTabOpen) {
+            drawProfileTab(c, mix)
+            c.restore()
+            return
+        }
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),
@@ -289,16 +356,91 @@ class NativeControlCentre(private val home: NativeHomeView) {
         PlayStationPrompts.drawCenteredBar(
             c,
             listOf(
-                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, if (headerProfileFocused) "SWITCH PROFILE" else "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, if (headerProfileFocused) "PROFILES" else "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "PROFILES"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
             ),
             PW / 2f,
             GRID_TOP + 754f,
             textSize = 18f,
             alpha = mix * 0.9f,
-            gap = 30f,
+            gap = 26f,
         )
         c.restore()
+    }
+
+    /** 1:1 Apple tvOS 27 inline Profile Switcher tab inside Control Centre (matches cc_audio_speakers_liquid_glass.jpg). */
+    private fun drawProfileTab(c: Canvas, mix: Float) {
+        val profiles = home.host.profileNames()
+        val activeName = home.host.activeProfileName()
+        val rowX = GRID_X
+        val rowW = PW - GRID_X * 2f
+        val rowH = 92f
+        val gap = 18f
+        var y = GRID_TOP + 6f
+
+        text.textAlign = Paint.Align.LEFT
+        setText(semi, 20f, 185f * mix, Color.WHITE)
+        c.drawText("PROFILES", rowX + 12f, y - 14f, text)
+
+        val avatarColors = intArrayOf(0xFF2B7FFF.toInt(), 0xFF22B89A.toInt(), 0xFF9366FF.toInt(), 0xFFF26D5B.toInt())
+        val total = profiles.size + 1
+        for (i in 0 until total) {
+            val isAdd = i == profiles.size
+            val focused = i == profileSel
+            val name = if (isAdd) "Add Profile" else profiles[i]
+            val isActive = !isAdd && name == activeName
+
+            c.save()
+            if (focused) c.scale(1.028f, 1.028f, rowX + rowW / 2f, y + rowH / 2f)
+            r.set(rowX, y, rowX + rowW, y + rowH)
+            fill.color = if (focused) Color.argb((244 * mix).toInt(), 250, 252, 255)
+            else Color.argb((84 * mix).toInt(), 18, 24, 38)
+            c.drawRoundRect(r, rowH / 2f, rowH / 2f, fill)
+            stroke.strokeWidth = if (focused) 2.2f else 1.4f
+            stroke.color = if (focused) Color.argb((240 * mix).toInt(), 255, 255, 255)
+            else Color.argb((95 * mix).toInt(), 255, 255, 255)
+            c.drawRoundRect(r, rowH / 2f, rowH / 2f, stroke)
+
+            val cx = rowX + 48f
+            val cy = y + rowH / 2f
+            val col = if (isAdd) (if (focused) 0xFF263042.toInt() else 0x55FFFFFF) else avatarColors[i % avatarColors.size]
+            fill.color = Color.argb((235 * mix).toInt(), Color.red(col), Color.green(col), Color.blue(col))
+            c.drawCircle(cx, cy, 30f, fill)
+            text.textAlign = Paint.Align.CENTER
+            setText(semi, 24f, 255f * mix, Color.WHITE)
+            c.drawText(if (isAdd) "+" else NativeHomeConfig.initials(name), cx, cy + 8f, text)
+
+            text.textAlign = Paint.Align.LEFT
+            val ink = if (focused) 0xFF141822.toInt() else Color.WHITE
+            setText(semi, 27f, 255f * mix, ink)
+            c.drawText(name, rowX + 98f, cy + 9f, text)
+
+            if (isActive) {
+                fill.color = Color.argb((240 * mix).toInt(), 43, 127, 255)
+                c.drawCircle(rowX + rowW - 44f, cy, 18f, fill)
+                text.textAlign = Paint.Align.CENTER
+                setText(semi, 20f, 255f * mix, Color.WHITE)
+                c.drawText("✓", rowX + rowW - 44f, cy + 7f, text)
+            }
+            c.restore()
+            y += rowH + gap
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            c,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SWITCH"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "RENAME"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "PHOTO"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CONTROLS"),
+            ),
+            PW / 2f,
+            GRID_TOP + 754f,
+            textSize = 17f,
+            alpha = mix * 0.92f,
+            gap = 22f,
+        )
     }
 
     private fun base(y: Float, lineH: Float, size: Float): Float = y + lineH / 2f + size * .35f

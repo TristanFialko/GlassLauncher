@@ -192,17 +192,20 @@ class TvOsSettingsView(
             val items = AerialCatalog.byCategory(cats[aerialCatIndex])
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    home.host.playBack()
                     removeCallbacks(aerialPreviewDebounce)
                     aerialPreview = false
                     aerialPreviewId = null
                     onAction("Wallpaper", "Cancel")
                 }
                 KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    home.host.playNav()
                     aerialCatIndex = (aerialCatIndex - 1 + cats.size) % cats.size
                     aerialIndex = 0; aerialScrollRow = 0; aerialFocusInCats = false
                     scheduleAerialPreview()
                 }
                 KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    home.host.playNav()
                     aerialCatIndex = (aerialCatIndex + 1) % cats.size
                     aerialIndex = 0; aerialScrollRow = 0; aerialFocusInCats = false
                     scheduleAerialPreview()
@@ -266,15 +269,17 @@ class TvOsSettingsView(
         }
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                home.host.playBack()
                 if (pane == 1) { pane = 0; invalidate(); return true }
                 onClose(); return true
             }
-            KeyEvent.KEYCODE_DPAD_UP -> if (pane == 0) category = (category - 1).coerceAtLeast(0) else option = (option - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { pane = 0; option = 0 }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { pane = 1; option = 0 }
+            KeyEvent.KEYCODE_DPAD_UP -> { home.host.playNav(); if (pane == 0) category = (category - 1).coerceAtLeast(0) else option = (option - 1).coerceAtLeast(0) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { home.host.playNav(); if (pane == 0) category = (category + 1).coerceAtMost(CATEGORIES.lastIndex) else option = (option + 1).coerceAtMost(OPTIONS[category].lastIndex) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pane == 1) { home.host.playBack(); pane = 0; option = 0 }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pane == 0) { home.host.playOpen(); pane = 1; option = 0 }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (event.repeatCount == 0) {
+                    home.host.playNav()
                     val delta = if (keyCode == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
                     category = (category + delta + CATEGORIES.size) % CATEGORIES.size
                     option = option.coerceAtMost(OPTIONS[category].lastIndex)
@@ -282,6 +287,7 @@ class TvOsSettingsView(
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) {
+                    home.host.playClick()
                     if (pane == 0) { pane = 1; option = 0 }
                     else onAction(CATEGORIES[category], OPTIONS[category][option])
                 }

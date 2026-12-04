@@ -169,9 +169,9 @@ class ProfileSwitcherView(
         if (!isOpen()) return false
         if (avatarPickerOpen) return handleAvatarPickerKey(keyCode, event)
         when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
-            KeyEvent.KEYCODE_DPAD_LEFT -> selected = (selected - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> selected = (selected + 1).coerceAtMost(profiles.size)
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.host.playBack(); onClose(); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { home.host.playNav(); selected = (selected - 1).coerceAtLeast(0) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { home.host.playNav(); selected = (selected + 1).coerceAtMost(profiles.size) }
             KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) selected = (selected - 1).coerceAtLeast(0) }
             KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) selected = (selected + 1).coerceAtMost(profiles.size) }
             KeyEvent.KEYCODE_BUTTON_X -> {

@@ -22,18 +22,46 @@ object AerialCatalog {
     val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes")
 
     val PLAYSTATION_THEMES: List<Background> = listOf(
-        Background("ps_classic", "PlayStation 1 Classic", "PlayStation Theme · 1994 Retro", null, "PlayStation Themes", intArrayOf(0xFF1F2738.toInt(), 0xFF425578.toInt(), 0xFF94A4BA.toInt())),
-        Background("ps2_towers", "PlayStation 2 Towers", "PlayStation Theme · Midnight Cobalt", null, "PlayStation Themes", intArrayOf(0xFF040A1E.toInt(), 0xFF0C2D7A.toInt(), 0xFF2196F3.toInt())),
-        Background("ps3_xmb", "PlayStation 3 XMB Wave", "PlayStation Theme · Silk Ribbon", null, "PlayStation Themes", intArrayOf(0xFF110D29.toInt(), 0xFF332275.toInt(), 0xFF6B4AE0.toInt())),
-        Background("ps3_gold", "PlayStation 3 Gold", "PlayStation Theme · Champagne Silk", null, "PlayStation Themes", intArrayOf(0xFF1A140A.toInt(), 0xFF6E4E1B.toInt(), 0xFFE3B24C.toInt())),
-        Background("ps4_flow", "PlayStation 4 Flow", "PlayStation Theme · Ocean Wave", null, "PlayStation Themes", intArrayOf(0xFF001840.toInt(), 0xFF0047B3.toInt(), 0xFF0084FF.toInt())),
-        Background("ps4_crimson", "PlayStation 4 Crimson", "PlayStation Theme · Ruby Flow", null, "PlayStation Themes", intArrayOf(0xFF1F0610.toInt(), 0xFF7A1230.toInt(), 0xFFD92652.toInt())),
-        Background("ps4_emerald", "PlayStation 4 Emerald", "PlayStation Theme · Jade Flow", null, "PlayStation Themes", intArrayOf(0xFF041C18.toInt(), 0xFF0D6B5E.toInt(), 0xFF1EC4A4.toInt())),
-        Background("ps5_dualsense", "PlayStation 5 DualSense", "PlayStation Theme · Starlight Gold", null, "PlayStation Themes", intArrayOf(0xFF0A0E1C.toInt(), 0xFF202A4F.toInt(), 0xFFE0A43B.toInt())),
-        Background("ps5_midnight", "PlayStation 5 Midnight", "PlayStation Theme · Obsidian Glow", null, "PlayStation Themes", intArrayOf(0xFF07090F.toInt(), 0xFF182032.toInt(), 0xFF384766.toInt())),
-        Background("ps5_cosmic", "PlayStation 5 Cosmic Red", "PlayStation Theme · Nebula Red", null, "PlayStation Themes", intArrayOf(0xFF1C0514.toInt(), 0xFF8C1443.toInt(), 0xFFE82C6A.toInt())),
-        Background("ps5_galactic", "PlayStation 5 Galactic", "PlayStation Theme · Deep Purple", null, "PlayStation Themes", intArrayOf(0xFF120726.toInt(), 0xFF531F9E.toInt(), 0xFF9F4BFF.toInt())),
-        Background("ps_30th", "PlayStation 30th Anniversary", "PlayStation Theme · Heritage Prism", null, "PlayStation Themes", intArrayOf(0xFF262B36.toInt(), 0xFF475063.toInt(), 0xFF0072CE.toInt())),
+        Background(
+            "ps3_xmb_noir",
+            "PS3 XMB Wave Noir",
+            "PlayStation 3 · Live HD Video",
+            "https://archive.org/download/PS3-theme/PS3%20XMB%20Wave%20noir%20-%20Animated%20wallpaper%20-%20Dreamscene%20-%20HD%20%2B%20DDL%E2%96%BC.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF0A0D16.toInt(), 0xFF1F273B.toInt(), 0xFF475778.toInt()),
+        ),
+        Background(
+            "ps3_xmb_classic",
+            "PS3 XMB Classic Wave",
+            "PlayStation 3 · Live Video Loop",
+            "https://raw.githubusercontent.com/AetherVoidDev/PS3-XMB-Clone/main/background.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF061539.toInt(), 0xFF0D3B8E.toInt(), 0xFF2874E6.toInt()),
+        ),
+        Background(
+            "ps5_tiffany",
+            "PS5 Tiffany Edition",
+            "PlayStation 5 · Live Video Loop",
+            "https://archive.org/download/youtube-Px3x-2FXAcU/Px3x-2FXAcU.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF04262B.toInt(), 0xFF0E6C7A.toInt(), 0xFF5CE1E6.toInt()),
+        ),
+        Background(
+            "ps4_detroit_carl",
+            "Detroit: Carl's House",
+            "PlayStation 4 · Live Dynamic Theme",
+            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20Carl's%20House%20Ambiance%20(birds%2C%20music%2C%20outdoors)%20%5BI6Hd103_J3c%5D.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF102028.toInt(), 0xFF2B4C59.toInt(), 0xFF6B8E9B.toInt()),
+        ),
+        Background(
+            "ps4_detroit_rain",
+            "Detroit: Neon Rain",
+            "PlayStation 4 · Live Dynamic Theme",
+            "https://archive.org/download/dbh-am-2038/Detroit%EF%BC%9A%20Become%20Human%20-%20Convenience%20Store%20Ambiance%20(white%20noise%2C%20trains%2C%20rain)%20%5B2UApuwTBgN0%5D.mp4",
+            "PlayStation Themes",
+            intArrayOf(0xFF0E1324.toInt(), 0xFF2A2654.toInt(), 0xFF68429C.toInt()),
+        ),
     )
 
     fun classifyCategory(title: String, id: String = ""): String {

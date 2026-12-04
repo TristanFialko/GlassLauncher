@@ -94,10 +94,38 @@ class NativeSearchView(
     private val controller = SearchController(host, engine, { SystemClock.uptimeMillis() }, ::onChange)
     val isOpen: Boolean get() = controller.isOpen
 
-    /** Frozen, blurred snapshot of the live Home scene (video + dock apps) captured ONCE on open — physically eliminates keyboard flashing. */
+    /** Static crisp snapshot of the live Home scene (video + dock apps) used as backdropSource for real QWEA0 LiquidGlassView — crystal-clear refraction with ZERO flashing. */
     private var frozenBackdrop: Bitmap? = null
-    private var frozenShader: BitmapShader? = null
     private var liveVideoProvider: (() -> android.view.TextureView?)? = null
+
+    private val staticBackdropView = android.widget.ImageView(context).apply {
+        scaleType = android.widget.ImageView.ScaleType.FIT_XY
+        visibility = View.INVISIBLE
+        isFocusable = false
+        isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private val glassPanel = LiquidGlassView(context).apply {
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(26, 14, 18, 28)
+        blurAmount = .05f
+        saturation = 124f
+        displacementScale = 24f
+        bevelWidth = 24f
+        refractionHeight = 54f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        enableOptimizedCapture = true
+        downsampleScale = recommendedGlassDownsample()
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        isFocusable = false
+        isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
 
     private val contentView = object : View(context) {
         init {
@@ -120,7 +148,10 @@ class NativeSearchView(
         clipToPadding = false
         setBackgroundColor(Color.TRANSPARENT)
         val full = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(staticBackdropView, full)
+        addView(glassPanel, full)
         addView(contentView, full)
+        glassPanel.backdropSource = staticBackdropView
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -146,12 +177,11 @@ class NativeSearchView(
         val source = backdropProvider?.invoke() ?: boundBackdrop ?: return
         if (source.width <= 0 || source.height <= 0) return
         try {
-            val bw = 384
-            val bh = 216
+            val bw = 960
+            val bh = 540
             val snap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val sc = Canvas(snap)
             sc.drawColor(0xFF0B0B14.toInt())
-            // Draw live TextureView video frame if active, then draw the Home scene (including dock apps) over it.
             val tv = liveVideoProvider?.invoke()
             if (tv != null && tv.isAvailable && tv.visibility == View.VISIBLE && tv.alpha > 0.05f) {
                 val frame = tv.getBitmap(bw, bh)
@@ -164,16 +194,11 @@ class NativeSearchView(
             sc.scale(bw.toFloat() / source.width, bh.toFloat() / source.height)
             source.draw(sc)
             sc.restore()
-            val blurred = NativeArt.blurred(snap, bw, bh, 4)
-            snap.recycle()
             frozenBackdrop?.recycle()
-            frozenBackdrop = blurred
-            frozenShader = BitmapShader(blurred, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                m.setScale(W / blurred.width, H / blurred.height)
-                setLocalMatrix(m)
-            }
+            frozenBackdrop = snap
+            staticBackdropView.setImageBitmap(snap)
+            glassPanel.invalidate()
         } catch (_: Throwable) {
-            // Fall back cleanly to pre-blurred wallpaper shader
         }
     }
 
@@ -596,6 +621,8 @@ class NativeSearchView(
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         iconPx = maxOf(32, Math.round(ICON_BOX * w / W))
+        val scale = w / W
+        glassPanel.setPrimaryShape(RectF(PX * scale, PY * scale, (PX + PW) * scale, (PY + PH) * scale), PR * scale)
         clip.reset()
         r.set(LEFT_X + 1, BODY_Y + 1, LEFT_X + LEFT_W - 1, BODY_Y + KB_H - 1)
         clip.addRoundRect(r, LEFT_R - 1, LEFT_R - 1, Path.Direction.CW)
@@ -635,21 +662,11 @@ class NativeSearchView(
 
     private fun drawPanelOverlay(c: Canvas) {
         r.set(PX, PY, PX + PW, PY + PH)
-        drawShadow(c, shPanel, r, 36f, 66)
-        val sh = frozenShader ?: if (dark) shDark else shLight
-        if (sh != null) {
-            pGlass.shader = sh; pGlass.colorFilter = saturate
-            c.drawRoundRect(r, PR, PR, pGlass)
-            pGlass.shader = null; pGlass.colorFilter = null
-        } else {
-            pFill.shader = null; pFill.color = if (dark) 0xDB12141C.toInt() else 0xD6282C38.toInt()
-            c.drawRoundRect(r, PR, PR, pFill)
-        }
-        pFill.shader = null; pFill.color = if (dark) 0x620A0C12 else 0x42181B24
+        pFill.shader = null; pFill.color = if (dark) 0x3A0A0C12 else 0x26181B24
         c.drawRoundRect(r, PR, PR, pFill)
         m.setTranslate(PX, PY); sheen.setLocalMatrix(m); pFill.shader = sheen
         c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null
-        pStroke.shader = null; pStroke.color = 0x45FFFFFF
+        pStroke.shader = null; pStroke.color = 0x52FFFFFF
         r.inset(.5f, .5f); c.drawRoundRect(r, PR - .5f, PR - .5f, pStroke)
         r.set(PX + 1, PY + 1, PX + PW - 1, PY + PH - 1)
         m.setTranslate(0f, PY + 1); topHi.setLocalMatrix(m); pStroke.shader = topHi
@@ -771,10 +788,9 @@ class NativeSearchView(
         }
     }
 
-    private fun drawKey(c: Canvas, kb: SearchKeyboard, key: SearchKeyboard.Key, ri: Int, i: Int, amt: Float, now: Long) {
+    private fun drawKey(c: Canvas, kb: SearchKeyboard, key: SearchKeyboard.Key, ri: Int, i: Int, amt: Float, @Suppress("UNUSED_PARAMETER") now: Long) {
         val x = KB_X + kb.keyLeft(ri, i); val w = kb.keyWidth(ri, i); val y = BODY_Y + ri * KB_STRIDE; val h = SearchKeyboard.KEY_H
-        val pressed = ri == pressRow && i == pressIdx && now < pressUntil
-        val s = if (pressed) .97f else 1f + .06f * amt
+        val s = 1f + .06f * amt
         c.save()
         if (s != 1f) c.scale(s, s, x + w / 2, y + h / 2)
         r.set(x, y, x + w, y + h)
@@ -806,7 +822,6 @@ class NativeSearchView(
             c.drawText(labels[ri][i], cx, cy - (fm.ascent + fm.descent) / 2, tp)
         }
         c.restore()
-        if (pressed && now < pressUntil) contentView.postInvalidateOnAnimation()
     }
 
     private val searchPromptItems = listOf(

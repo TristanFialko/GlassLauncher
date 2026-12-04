@@ -94,6 +94,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var sounds: SoundPool? = null
     @Volatile private var sNav = 0
     @Volatile private var sClick = 0
+    @Volatile private var sBack = 0
+    @Volatile private var sOpen = 0
     private var probe: FrameLatencyProbe? = null
     private var asHome = false
     /** True when [NativeRecovery] detected a crash loop: Search skips the Rust core for this start. */
@@ -161,7 +163,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 2 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
                     cat == 2 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already using Aerial" else "Custom video selected"
-                    cat == 3 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "glass")).label
+                    cat == 3 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "ps5")).label
                     cat == 5 && opt == 0 -> if (GlassControllerService.isRunning()) "Enabled" else "Off"
                     else -> null
                 }
@@ -569,18 +571,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun loadUiSounds(sp: SoundPool) {
-        val packId = prefs?.getString("glass.soundPack", "glass") ?: "glass"
-        if (packId == "silent") { sNav = 0; sClick = 0; return }
+        val packId = prefs?.getString("glass.soundPack", "ps5") ?: "ps5"
         try {
-            val custom = SoundPackSynthesizer.ensurePackFiles(this, packId)
-            if (custom != null) {
-                sNav = sp.load(custom.first.absolutePath, 1)
-                sClick = sp.load(custom.second.absolutePath, 1)
-                return
-            }
-            assets.openFd("sounds/navigate.wav").use { n -> assets.openFd("sounds/click.wav").use { c ->
-                sNav = sp.load(n, 1); sClick = sp.load(c, 1)
-            } }
+            val ids = SoundPackSynthesizer.loadInto(assets, sp, packId)
+            sNav = ids.nav; sClick = ids.click; sBack = ids.back; sOpen = ids.open
         } catch (e: Exception) { Log.w(TAG, "sounds", e) }
     }
 
@@ -596,6 +590,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     override fun playNav() { play(sNav) }
     override fun playClick() { play(sClick) }
+    override fun playBack() { play(if (sBack != 0) sBack else sNav) }
+    override fun playOpen() { play(if (sOpen != 0) sOpen else sClick) }
+    override fun profileNames(): Array<String> = readProfiles().toTypedArray()
+    override fun selectProfileByName(name: String) = selectProfile(name)
+    override fun addNewProfile() = addProfile()
+    override fun renameProfileByName(name: String) = renameProfile(name)
 
     private fun play(id: Int) {
         val sp = sounds
@@ -719,9 +719,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             option.contains("Wi-Fi") -> openSystemSettings("wifi")
             option == "Bluetooth" -> openSystemSettings("bluetooth")
             option == "Sound Pack Theme" -> {
-                val next = SoundPackSynthesizer.nextId(prefs?.getString("glass.soundPack", "glass"))
+                val next = SoundPackSynthesizer.nextId(prefs?.getString("glass.soundPack", "ps5"))
                 prefs?.edit()?.putString("glass.soundPack", next)?.apply()
-                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playClick() }, 120L) } }
+                sounds?.let { sp -> worker.execute { loadUiSounds(sp); ui.postDelayed({ playOpen() }, 160L) } }
                 val label = SoundPackSynthesizer.byId(next).label
                 settingsView?.invalidate()
                 view?.showToast("Sound Pack: $label")

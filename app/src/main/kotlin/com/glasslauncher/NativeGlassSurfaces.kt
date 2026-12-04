@@ -133,7 +133,11 @@ internal class NativeGlassSurfaces(
 
         val ccShowing = ccProgress > .01f
         if (ccShowing) hide(status)
-        else place(status, RectF(1680f, 32f, 1878f, 116f), 42f)
+        else {
+            place(status, RectF(1680f, 32f, 1878f, 116f), 42f)
+            val pillScale = if (home.zone == 2) 1.06f else 1f
+            if (status.scaleX != pillScale) { status.scaleX = pillScale; status.scaleY = pillScale }
+        }
 
         val scroll = home.glassScrollOffset()
         val sidebarAlpha = ((1f - scroll * 2.5f) * (1f - ccProgress * 1.6f)).coerceIn(0f, 1f)
@@ -193,7 +197,9 @@ internal class NativeGlassSurfaces(
             val badgeY = panelY + 72f - 26f
             place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + 52f, badgeY + 52f), 26f, ccProgress)
             if (justOpened || justSettled) ccHeaderBadge.invalidate()
-            for (i in 0 until CcLogic.COUNT) {
+            if (home.cc.profileTabOpen) {
+                controlTiles.forEach(::hide)
+            } else for (i in 0 until CcLogic.COUNT) {
                 val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)
                 val mini = i >= CcLogic.T_CTRL
                 val tileW = if (mini) minOf(rawW, rawH) else rawW
