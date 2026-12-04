@@ -61,9 +61,14 @@ object SvgIcons {
         "gearshape" to listOf(s("M12 3l1.2 2.2 2.5.4 2-.9 1.9 1.9-.9 2 .4 2.5 2.2 1.2v2.7l-2.2 1.2-.4 2.5.9 2-1.9 1.9-2-.9-2.5.4L12 23h-2.7l-1.2-2.2-2.5-.4-2 .9-1.9-1.9.9-2-.4-2.5L0 13.7V11l2.2-1.2.4-2.5-.9-2 1.9-1.9 2 .9 2.5-.4L9.3 3z"), s(circle(11f, 12f, 3f))),
         "house" to listOf(s("M2.5 11L12 3l9.5 8M5 9v12h14V9M9 21v-7h6v7")),
         "star" to listOf(s("M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z")),
-        "square.grid.2x2" to listOf(s(rect(3f, 3f, 8f, 8f, 1.7f)), s(rect(13f, 3f, 8f, 8f, 1.7f)), s(rect(3f, 13f, 8f, 8f, 1.7f)), s(rect(13f, 13f, 8f, 8f, 1.7f))),
-        "bag" to listOf(s(rect(3f, 7f, 18f, 15f, 2.2f)), s("M8 8V6a4 4 0 0 1 8 0v2")),
-        "appstore" to listOf(s("M7 19 16 4"), s("M11 4 20 19"), s("M5 14h13")),
+        "square.grid.2x2" to listOf(
+            s(rect(3f, 3f, 7.6f, 7.6f, 2.1f), true),
+            s(rect(13.4f, 3f, 7.6f, 7.6f, 2.1f), true),
+            s(rect(3f, 13.4f, 7.6f, 7.6f, 2.1f), true),
+            s(rect(13.4f, 13.4f, 7.6f, 7.6f, 2.1f), true),
+        ),
+        "bag" to listOf(s(rect(3.5f, 7.5f, 17f, 13.5f, 3f), true), s("M8.2 8V6.2a3.8 3.8 0 0 1 7.6 0V8")),
+        "appstore" to listOf(s("M7.5 18.5 13 4.5"), s("M11 4.5 16.5 18.5"), s("M5 14.2h14")),
         "display" to MONITOR,
         "settings" to listOf(s(circle(12f, 12f, 3f)), s(circle(12f, 12f, 7.2f)), s(circle(12f, 12f, 9.4f), false, floatArrayOf(2.6f, 3.1f))),
         "apps" to listOf(s(rect(4f, 4f, 6.5f, 6.5f, 1.5f)), s(rect(13.5f, 4f, 6.5f, 6.5f, 1.5f)), s(rect(4f, 13.5f, 6.5f, 6.5f, 1.5f)), s(rect(13.5f, 13.5f, 6.5f, 6.5f, 1.5f))),
@@ -95,7 +100,7 @@ object SvgIcons {
             val aliases = row.optJSONArray("aliases") ?: JSONArray()
             for (j in 0 until aliases.length()) {
                 val alias = aliases.optString(j)
-                if (alias.isNotBlank() && alias != "ethernet") merged[alias] = shape
+                if (alias.isNotBlank() && alias !in setOf("ethernet", "device", "square.grid.2x2", "bag", "appstore")) merged[alias] = shape
             }
         }
         ICONS = merged

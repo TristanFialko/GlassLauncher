@@ -23,15 +23,17 @@ class TvOsSettingsView(
         const val H = 1080f
         val CATEGORIES = arrayOf("General", "Profiles and Accounts", "Display & Appearance", "Audio", "Network", "Remotes & DS4", "Apps", "System")
         private val OPTIONS = arrayOf(
-            arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Reset Home Layout"),
+            arrayOf("About Glass OS", "Toggle TMDB / Top Movies Hero", "Toggle Hero Trailer Previews", "Reset Home Layout"),
             arrayOf("Who's Watching?", "Manage Profiles"),
-            arrayOf("Toggle Light / Dark Appearance", "Preview & Select Aerial Wallpaper", "Toggle Giant Liquid Glass Clock", "Choose Local Screensaver Video", "Use Aerial Wallpaper for Screensaver"),
+            arrayOf("Toggle Light / Dark Appearance", "Choose Aerials & PlayStation Themes", "Toggle Giant Liquid Glass Clock", "Choose Local Screensaver Video", "Use Aerial Wallpaper for Screensaver"),
             arrayOf("Sound Settings", "Volume"),
             arrayOf("Change Wi-Fi Network...", "Bluetooth"),
             arrayOf("Accessibility Settings (OS-Wide DS4)", "Controller Shortcuts"),
             arrayOf("All Apps", "Android App Settings"),
             arrayOf("Device Information", "Date & Time"),
         )
+        private const val AERIAL_COLS = 3
+        private const val AERIAL_ROWS = 3
     }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -46,8 +48,20 @@ class TvOsSettingsView(
     private var pane = 0
     private var dark = true
     private var aerialPreview = false
+    private var aerialCatIndex = 0
+    private var aerialFocusInCats = false
     private var aerialIndex = 0
+    private var aerialScrollRow = 0
     private var aerialPreviewId: String? = null
+    private val aerialPreviewDebounce = Runnable {
+        aerialPreviewId?.let { id -> onAction("Wallpaper", "Preview:$id") }
+    }
+    private val cardLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = NativeTypography.semibold; textSize = 21f; textAlign = Paint.Align.CENTER
+    }
+    private val subTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = NativeTypography.regular; textSize = 22f; textAlign = Paint.Align.CENTER
+    }
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
     var statusProvider: ((Int, Int) -> String?)? = null
@@ -134,9 +148,13 @@ class TvOsSettingsView(
     fun isOpen() = visibility == VISIBLE
 
     fun beginAerialPreview(currentId: String?) {
-        val items = AerialCatalog.ITEMS
-        aerialIndex = items.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        aerialPreviewId = items.getOrNull(aerialIndex)?.id
+        val current = AerialCatalog.byId(currentId)
+        aerialCatIndex = AerialCatalog.CATEGORIES.indexOf(current.category).coerceAtLeast(0)
+        val catItems = AerialCatalog.byCategory(AerialCatalog.CATEGORIES[aerialCatIndex])
+        aerialIndex = catItems.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        aerialScrollRow = (aerialIndex / AERIAL_COLS).coerceAtLeast(0)
+        aerialFocusInCats = false
+        aerialPreviewId = catItems.getOrNull(aerialIndex)?.id
         aerialPreview = true
         invalidate()
     }
@@ -144,47 +162,105 @@ class TvOsSettingsView(
     fun setAerialItems(currentId: String?) {
         if (aerialPreview) {
             val id = aerialPreviewId ?: currentId
-            aerialIndex = AerialCatalog.ITEMS.indexOfFirst { it.id == id }.coerceAtLeast(0)
-            aerialPreviewId = AerialCatalog.ITEMS.getOrNull(aerialIndex)?.id
+            val catItems = AerialCatalog.byCategory(AerialCatalog.CATEGORIES[aerialCatIndex])
+            aerialIndex = catItems.indexOfFirst { it.id == id }.coerceAtLeast(0)
+            aerialPreviewId = catItems.getOrNull(aerialIndex)?.id
         }
         invalidate()
     }
 
     fun isAerialPreview() = aerialPreview
     fun previewAerialId(): String? = if (aerialPreview) aerialPreviewId else null
-    fun endAerialPreview() { aerialPreview = false; aerialPreviewId = null; invalidate() }
+    fun endAerialPreview() {
+        removeCallbacks(aerialPreviewDebounce)
+        aerialPreview = false; aerialPreviewId = null; invalidate()
+    }
+
+    private fun scheduleAerialPreview() {
+        val catItems = AerialCatalog.byCategory(AerialCatalog.CATEGORIES[aerialCatIndex])
+        val item = catItems.getOrNull(aerialIndex) ?: return
+        aerialPreviewId = item.id
+        removeCallbacks(aerialPreviewDebounce)
+        postDelayed(aerialPreviewDebounce, if (item.videoUrl == null) 0L else 220L)
+    }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
         if (aerialPreview) {
             if (event.repeatCount > 0 && (keyCode == KeyEvent.KEYCODE_BUTTON_L1 || keyCode == KeyEvent.KEYCODE_BUTTON_R1 || keyCode == KeyEvent.KEYCODE_BUTTON_A)) return true
-            val items = AerialCatalog.ITEMS
+            val cats = AerialCatalog.CATEGORIES
+            val items = AerialCatalog.byCategory(cats[aerialCatIndex])
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    removeCallbacks(aerialPreviewDebounce)
                     aerialPreview = false
                     aerialPreviewId = null
                     onAction("Wallpaper", "Cancel")
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BUTTON_L1 -> {
-                    aerialIndex = (aerialIndex - 1 + items.size) % items.size
-                    aerialPreviewId = items[aerialIndex].id
-                    onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
+                KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    aerialCatIndex = (aerialCatIndex - 1 + cats.size) % cats.size
+                    aerialIndex = 0; aerialScrollRow = 0; aerialFocusInCats = false
+                    scheduleAerialPreview()
                 }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_R1 -> {
-                    aerialIndex = (aerialIndex + 1) % items.size
-                    aerialPreviewId = items[aerialIndex].id
-                    onAction("Wallpaper", "Preview:${items[aerialIndex].id}")
+                KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    aerialCatIndex = (aerialCatIndex + 1) % cats.size
+                    aerialIndex = 0; aerialScrollRow = 0; aerialFocusInCats = false
+                    scheduleAerialPreview()
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (aerialFocusInCats) {
+                        aerialCatIndex = (aerialCatIndex - 1).coerceAtLeast(0)
+                        aerialIndex = 0; aerialScrollRow = 0
+                        scheduleAerialPreview()
+                    } else if (aerialIndex >= AERIAL_COLS) {
+                        aerialIndex -= AERIAL_COLS
+                        scheduleAerialPreview()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (aerialFocusInCats) {
+                        aerialCatIndex = (aerialCatIndex + 1).coerceAtMost(cats.lastIndex)
+                        aerialIndex = 0; aerialScrollRow = 0
+                        scheduleAerialPreview()
+                    } else if (aerialIndex + AERIAL_COLS <= items.lastIndex) {
+                        aerialIndex += AERIAL_COLS
+                        scheduleAerialPreview()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (!aerialFocusInCats) {
+                        if (aerialIndex % AERIAL_COLS == 0) aerialFocusInCats = true
+                        else { aerialIndex--; scheduleAerialPreview() }
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (aerialFocusInCats) {
+                        aerialFocusInCats = false
+                        scheduleAerialPreview()
+                    } else if (aerialIndex < items.lastIndex) {
+                        aerialIndex++
+                        scheduleAerialPreview()
+                    }
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                     if (event.repeatCount == 0) {
-                        val selected = items.getOrNull(aerialIndex) ?: return true
-                        aerialPreview = false
-                        aerialPreviewId = null
-                        onAction("Wallpaper", "Apply:${selected.id}")
+                        if (aerialFocusInCats) {
+                            aerialFocusInCats = false
+                            scheduleAerialPreview()
+                        } else {
+                            val selected = items.getOrNull(aerialIndex) ?: return true
+                            removeCallbacks(aerialPreviewDebounce)
+                            aerialPreview = false
+                            aerialPreviewId = null
+                            onAction("Wallpaper", "Apply:${selected.id}")
+                        }
                     }
                 }
                 else -> return true
             }
+            val row = aerialIndex / AERIAL_COLS
+            if (row < aerialScrollRow) aerialScrollRow = row
+            else if (row >= aerialScrollRow + AERIAL_ROWS) aerialScrollRow = row - AERIAL_ROWS + 1
             invalidate()
             return true
         }
@@ -222,21 +298,13 @@ class TvOsSettingsView(
         canvas.save(); canvas.scale(scale, scale)
 
         if (aerialPreview) {
-            fill.color = Color.argb((96 * p).toInt(), 5, 8, 16)
-            canvas.drawRect(0f, 0f, W, H, fill)
-            val selected = AerialCatalog.ITEMS.getOrNull(aerialIndex)
-            title.color = Color.WHITE; title.textSize = 43f
-            canvas.drawText(selected?.title ?: "Apple TV Aerial", W / 2f, H - 212f, title)
-            hint.color = 0xE6FFFFFF.toInt(); hint.textAlign = Paint.Align.CENTER
-            canvas.drawText("${aerialIndex + 1} of ${AerialCatalog.ITEMS.size} · ${selected?.subtitle.orEmpty()}", W / 2f, H - 162f, hint)
-            canvas.drawText("← / L1     → / R1  Preview     ×  Apply     ○  Cancel", W / 2f, H - 98f, hint)
-            hint.textAlign = Paint.Align.LEFT
+            drawAerialChooserGrid(canvas, p)
             canvas.restore()
             return
         }
 
         rect.set(0f, 0f, W, H)
-        fill.color = if (dark) Color.argb((232 * p).toInt(), 12, 16, 24) else Color.argb((238 * p).toInt(), 238, 242, 248)
+        fill.color = if (dark) Color.argb((248 * p).toInt(), 11, 15, 23) else Color.argb((248 * p).toInt(), 236, 240, 247)
         canvas.drawRect(rect, fill)
 
         // Material stays a high-opacity dark frost; content and selection remain crisp above it.
@@ -302,9 +370,126 @@ class TvOsSettingsView(
             }
         }
 
-        hint.color = if (dark) 0x99E4EAF2.toInt() else 0xFF566273.toInt()
-        canvas.drawText("× · Select     ○ · Back     L1 / R1 · Categories", rx + 12f, 956f, hint)
+        PlayStationPrompts.drawBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CATEGORIES"),
+            ),
+            rx + 12f,
+            954f,
+            textSize = 19f,
+            alpha = p * 0.92f,
+            gap = 34f,
+        )
         canvas.restore()
+    }
+
+    /** 1:1 Apple tvOS 27 "Choose Aerials" categorized 3-column grid picker with live preview & PlayStation Themes. */
+    private fun drawAerialChooserGrid(canvas: Canvas, p: Float) {
+        // Translucent deep blue/obsidian tvOS tint so the live previewed Aerial/PlayStation theme shows cleanly behind.
+        fill.color = Color.argb((136 * p).toInt(), 8, 24, 58)
+        canvas.drawRect(0f, 0f, W, H, fill)
+
+        title.color = Color.WHITE; title.textSize = 44f
+        canvas.drawText("Choose Aerials", W / 2f, 92f, title)
+        subTitle.color = Color.argb((210 * p).toInt(), 228, 236, 248)
+        canvas.drawText("Select an Apple TV Aerial or PlayStation Theme. Live preview updates automatically.", W / 2f, 134f, subTitle)
+
+        // Left category rail (matches Apple tvOS reference)
+        val cats = AerialCatalog.CATEGORIES
+        val catX = 92f
+        val catW = 290f
+        var cy = 228f
+        for (i in cats.indices) {
+            val active = i == aerialCatIndex
+            rect.set(catX, cy, catX + catW, cy + 62f)
+            if (active) {
+                fill.color = if (aerialFocusInCats) Color.WHITE else Color.argb((220 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 31f, 31f, fill)
+            }
+            body.color = if (active) 0xFF141822.toInt() else Color.argb((220 * p).toInt(), 255, 255, 255)
+            body.textSize = 23f
+            canvas.drawText(cats[i], catX + 26f, cy + 39f, body)
+            cy += 76f
+        }
+        body.textSize = 25f
+
+        // Right 3-column grid of 16:9 preview cards
+        val items = AerialCatalog.byCategory(cats[aerialCatIndex])
+        val gridX = 438f
+        val gridY = 200f
+        val cardW = 426f
+        val cardH = 212f
+        val gapX = 36f
+        val gapY = 58f
+        val startIdx = aerialScrollRow * AERIAL_COLS
+        val endIdx = minOf(items.size, startIdx + AERIAL_COLS * AERIAL_ROWS)
+        for (idx in startIdx until endIdx) {
+            val local = idx - startIdx
+            val r = local / AERIAL_COLS
+            val c = local % AERIAL_COLS
+            val x = gridX + c * (cardW + gapX)
+            val y = gridY + r * (cardH + gapY)
+            val focused = !aerialFocusInCats && idx == aerialIndex
+            val item = items[idx]
+
+            canvas.save()
+            if (focused) canvas.scale(1.055f, 1.055f, x + cardW / 2f, y + cardH / 2f)
+            rect.set(x, y, x + cardW, y + cardH)
+            val colors = item.themeColors ?: categoryGradientColors(item.category, idx)
+            fill.shader = android.graphics.LinearGradient(
+                x, y, x + cardW, y + cardH, colors, null, android.graphics.Shader.TileMode.CLAMP,
+            )
+            canvas.drawRoundRect(rect, 24f, 24f, fill)
+            fill.shader = null
+            // Subtle specular top glass sheen
+            fill.color = if (focused) Color.argb(46, 255, 255, 255) else Color.argb(24, 255, 255, 255)
+            canvas.drawRoundRect(rect, 24f, 24f, fill)
+
+            // Badge for PlayStation Theme or H.264 / Live
+            val badge = if (item.id.startsWith("ps_")) "PLAYSTATION THEME" else item.category.uppercase()
+            cardLabel.color = Color.argb(215, 255, 255, 255)
+            cardLabel.textSize = 15f
+            canvas.drawText(badge, x + cardW / 2f, y + cardH - 22f, cardLabel)
+
+            stroke.strokeWidth = if (focused) 3.6f else 1.4f
+            stroke.color = if (focused) Color.WHITE else Color.argb(90, 255, 255, 255)
+            canvas.drawRoundRect(rect, 24f, 24f, stroke)
+            canvas.restore()
+
+            // Title under card (matches tvOS reference)
+            cardLabel.textSize = 21f
+            cardLabel.color = if (focused) Color.WHITE else Color.argb((210 * p).toInt(), 230, 238, 250)
+            val labelText = if (item.title.length > 26) item.title.take(25) + "…" else item.title
+            canvas.drawText(labelText, x + cardW / 2f, y + cardH + 34f, cardLabel)
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV CATEGORY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT CATEGORY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CANCEL"),
+            ),
+            W / 2f,
+            H - 42f,
+            textSize = 19f,
+            alpha = p * 0.94f,
+            gap = 32f,
+        )
+    }
+
+    private fun categoryGradientColors(category: String, seed: Int): IntArray = when (category) {
+        "Cityscape" -> if (seed % 2 == 0) intArrayOf(0xFF141E30.toInt(), 0xFF243B55.toInt(), 0xFFD98840.toInt())
+            else intArrayOf(0xFF0F2027.toInt(), 0xFF203A43.toInt(), 0xFF2C5364.toInt())
+        "Earth" -> intArrayOf(0xFF0B2244.toInt(), 0xFF185A9D.toInt(), 0xFF43CEA2.toInt())
+        "Underwater" -> intArrayOf(0xFF031926.toInt(), 0xFF0A4F70.toInt(), 0xFF29A0B1.toInt())
+        "Space" -> intArrayOf(0xFF060714.toInt(), 0xFF1A1B41.toInt(), 0xFF4B3F72.toInt())
+        else -> if (seed % 2 == 0) intArrayOf(0xFF1D3557.toInt(), 0xFF457B9D.toInt(), 0xFFA8DADC.toInt())
+            else intArrayOf(0xFF2B4162.toInt(), 0xFF567568.toInt(), 0xFFD4A373.toInt())
     }
 
     private fun drawCategoryIcon(c: Canvas, idx: Int, cx: Float, cy: Float, s: Float, ink: Int, a: Float) {

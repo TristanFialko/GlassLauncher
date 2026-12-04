@@ -339,8 +339,21 @@ class AllAppsView(
         if (headerTitle == "All apps" && selectedApp != null) {
             meta.textAlign = Paint.Align.CENTER
             meta.color = if (dark) 0xB8D4DCE8.toInt() else 0xFF4E5A69.toInt()
-            val pinAction = if (selectedApp.packageName in pinnedIds) "Unpin from Home" else "Pin to Home"
-            canvas.drawText("△ / Options · $pinAction    × · Open    ○ · Back", DESIGN_W / 2f, DESIGN_H - 52f, meta)
+            val pinAction = if (selectedApp.packageName in pinnedIds) "UNPIN" else "PIN TO HOME"
+            PlayStationPrompts.drawCenteredBar(
+                canvas,
+                listOf(
+                    PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "OPEN"),
+                    PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, pinAction),
+                    PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CATEGORIES"),
+                    PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+                ),
+                DESIGN_W / 2f,
+                DESIGN_H - 56f,
+                textSize = 19f,
+                alpha = 0.94f,
+                gap = 34f,
+            )
             meta.textAlign = Paint.Align.LEFT
         }
         canvas.restore()

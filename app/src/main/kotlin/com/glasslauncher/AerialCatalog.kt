@@ -10,7 +10,45 @@ import java.util.Locale
 
 /** Apple TV Aerial feeds, merged with the original AutumnResources catalog and cached for offline use. */
 object AerialCatalog {
-    data class Background(val id: String, val title: String, val subtitle: String, val videoUrl: String?)
+    data class Background(
+        val id: String,
+        val title: String,
+        val subtitle: String,
+        val videoUrl: String?,
+        val category: String = classifyCategory(title, id),
+        val themeColors: IntArray? = null,
+    )
+
+    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "Space", "PlayStation Themes")
+
+    val PLAYSTATION_THEMES: List<Background> = listOf(
+        Background("ps_classic", "PlayStation 1 Classic", "PlayStation Theme · 1994 Retro", null, "PlayStation Themes", intArrayOf(0xFF1A2236.toInt(), 0xFF3A4C6E.toInt(), 0xFF8B99AD.toInt())),
+        Background("ps2_towers", "PlayStation 2 Towers", "PlayStation Theme · Midnight Cobalt", null, "PlayStation Themes", intArrayOf(0xFF04091A.toInt(), 0xFF0A2463.toInt(), 0xFF1E88E5.toInt())),
+        Background("ps3_xmb", "PlayStation 3 XMB Wave", "PlayStation Theme · Silk Ribbon", null, "PlayStation Themes", intArrayOf(0xFF0D0B1E.toInt(), 0xFF281D59.toInt(), 0xFF5A3EC8.toInt())),
+        Background("ps4_flow", "PlayStation 4 Flow", "PlayStation Theme · Ocean Wave", null, "PlayStation Themes", intArrayOf(0xFF001433.toInt(), 0xFF003D99.toInt(), 0xFF0072CE.toInt())),
+        Background("ps5_dualsense", "PlayStation 5 DualSense", "PlayStation Theme · Starlight Gold", null, "PlayStation Themes", intArrayOf(0xFF0A0D18.toInt(), 0xFF1C2340.toInt(), 0xFFD99B38.toInt())),
+        Background("ps_30th", "PlayStation 30th Anniversary", "PlayStation Theme · Heritage Prism", null, "PlayStation Themes", intArrayOf(0xFF232730.toInt(), 0xFF3E4656.toInt(), 0xFF006FCD.toInt())),
+    )
+
+    fun classifyCategory(title: String, id: String = ""): String {
+        if (id.startsWith("ps_")) return "PlayStation Themes"
+        val s = "$title $id".lowercase(Locale.ROOT)
+        return when {
+            listOf("space", "earth", "orbit", "iss", "africa", "aurora", "night earth", "caribbean", "korea", "iran", "italy", "sahara", "nile", "atlantic").any { it in s } ->
+                if ("space" in s || "iss" in s || "orbit" in s) "Space" else "Earth"
+            listOf("underwater", "jellyfish", "kelp", "dolphin", "whale", "coral", "sea", "ocean", "seal", "shark", "barracuda", "cownose", "reef", "palau", "tahiti", "red sea").any { it in s } ->
+                "Underwater"
+            listOf("city", "dubai", "new york", "london", "los angeles", "san francisco", "hong kong", "shanghai", "tokyo", "paris", "seoul", "manhattan", "downtown", "bridge", "harbor", "harbour", "marin", "hollywood", "vegas").any { it in s } ->
+                "Cityscape"
+            else -> "Landscape"
+        }
+    }
+
+    fun byCategory(category: String): List<Background> {
+        if (category == "PlayStation Themes") return PLAYSTATION_THEMES
+        val list = ITEMS.filter { it.category == category && !it.id.startsWith("ps_") && it.id != ambient.id }
+        return if (list.isEmpty()) ITEMS.filter { it.videoUrl != null } else list
+    }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"
     // SourceList.swift in JohnCoates/Aerial: current collection and the latest full Apple TV catalog in that repo.
@@ -221,7 +259,11 @@ object AerialCatalog {
         items.forEach { item -> put(JSONObject().put("id", item.id).put("title", item.title).put("subtitle", item.subtitle).put("videoUrl", item.videoUrl)) }
     }.toString()
 
-    fun byId(id: String?): Background = ITEMS.firstOrNull { it.id == id } ?: ITEMS.firstOrNull { it.videoUrl != null } ?: ambient
+    fun byId(id: String?): Background =
+        PLAYSTATION_THEMES.firstOrNull { it.id == id }
+            ?: ITEMS.firstOrNull { it.id == id }
+            ?: ITEMS.firstOrNull { it.videoUrl != null }
+            ?: ambient
 
     /** Prefer a known Android-friendly Apple H.264 aerial when the selected stream fails. */
     fun compatibleFallback(excluding: Set<String>): String? = ITEMS.firstOrNull { item ->

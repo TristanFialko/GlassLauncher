@@ -374,8 +374,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_DOWN -> { zone = 0; moved(); return true }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> { openControlCentre(); return true }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> { zone = 1; sideIdx = 3; moved(); return true }
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> { host.openProfileSwitcher(); return true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { zone = 1; sideIdx = 0; moved(); return true }
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> { openControlCentre(); return true }
                     KeyEvent.KEYCODE_BACK -> { zone = 0; moved(); return true }
                     else -> return true
                 }
@@ -394,7 +394,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (selectedPosition > 0) { col[vpos] = visible[selectedPosition - 1]; moved(-1, 0) }
-                else { zone = 1; sideIdx = 1; moved() }
+                else { zone = 1; sideIdx = 0; moved() }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -711,7 +711,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 val t = target(e.x / k, e.y / k)
                 if (t >= 0 && t == downTarget) {
                     focusTarget(t)
-                    if (t >= 9000) host.openProfileSwitcher()
+                    if (t >= 9000) openControlCentre()
                     else if (t >= 8000) sidebarKey(KeyEvent.KEYCODE_DPAD_CENTER)
                     else if (t >= HDR_BASE) activateHeader(t - HDR_BASE)
                     else { val card = cfg.rows[t shr 4].cards[t and 15]; host.playClick(); host.launch(card) }
@@ -905,6 +905,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroSub: String? = null
     private var heroTrailerActive = false
     private var aerialPreviewMode = false
+    private var psThemeColors: IntArray? = null
+    private var psThemeShader: LinearGradient? = null
     var videoActive = false
         private set
     var idleMode = false
@@ -917,6 +919,13 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     fun setVideoActive(active: Boolean) { videoActive = active; invalidate() }
     fun setHeroTrailerActive(active: Boolean) { heroTrailerActive = active; invalidate() }
     fun setAerialPreviewMode(active: Boolean) { aerialPreviewMode = active; invalidate() }
+    fun setPlayStationTheme(colors: IntArray?) {
+        psThemeColors = colors
+        psThemeShader = colors?.let {
+            LinearGradient(0f, 0f, W, H, it, null, Shader.TileMode.CLAMP)
+        }
+        invalidate()
+    }
 
     fun setIdle(idle: Boolean) {
         if (idleMode == idle) return
@@ -947,8 +956,18 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     }
 
     private fun drawBackdrop(c: Canvas) {
-        if (heroTrailerActive && !idleMode) return
-        if (!idleMode) {
+        if (heroTrailerActive && !idleMode && !aerialPreviewMode) return
+        val ps = psThemeShader
+        if (ps != null && (!videoActive || aerialPreviewMode)) {
+            pFill.shader = ps
+            c.drawRect(0f, 0f, W, H, pFill)
+            pFill.shader = null
+            // Subtle silk wave highlight ribbon for PlayStation themes
+            pFill.color = 0x18FFFFFF
+            c.drawOval(-240f, H * .34f, W + 240f, H * 1.15f, pFill)
+            return
+        }
+        if (!idleMode && !aerialPreviewMode) {
             val hb = heroBackdrop
             if (hb != null) {
                 r.set(0f, 0f, W, H)

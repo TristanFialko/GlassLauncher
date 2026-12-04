@@ -674,7 +674,20 @@ class GlassStoreView(
         titlePaint.color = ink
         canvas.drawText("App Store", 232f, 150f, titlePaint)
         cardSub.color = subInk
-        canvas.drawText("Triangle: Search any app · L1 / R1: Categories · Circle: Close", 490f, 146f, cardSub)
+        PlayStationPrompts.drawBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SEARCH"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CATEGORIES"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "INSTALL / OPEN"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+            ),
+            490f,
+            138f,
+            textSize = 18f,
+            alpha = 0.92f,
+            gap = 28f,
+        )
 
         var tx = 172f
         val ty = 178f

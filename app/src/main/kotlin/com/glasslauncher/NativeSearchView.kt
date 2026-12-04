@@ -145,9 +145,7 @@ class NativeSearchView(
     private var backdropProvider: (() -> View)? = null
     private var movingBackdropProvider: (() -> Boolean)? = null
     private var boundBackdrop: View? = null
-    private val backdropThrottler = GlassBackdropThrottler(glassPanel, moving = {
-        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
-    }, intervalMs = 240L) { glassPanel.invalidate() }
+    private var lastKeyRepeatAt = 0L
 
     fun bindBackdrop(root: View) { backdropProvider = null; bindBackdropSource(root) }
     fun bindBackdrop(provider: () -> View, moving: () -> Boolean) {
@@ -162,8 +160,6 @@ class NativeSearchView(
 
     private fun updateBackdropSource() {
         backdropProvider?.invoke()?.let(::bindBackdropSource)
-        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
-        backdropThrottler.setActive(moving && isOpen)
     }
 
     private fun redrawContent() { contentView.invalidate() }
@@ -306,7 +302,7 @@ class NativeSearchView(
         addUpdateListener { openV = it.animatedValue as Float; alpha = openV; redrawContent() }
         addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(a: android.animation.Animator) {
-                if (hiding) { visibility = INVISIBLE; hiding = false; backdropThrottler.stop() }
+                if (hiding) { visibility = INVISIBLE; hiding = false }
             }
         })
     }
@@ -374,7 +370,6 @@ class NativeSearchView(
     // ---- public API ----
     fun open() {
         if (controller.isOpen) return
-        backdropThrottler.start()
         controller.open()
     }
 
@@ -431,8 +426,35 @@ class NativeSearchView(
             KeyEvent.KEYCODE_DPAD_DOWN -> controller.key(SKey.DOWN, rep)
             KeyEvent.KEYCODE_DPAD_LEFT -> controller.key(SKey.LEFT, rep)
             KeyEvent.KEYCODE_DPAD_RIGHT -> controller.key(SKey.RIGHT, rep)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> controller.key(SKey.OK, rep)
-            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> controller.key(SKey.BACKSPACE, rep)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                if (!rep) {
+                    lastKeyRepeatAt = SystemClock.uptimeMillis()
+                    controller.key(SKey.OK, false)
+                } else if (controller.kb.active) {
+                    // Hold-to-repeat on letters, space, and backspace at a comfortable 105ms cadence.
+                    val k = controller.kb.rows[controller.kb.row][controller.kb.index]
+                    val repeatable = k.type == SearchKeyboard.Type.CH || k.type == SearchKeyboard.Type.SPACE || k.type == SearchKeyboard.Type.BACK
+                    val now = SystemClock.uptimeMillis()
+                    if (repeatable && now - lastKeyRepeatAt >= 105L) {
+                        lastKeyRepeatAt = now
+                        controller.key(SKey.OK, false)
+                    }
+                    true
+                } else true
+            }
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> {
+                if (!rep) {
+                    lastKeyRepeatAt = SystemClock.uptimeMillis()
+                    controller.key(SKey.BACKSPACE, false)
+                } else {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastKeyRepeatAt >= 95L) {
+                        lastKeyRepeatAt = now
+                        controller.key(SKey.BACKSPACE, false)
+                    }
+                    true
+                }
+            }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (!rep) controller.hardwareChar(" "); true }
             KeyEvent.KEYCODE_BUTTON_L1 -> { if (!rep) controller.tab(-1); true }
             KeyEvent.KEYCODE_BUTTON_R1 -> { if (!rep) controller.tab(1); true }
@@ -465,7 +487,6 @@ class NativeSearchView(
     private fun show() {
         hiding = false
         visibility = VISIBLE
-        backdropThrottler.start()
         openedAt = SystemClock.uptimeMillis()
         bakeShadows()
         updateBackdropSource()
@@ -569,7 +590,6 @@ class NativeSearchView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        backdropThrottler.stop()
         aOpen.cancel(); aScroll.cancel(); keyFocus.cancel(); rowFocus.cancel()
     }
 
@@ -766,13 +786,16 @@ class NativeSearchView(
         if (pressed && now < pressUntil) contentView.postInvalidateOnAnimation()
     }
 
+    private val searchPromptItems = listOf(
+        PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SELECT"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "DELETE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SPACE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "SWITCH"),
+    )
+
     private fun drawHint(c: Canvas) {
-        val base = HINT_Y + 17f
-        for (i in HINTS.indices) {
-            val h = HINTS[i]
-            tHintB.color = 0xE6FFFFFF.toInt(); c.drawText(h.first, hintX[i * 2], base, tHintB)
-            tHint.color = 0x9EFFFFFF.toInt(); c.drawText(h.second, hintX[i * 2 + 1], base, tHint)
-        }
+        PlayStationPrompts.drawCenteredBar(c, searchPromptItems, PX + PW / 2f, HINT_Y + 11f, textSize = 18f, alpha = 0.92f, gap = 34f)
     }
 
     /** Draws a 24x24 built-in icon centred at (cx, cy) with the given box size, following [color] like `currentColor`. */

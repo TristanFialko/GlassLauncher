@@ -44,6 +44,8 @@ class NativeControlCentre(private val home: NativeHomeView) {
     var isOpen = false
     var sel = 0
     var selAmt = 1f
+    var headerProfileFocused = false
+    private var connectedControllerName: String? = null
 
     @JvmField var sun: Bitmap? = null
     @JvmField var moon: Bitmap? = null
@@ -136,16 +138,59 @@ class NativeControlCentre(private val home: NativeHomeView) {
         return "$e…"
     }
 
+    private fun refreshConnectedController() {
+        connectedControllerName = try {
+            android.view.InputDevice.getDeviceIds().asSequence()
+                .mapNotNull { android.view.InputDevice.getDevice(it) }
+                .firstOrNull { dev ->
+                    !dev.isVirtual &&
+                        ((dev.sources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+                            (dev.sources and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK)
+                }?.name?.takeIf { it.isNotBlank() }?.let { raw ->
+                    when {
+                        raw.contains("DualSense", true) -> "DualSense"
+                        raw.contains("Wireless Controller", true) || raw.contains("DualShock", true) || raw.contains("Sony", true) -> "DualShock 4"
+                        else -> raw.take(22)
+                    }
+                }
+        } catch (_: Throwable) { null }
+    }
+
     // ---------------- input ----------------
     fun open(focus: Int = CcLogic.T_THEME) {
-        isOpen = true; sel = focus; selAmt = 1f
+        isOpen = true; sel = focus; selAmt = 1f; headerProfileFocused = false
+        refreshConnectedController()
         home.host.controlCentreAction("open", 0)
     }
 
     fun onKey(code: Int, e: KeyEvent): Boolean {
+        if (headerProfileFocused) {
+            when (code) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { headerProfileFocused = false; home.closeControlCentre(); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { headerProfileFocused = false; home.host.playNav(); home.invalidate(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (e.repeatCount > 0) return true
+                    headerProfileFocused = false
+                    home.host.playClick()
+                    home.closeControlCentre()
+                    home.host.openProfileSwitcher()
+                    return true
+                }
+                else -> return true
+            }
+        }
         when (code) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { home.closeControlCentre(); return true }
-            KeyEvent.KEYCODE_DPAD_UP -> return move(CcLogic.NAV[sel][CcLogic.UP])
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                val up = CcLogic.NAV[sel][CcLogic.UP]
+                if (up < 0) {
+                    headerProfileFocused = true
+                    home.host.playNav()
+                    home.invalidate()
+                    return true
+                }
+                return move(up)
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> return move(CcLogic.NAV[sel][CcLogic.DOWN])
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (sel == CcLogic.T_VOL) { home.host.controlCentreAction("vol", -1); return true }
@@ -201,22 +246,55 @@ class NativeControlCentre(private val home: NativeHomeView) {
         c.drawText(home.ccTime, GRID_X + 12f, hy + 13f, text)
         val badgeCx = PW - 122f
         val avatarCx = PW - 58f
-        fill.color = Color.argb((74 * mix).toInt(), 255, 255, 255)
-        c.drawCircle(badgeCx, hy, 26f, fill)
-        stroke.strokeWidth = 1.4f; stroke.color = Color.argb((120 * mix).toInt(), 255, 255, 255)
+        // Control Centre switch badge uses a real LiquidGlassView lens behind it; draw specular rim + SF symbol here.
+        stroke.strokeWidth = 1.4f; stroke.color = Color.argb((145 * mix).toInt(), 255, 255, 255)
         c.drawCircle(badgeCx, hy, 26f, stroke)
         NativeIcons.controlCentre(c, badgeCx, hy, 14f, Color.WHITE, mix)
-        fill.color = Color.argb((235 * mix).toInt(), 148, 183, 216)
-        c.drawCircle(avatarCx, hy, 26f, fill)
-        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 20f
+        val avR = if (headerProfileFocused) 30f else 26f
+        fill.color = Color.argb((238 * mix).toInt(), 148, 183, 216)
+        c.drawCircle(avatarCx, hy, avR, fill)
+        if (headerProfileFocused) {
+            stroke.strokeWidth = 3f; stroke.color = Color.argb((255 * mix).toInt(), 255, 255, 255)
+            c.drawCircle(avatarCx, hy, avR + 4f, stroke)
+        }
+        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = if (headerProfileFocused) 22f else 20f
         text.color = Color.argb((255 * mix).toInt(), 22, 32, 44)
         c.drawText(NativeHomeConfig.initials(home.host.activeProfileName()), avatarCx, hy + 7f, text)
         text.textAlign = Paint.Align.LEFT
 
         for (i in 0 until CcLogic.COUNT) {
             drawTile(c, i, GRID_X + CcLogic.tileX(i), GRID_TOP + CcLogic.tileY(i), CcLogic.tileW(i), CcLogic.tileH(i),
-                if (isOpen && i == sel) selAmt else 0f, mix)
+                if (isOpen && !headerProfileFocused && i == sel) selAmt else 0f, mix)
         }
+        // Controller connection status badge below the circular buttons.
+        val ctrlStatus = connectedControllerName?.let { "$it · Connected" } ?: "No Controller Connected"
+        val badgeY = GRID_TOP + 690f
+        text.textAlign = Paint.Align.CENTER; text.typeface = semi; text.textSize = 18f
+        val pillW = text.measureText(ctrlStatus) + 56f
+        val pillCx = PW / 2f
+        r.set(pillCx - pillW / 2f, badgeY - 20f, pillCx + pillW / 2f, badgeY + 20f)
+        fill.color = Color.argb((84 * mix).toInt(), 16, 22, 34)
+        c.drawRoundRect(r, 20f, 20f, fill)
+        stroke.strokeWidth = 1.2f; stroke.color = Color.argb((75 * mix).toInt(), 255, 255, 255)
+        c.drawRoundRect(r, 20f, 20f, stroke)
+        fill.color = if (connectedControllerName != null) Color.argb((240 * mix).toInt(), 58, 218, 128) else Color.argb((140 * mix).toInt(), 180, 190, 205)
+        c.drawCircle(r.left + 22f, badgeY, 6f, fill)
+        text.color = Color.argb((235 * mix).toInt(), 245, 248, 255)
+        c.drawText(ctrlStatus, pillCx + 8f, badgeY + 6f, text)
+        text.textAlign = Paint.Align.LEFT
+
+        PlayStationPrompts.drawCenteredBar(
+            c,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, if (headerProfileFocused) "SWITCH PROFILE" else "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+            ),
+            PW / 2f,
+            GRID_TOP + 754f,
+            textSize = 18f,
+            alpha = mix * 0.9f,
+            gap = 30f,
+        )
         c.restore()
     }
 
@@ -256,6 +334,10 @@ class NativeControlCentre(private val home: NativeHomeView) {
             }
             MINI -> {
                 drawIcon(c, t.icon, tx + tw / 2f, y + h / 2f, 26f, a, ink)
+                if (i == CcLogic.T_CTRL && connectedControllerName != null) {
+                    fill.color = Color.argb((245 * a).toInt(), 58, 218, 128)
+                    c.drawCircle(tx + tw - 22f, y + 22f, 7f, fill)
+                }
             }
             else -> {
                 val chipR = 32f

@@ -23,9 +23,11 @@ internal class NativeGlassSurfaces(
     private val topDock = glassView()
     private val lowerDock = glassView()
     private val focusedCard = glassView().apply { enableDynamicBackground = false }
+    private val ccHeaderBadge = glassView().apply { enableDynamicBackground = false }
     private val controlTiles = Array(CcLogic.COUNT) { glassView().apply { enableDynamicBackground = false } }
     private val controlSelected = BooleanArray(CcLogic.COUNT)
-    private val allSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard) + controlTiles
+    private var ccWasShowing = false
+    private val allSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard, ccHeaderBadge) + controlTiles
     private data class Shape(val width: Int, val height: Int, val radius: Int)
     private val shapes = IdentityHashMap<LiquidGlassView, Shape>()
     private var captureSource: View? = null
@@ -56,12 +58,12 @@ internal class NativeGlassSurfaces(
         material = GlassMaterial.CLEAR
         glassTint = Color.argb(14, 247, 250, 255)
         enableBackdropBlur = true
-        enableCompatibleRefraction(classicAberration = .28f, modernDispersion = .12f)
-        displacementScale = 22f
-        blurAmount = .09f
-        saturation = 112f
-        bevelWidth = 24f
-        refractionHeight = 54f
+        enableCompatibleRefraction(classicAberration = .34f, modernDispersion = .16f)
+        displacementScale = 28f
+        blurAmount = .08f
+        saturation = 118f
+        bevelWidth = 28f
+        refractionHeight = 62f
         refractionFalloff = 1.4f
         adaptiveLensScale = true
         enablePressEffect = false
@@ -93,6 +95,7 @@ internal class NativeGlassSurfaces(
             put(topDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(lowerDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(focusedCard, NativeHomeView.TILE_W to NativeHomeView.TILE_H)
+            put(ccHeaderBadge, 52f to 52f)
             controlTiles.forEachIndexed { i, v ->
                 val tw = CcLogic.tileW(i)
                 val th = CcLogic.tileH(i)
@@ -172,10 +175,20 @@ internal class NativeGlassSurfaces(
             } else hide(focusedCard)
         } else hide(focusedCard)
 
-        if (!ccShowing) controlTiles.forEach(::hide) else {
+        if (!ccShowing) {
+            ccWasShowing = false
+            hide(ccHeaderBadge)
+            controlTiles.forEach(::hide)
+        } else {
+            val justOpened = !ccWasShowing
+            ccWasShowing = true
             val panelX = NativeHomeView.W - NativeControlCentre.INSET - NativeControlCentre.PW +
                 (1f - ccProgress) * (NativeControlCentre.PW + NativeControlCentre.INSET + 60f)
             val panelY = NativeControlCentre.INSET
+            val badgeX = panelX + NativeControlCentre.PW - 122f - 26f
+            val badgeY = panelY + 72f - 26f
+            place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + 52f, badgeY + 52f), 26f, ccProgress)
+            if (justOpened) ccHeaderBadge.invalidate()
             for (i in 0 until CcLogic.COUNT) {
                 val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)
                 val mini = i >= CcLogic.T_CTRL
@@ -184,19 +197,21 @@ internal class NativeGlassSurfaces(
                 val tileX = panelX + NativeControlCentre.GRID_X + CcLogic.tileX(i) + if (mini) (rawW - tileW) / 2f else 0f
                 val tileY = panelY + NativeControlCentre.GRID_TOP + CcLogic.tileY(i)
                 val radius = if (i == CcLogic.T_POWER) 56f else tileH / 2f
-                val selected = i == home.cc.sel
-                val focus = if (selected) home.cc.selAmt.coerceIn(.35f, 1f) else .82f
+                val selected = !home.cc.headerProfileFocused && i == home.cc.sel
+                val focus = if (selected) home.cc.selAmt.coerceIn(.45f, 1f) else .86f
                 val lens = controlTiles[i]
                 place(lens, RectF(tileX, tileY, tileX + tileW, tileY + tileH), radius, ccProgress * focus)
-                val lift = if (selected) .018f + .026f * home.cc.selAmt.coerceIn(0f, 1f) else 0f
+                val lift = if (selected) .024f + .034f * home.cc.selAmt.coerceIn(0f, 1f) else 0f
                 val targetScale = 1f + lift
                 if (lens.scaleX != targetScale) { lens.scaleX = targetScale; lens.scaleY = targetScale }
                 if (controlSelected[i] != selected) {
                     controlSelected[i] = selected
-                    lens.glassTint = if (selected) Color.argb(38, 255, 255, 255) else Color.argb(14, 247, 250, 255)
-                    lens.bevelWidth = if (selected) 28f else 22f
-                    lens.refractionHeight = if (selected) 66f else 50f
+                    lens.glassTint = if (selected) Color.argb(46, 255, 255, 255) else Color.argb(14, 247, 250, 255)
+                    lens.bevelWidth = if (selected) 36f else 26f
+                    lens.refractionHeight = if (selected) 84f else 58f
+                    lens.invalidate()
                 }
+                if (justOpened) lens.invalidate()
             }
         }
     }

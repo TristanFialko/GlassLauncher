@@ -155,6 +155,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             settingsScreen.statusProvider = { cat, opt ->
                 when {
                     cat == 0 && opt == 1 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 2 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 2 && opt == 0 -> if (v.dark) "Dark" else "Light"
                     cat == 2 && opt == 1 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 2 && opt == 2 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
@@ -166,7 +167,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             settingsScreen.visibility = View.GONE
             settingsView = settingsScreen
-            val profileScreen = ProfileSwitcherView(this, v, onSelect = { selectProfile(it) }, onAdd = { addProfile() }, onClose = { closeProfileSwitcher() })
+            val profileScreen = ProfileSwitcherView(
+                this,
+                v,
+                worker,
+                prefs,
+                onSelect = { selectProfile(it) },
+                onAdd = { addProfile() },
+                onRename = { renameProfile(it) },
+                onClose = { closeProfileSwitcher() },
+            )
             profileScreen.visibility = View.GONE
             profileView = profileScreen
             val storeScreen = GlassStoreView(this, v, worker, onLaunch = { pkg, label -> pm.execute { launchPackage(pkg, label) } }, onClose = { closeStore() })
@@ -228,15 +238,26 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider, overlayOpenProvider)
             v.glassSurfaceSync = { glassSurfaceLayer.sync() }
+            // Wrap backdrop + Home glass + Home dock apps so overlays (Search, All Apps, Store, Profiles)
+            // refract the real Home app cards underneath instead of cutting them off.
+            val homeScene = android.widget.FrameLayout(this).apply {
+                clipChildren = false
+                clipToPadding = false
+                setBackgroundColor(0xFF0B0B14.toInt())
+                addView(backdropStack, full)
+                addView(glassSurfaceLayer, full)
+                addView(homeForeground, full)
+            }
+            val overlayBackdropProvider: () -> View = { homeScene }
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
-            root.addView(backdropStack, full); root.addView(glassSurfaceLayer, full); root.addView(homeForeground, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
+            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(toastLayer, full)
             setContentView(root)
-            profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
-            drawer.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
-            s.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            profileScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
+            drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
+            s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
-            storeScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            storeScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
             if (probe == null) {
@@ -627,12 +648,26 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun onSettingsAction(category: String, option: String) {
         when {
             option.startsWith("Toggle Light") -> view?.let { it.setDark(!it.dark); settingsView?.show(it.dark, "display") }
-            option == "Preview & Select Aerial Wallpaper" -> {
+            option == "Preview & Select Aerial Wallpaper" || option == "Choose Aerials & PlayStation Themes" -> {
+                ui.removeCallbacks(heroPreviewRunnable); ui.removeCallbacks(heroAdvanceRunnable)
+                stopHeroTrailerPreview()
+                videoView?.alpha = 1f
                 val id = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
                 previewAerialId = id
                 settingsView?.beginAerialPreview(id)
                 view?.setAerialPreviewMode(true)
                 syncAerialPlayback(id)
+            }
+            option == "Toggle Hero Trailer Previews" -> {
+                val next = !(prefs?.getBoolean("glass.heroTrailersEnabled", true) ?: true)
+                prefs?.edit()?.putBoolean("glass.heroTrailersEnabled", next)?.apply()
+                if (!next) {
+                    ui.removeCallbacks(heroPreviewRunnable)
+                    stopHeroTrailerPreview()
+                } else if (heroSlides.isNotEmpty()) {
+                    showHeroSlide(heroSlideIndex)
+                }
+                view?.showToast(if (next) "Hero trailer previews enabled" else "Hero trailer previews disabled (posters only)")
             }
             option == "Toggle Giant Liquid Glass Clock" -> {
                 val next = !(prefs?.getBoolean(PREF_GIANT_CLOCK, true) ?: true)
@@ -690,6 +725,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun previewAerial(id: String) {
         failedAerialUrls.clear()
         val background = AerialCatalog.byId(id)
+        view?.setPlayStationTheme(background.themeColors)
         if (background.videoUrl == null) {
             stopAerialVideo()
             currentVideoUrl = null
@@ -698,6 +734,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun syncAerialPlayback(id: String?) {
         val background = AerialCatalog.byId(id)
+        view?.setPlayStationTheme(background.themeColors)
         if (background.videoUrl == null) {
             if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
             currentVideoUrl = null
@@ -730,6 +767,42 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         closeSettingsScreen()
         val launcher = settings ?: return
         pm.execute { if (!launcher.open(kind)) ui.post { view?.showToast("That settings page is not available on this box.") } }
+    }
+
+    private fun renameProfile(oldName: String) {
+        val input = android.widget.EditText(this).apply {
+            setText(oldName)
+            setSelection(oldName.length)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename Profile")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val nextName = input.text.toString().trim().take(20)
+                if (nextName.isBlank() || nextName == oldName) return@setPositiveButton
+                val list = readProfiles().toMutableList()
+                val idx = list.indexOf(oldName)
+                if (idx < 0 || nextName in list) { view?.showToast("Profile name unavailable"); return@setPositiveButton }
+                list[idx] = nextName
+                val edit = prefs?.edit()?.putString(PREF_PROFILES, JSONArray(list).toString())
+                prefs?.getString(layoutKey(oldName), null)?.let { edit?.putString(layoutKey(nextName), it)?.remove(layoutKey(oldName)) }
+                prefs?.getString(pinsKey(oldName), null)?.let { edit?.putString(pinsKey(nextName), it)?.remove(pinsKey(oldName)) }
+                if (prefs?.contains(themeKey(oldName)) == true) {
+                    edit?.putBoolean(themeKey(nextName), prefs?.getBoolean(themeKey(oldName), true) ?: true)?.remove(themeKey(oldName))
+                }
+                if (activeProfile == oldName) {
+                    activeProfile = nextName
+                    edit?.putString(PREF_ACTIVE_PROFILE, nextName)
+                    view?.syncProfileName(nextName)
+                }
+                edit?.apply()
+                ProfileAvatars.renameProfile(prefs, oldName, nextName)
+                profileView?.show(list.toTypedArray(), activeProfile, view?.dark ?: true)
+                view?.showToast("Renamed to $nextName")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun readProfiles(): List<String> {
@@ -881,7 +954,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun startHeroTrailerPreview() {
-        if (view?.idleMode == true || heroVideoSurface == null || heroSlides.isEmpty()) return
+        if (prefs?.getBoolean("glass.heroTrailersEnabled", true) != true) return
+        if (view?.idleMode == true || settingsView?.isOpen() == true || search?.isOpen == true || heroVideoSurface == null || heroSlides.isEmpty()) return
         val url = heroSlides[heroSlideIndex].trailerUrl ?: return
         stopHeroTrailerPreview()
         val generation = ++heroGeneration
@@ -1146,11 +1220,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val v = view ?: return
         val s = search ?: return
         if (s.isOpen) return
+        ui.removeCallbacks(heroPreviewRunnable)
+        stopHeroTrailerPreview()
         if (v.cc.isOpen) v.closeControlCentre()
         s.setBackdrops(v.blurLight, v.blurDark)
         s.setDark(v.dark)
         v.setSearchOpen(true)
         s.open()
+        v.invalidate()
     }
 
     // ---- Search (NativeSearchView) ----

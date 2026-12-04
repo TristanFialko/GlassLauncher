@@ -2,35 +2,77 @@ package com.glasslauncher
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.KeyEvent
 import android.view.View
+import android.widget.FrameLayout
 import com.example.liquidglass.GlassMaterial
 import com.example.liquidglass.LiquidGlassView
+import java.util.concurrent.ExecutorService
 
-/** tvOS 27 Liquid Glass "Who's Watching?" profile popover with colorful avatars and smooth open animation. */
+/**
+ * Compact floating Liquid Glass Profile Switcher with avatar photos (100+ categorized Marvel/Gaming/Movies/Animated/Sci-Fi),
+ * profile renaming, and DualShock/DualSense button prompts.
+ */
 class ProfileSwitcherView(
     context: Context,
     private val home: NativeHomeView,
+    private val worker: ExecutorService,
+    private val prefs: SharedPreferences?,
     private val onSelect: (String) -> Unit,
     private val onAdd: () -> Unit,
+    private val onRename: (String) -> Unit,
     private val onClose: () -> Unit,
-) : LiquidGlassView(context) {
+) : FrameLayout(context) {
     companion object {
         private val AVATAR_COLORS = intArrayOf(0xFF2B7FFF.toInt(), 0xFF22B89A.toInt(), 0xFF9366FF.toInt(), 0xFFF26D5B.toInt())
+        private const val PICKER_COLS = 6
+        private const val PICKER_ROWS = 3
+    }
+
+    private val glassCard = LiquidGlassView(context).apply {
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(42, 14, 18, 28)
+        blurAmount = .18f
+        saturation = 128f
+        displacementScale = 24f
+        bevelWidth = 26f
+        refractionHeight = 56f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        enableOptimizedCapture = true
+        downsampleScale = recommendedGlassDownsample()
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        isFocusable = false
+        isClickable = false
+    }
+
+    private val contentView = object : View(context) {
+        init { isFocusable = false; isClickable = false; setBackgroundColor(Color.TRANSPARENT) }
+        override fun onDraw(canvas: Canvas) = drawContent(canvas)
     }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 38f }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 28f }
-    private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 20f; textAlign = Paint.Align.CENTER }
-    private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.bold; textSize = 36f; textAlign = Paint.Align.CENTER }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 30f; textAlign = Paint.Align.CENTER }
+    private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 21f; textAlign = Paint.Align.CENTER }
+    private val tabPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 20f; textAlign = Paint.Align.CENTER }
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shaderMatrix = Matrix()
     private val panel = RectF()
-    private val backdrop = RectF()
+    private val tmpRect = RectF()
     private var profiles = arrayOf("Tristan", "Guest")
     private var active = "Tristan"
     private var selected = 0
@@ -38,162 +80,371 @@ class ProfileSwitcherView(
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
 
+    // Avatar photo picker sub-mode
+    private var avatarPickerOpen = false
+    private var pickerCategory = 0
+    private var pickerSelected = 0
+    private var pickerScrollRow = 0
+
+    private var backdropProvider: (() -> View)? = null
+    private var boundBackdrop: View? = null
+
     init {
         isFocusable = true
         isFocusableInTouchMode = true
+        clipChildren = false
+        clipToPadding = false
         setBackgroundColor(Color.TRANSPARENT)
-        material = GlassMaterial.CLEAR
-        glassTint = Color.argb(18, 10, 14, 24)
-        blurAmount = .26f
-        saturation = 132f
-        displacementScale = 14f
-        bevelWidth = 14f
-        refractionHeight = 28f
-        enableCompatibleRefraction()
-        enableDynamicBackground = false
-        downsampleScale = recommendedGlassDownsample()
-        globalDownsampleFactor = .25f
-        enablePressEffect = false
-        enableSensorHighlight = false
+        val full = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(glassCard, full)
+        addView(contentView, full)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private var backdropProvider: (() -> View)? = null
-    private var movingBackdropProvider: (() -> Boolean)? = null
-    private var boundBackdrop: View? = null
-    private val backdropThrottler = GlassBackdropThrottler(this, moving = {
-        movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
-    })
+    fun bindBackdrop(root: View) { backdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, @Suppress("UNUSED_PARAMETER") moving: () -> Boolean) {
+        backdropProvider = provider
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+    }
 
-    fun bindBackdrop(root: View) { backdropProvider = null; movingBackdropProvider = null; bindBackdropSource(root) }
-    fun bindBackdrop(provider: () -> View, moving: () -> Boolean) { backdropProvider = provider; movingBackdropProvider = moving; updateBackdropSource() }
     private fun bindBackdropSource(source: View) {
         if (boundBackdrop === source) return
-        boundBackdrop = source; backdropSource = source
-        invalidate()
-    }
-    private fun updateBackdropSource() {
-        backdropProvider?.invoke()?.let(::bindBackdropSource)
-        val moving = movingBackdropProvider?.invoke() ?: (boundBackdrop is android.view.TextureView)
-        backdropThrottler.setActive(moving && isOpen())
+        boundBackdrop = source
+        glassCard.backdropSource = source
+        glassCard.invalidate()
     }
 
     fun show(profileNames: Array<String>, current: String, darkMode: Boolean) {
         profiles = profileNames
         active = current
         dark = darkMode
+        avatarPickerOpen = false
         selected = profiles.indexOf(current).coerceAtLeast(0)
         visibility = VISIBLE
-        backdropThrottler.start()
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+        updateGlassShape()
+        glassCard.invalidate()
+        // Preload saved profile avatars
+        for (p in profiles) {
+            ProfileAvatars.savedUrl(prefs, p)?.let { url ->
+                ProfileAvatars.loadBitmap(url, worker) { post { contentView.invalidate() } }
+            }
+        }
         requestFocus()
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 240L
             interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; invalidate() }
+            addUpdateListener { openAmt = it.animatedValue as Float; alpha = openAmt; contentView.invalidate() }
             start()
         }
-        updateFocusLens()
     }
 
     fun isOpen() = visibility == VISIBLE
 
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (changedView === this && visibility != View.VISIBLE) backdropThrottler.stop()
+    private fun openAvatarPicker() {
+        if (selected >= profiles.size) return
+        avatarPickerOpen = true
+        pickerSelected = 0
+        pickerScrollRow = 0
+        updateGlassShape()
+        glassCard.invalidate()
+        loadCurrentCategory()
+        contentView.invalidate()
+    }
+
+    private fun loadCurrentCategory() {
+        val cat = ProfileAvatars.CATEGORIES[pickerCategory]
+        ProfileAvatars.fetchCategory(cat, worker) {
+            post {
+                ProfileAvatars.optionsForCategory(cat).take(PICKER_COLS * PICKER_ROWS).forEach { opt ->
+                    ProfileAvatars.loadBitmap(opt.url, worker) { post { contentView.invalidate() } }
+                }
+                contentView.invalidate()
+            }
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!isOpen()) return false
+        if (avatarPickerOpen) return handleAvatarPickerKey(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { onClose(); return true }
             KeyEvent.KEYCODE_DPAD_LEFT -> selected = (selected - 1).coerceAtLeast(0)
             KeyEvent.KEYCODE_DPAD_RIGHT -> selected = (selected + 1).coerceAtMost(profiles.size)
             KeyEvent.KEYCODE_BUTTON_L1 -> { if (event.repeatCount == 0) selected = (selected - 1).coerceAtLeast(0) }
             KeyEvent.KEYCODE_BUTTON_R1 -> { if (event.repeatCount == 0) selected = (selected + 1).coerceAtMost(profiles.size) }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return true
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                if (event.repeatCount == 0 && selected < profiles.size) onRename(profiles[selected])
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_Y -> {
+                if (event.repeatCount == 0 && selected < profiles.size) openAvatarPicker()
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0) if (selected == profiles.size) onAdd() else onSelect(profiles[selected])
                 return true
             }
             else -> return true
         }
-        updateFocusLens()
-        invalidate(); return true
+        contentView.invalidate()
+        return true
     }
 
-    override fun onDraw(canvas: Canvas) {
-        updateBackdropSource()
+    private fun handleAvatarPickerKey(keyCode: Int, event: KeyEvent): Boolean {
+        val options = ProfileAvatars.optionsForCategory(ProfileAvatars.CATEGORIES[pickerCategory])
+        when (keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                avatarPickerOpen = false
+                updateGlassShape()
+                glassCard.invalidate()
+                contentView.invalidate()
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_L1 -> {
+                if (event.repeatCount == 0) {
+                    pickerCategory = (pickerCategory - 1 + ProfileAvatars.CATEGORIES.size) % ProfileAvatars.CATEGORIES.size
+                    pickerSelected = 0; pickerScrollRow = 0
+                    loadCurrentCategory()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (event.repeatCount == 0) {
+                    pickerCategory = (pickerCategory + 1) % ProfileAvatars.CATEGORIES.size
+                    pickerSelected = 0; pickerScrollRow = 0
+                    loadCurrentCategory()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pickerSelected > 0) pickerSelected--
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pickerSelected < options.lastIndex) pickerSelected++
+            KeyEvent.KEYCODE_DPAD_UP -> if (pickerSelected >= PICKER_COLS) pickerSelected -= PICKER_COLS
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (pickerSelected + PICKER_COLS <= options.lastIndex) pickerSelected += PICKER_COLS
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                if (event.repeatCount == 0 && selected < profiles.size) {
+                    options.getOrNull(pickerSelected)?.let { chosen ->
+                        ProfileAvatars.saveUrl(prefs, profiles[selected], chosen.url)
+                        ProfileAvatars.loadBitmap(chosen.url, worker) { post { contentView.invalidate() } }
+                        avatarPickerOpen = false
+                        updateGlassShape()
+                        glassCard.invalidate()
+                        contentView.invalidate()
+                    }
+                }
+                return true
+            }
+            else -> return true
+        }
+        val row = pickerSelected / PICKER_COLS
+        if (row < pickerScrollRow) pickerScrollRow = row
+        else if (row >= pickerScrollRow + PICKER_ROWS) pickerScrollRow = row - PICKER_ROWS + 1
+        contentView.invalidate()
+        return true
+    }
+
+    private fun computePanelRect(): RectF {
+        return if (avatarPickerOpen) {
+            RectF(210f, 140f, 1710f, 940f)
+        } else {
+            val total = profiles.size + 1
+            val w = maxOf(680f, minOf(1520f, total * 196f + 160f))
+            val h = 420f
+            RectF((NativeHomeView.W - w) / 2f, (NativeHomeView.H - h) / 2f, (NativeHomeView.W + w) / 2f, (NativeHomeView.H + h) / 2f)
+        }
+    }
+
+    private fun updateGlassShape() {
+        if (width <= 0) return
+        val scale = width / NativeHomeView.W
+        val rect = computePanelRect()
+        glassCard.setPrimaryShape(
+            RectF(rect.left * scale, rect.top * scale, rect.right * scale, rect.bottom * scale),
+            52f * scale,
+        )
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateGlassShape()
+    }
+
+    private fun drawContent(canvas: Canvas) {
         val scale = width / NativeHomeView.W
         val p = openAmt.coerceIn(0f, 1f)
-        val total = profiles.size + 1
-        val spacing = 184f
-        val startX = (NativeHomeView.W - (total - 1) * spacing) / 2f
-        val centerY = 530f
         canvas.save(); canvas.scale(scale, scale)
-        backdrop.set(0f, 0f, NativeHomeView.W, NativeHomeView.H)
-        home.drawBlurBackdrop(canvas, backdrop, 0f, 0f, 0f, p)
-        fill.color = Color.argb((64 * p).toInt(), 2, 6, 16)
-        canvas.drawRect(backdrop, fill)
-        canvas.restore()
 
-        // The selected avatar is the glass lens; there is no enclosing card or footer.
-        super.onDraw(canvas)
-        canvas.save(); canvas.scale(scale, scale)
-        val ink = if (dark) Color.WHITE else 0xFF17202B.toInt()
+        // Subtle scrim behind the floating Liquid Glass card (NOT fullscreen opaque blur)
+        fill.color = Color.argb((96 * p).toInt(), 4, 8, 16)
+        canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
+
+        val rect = computePanelRect()
+        panel.set(rect)
+        fill.color = Color.argb((120 * p).toInt(), 12, 16, 26)
+        canvas.drawRoundRect(panel, 52f, 52f, fill)
+        stroke.strokeWidth = 1.6f
+        stroke.color = Color.argb((115 * p).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(panel, 52f, 52f, stroke)
+
+        if (avatarPickerOpen) drawAvatarPicker(canvas, p) else drawProfiles(canvas, p)
+
+        canvas.restore()
+    }
+
+    private fun drawProfiles(canvas: Canvas, p: Float) {
+        title.color = Color.argb((240 * p).toInt(), 255, 255, 255)
+        canvas.drawText("Who's Watching?", panel.centerX(), panel.top + 74f, title)
+
+        val total = profiles.size + 1
+        val spacing = 188f
+        val startX = panel.centerX() - (total - 1) * spacing / 2f
+        val centerY = panel.top + 206f
+
         for (i in 0 until total) {
             val cx = startX + i * spacing
             val cy = centerY
             val add = i == profiles.size
             val focused = i == selected
             val activeProfile = !add && profiles[i] == active
-            val r = if (focused) 66f else 60f
+            val r = if (focused) 66f else 58f
 
-            fill.color = if (add) (if (dark) 0x52FFFFFF else 0x36000000) else {
-                val base = AVATAR_COLORS[i % AVATAR_COLORS.size]
-                Color.argb(if (focused) 224 else 182, Color.red(base), Color.green(base), Color.blue(base))
+            val avatarBmp = if (!add) ProfileAvatars.cachedBitmap(ProfileAvatars.savedUrl(prefs, profiles[i])) else null
+            if (avatarBmp != null) {
+                drawCircularBitmap(canvas, avatarBmp, cx, cy, r)
+            } else {
+                fill.color = if (add) Color.argb((74 * p).toInt(), 255, 255, 255) else {
+                    val base = AVATAR_COLORS[i % AVATAR_COLORS.size]
+                    Color.argb(((if (focused) 232 else 188) * p).toInt(), Color.red(base), Color.green(base), Color.blue(base))
+                }
+                canvas.drawCircle(cx, cy, r, fill)
+                label.color = Color.WHITE
+                val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
+                canvas.drawText(initials, cx, cy + 11f, label)
             }
-            canvas.drawCircle(cx, cy, r, fill)
+
             if (add) {
-                stroke.strokeWidth = 1.6f
-                stroke.color = if (dark) 0x88FFFFFF.toInt() else 0x55000000
+                stroke.strokeWidth = 1.8f; stroke.color = Color.argb((150 * p).toInt(), 255, 255, 255)
                 canvas.drawCircle(cx, cy, r, stroke)
             }
 
             if (focused) {
-                stroke.strokeWidth = 2.2f
-                stroke.color = if (dark) 0xF0FFFFFF.toInt() else 0xF01B76FF.toInt()
-                canvas.drawCircle(cx, cy, r + 5f, stroke)
+                stroke.strokeWidth = 3.2f
+                stroke.color = Color.argb((250 * p).toInt(), 255, 255, 255)
+                canvas.drawCircle(cx, cy, r + 6f, stroke)
             }
 
             if (activeProfile) {
                 fill.color = 0xFF3ACB8A.toInt()
                 canvas.drawCircle(cx + 44f, cy - 44f, 12f, fill)
-                stroke.strokeWidth = 2f
-                stroke.color = Color.WHITE
+                stroke.strokeWidth = 2f; stroke.color = Color.WHITE
                 canvas.drawCircle(cx + 44f, cy - 44f, 12f, stroke)
             }
 
-            label.textAlign = Paint.Align.CENTER
-            label.color = if (add && !dark) 0xFF253243.toInt() else Color.WHITE
-            val initials = if (add) "+" else NativeHomeConfig.initials(profiles[i])
-            canvas.drawText(initials, cx, cy + 11f, label)
-
-            namePaint.color = ink
-            val name = if (add) "Add Profile" else profiles[i]
-            canvas.drawText(name, cx, cy + 100f, namePaint)
+            namePaint.color = Color.argb(((if (focused) 255 else 200) * p).toInt(), 255, 255, 255)
+            canvas.drawText(if (add) "Add Profile" else profiles[i], cx, cy + 98f, namePaint)
         }
-        label.textAlign = Paint.Align.LEFT
-        canvas.restore()
+
+        val prompts = if (selected < profiles.size) {
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SELECT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "RENAME"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "PHOTO"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+            )
+        } else {
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "ADD PROFILE"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+            )
+        }
+        PlayStationPrompts.drawCenteredBar(canvas, prompts, panel.centerX(), panel.bottom - 44f, textSize = 18f, alpha = p * 0.92f, gap = 32f)
     }
 
-    private fun updateFocusLens() {
-        if (width <= 0) return
-        setPrimaryShape(RectF(0f, 0f, width.toFloat(), height.toFloat()), 1f)
+    private fun drawAvatarPicker(canvas: Canvas, p: Float) {
+        val profileName = profiles.getOrNull(selected).orEmpty()
+        title.color = Color.argb((245 * p).toInt(), 255, 255, 255)
+        canvas.drawText("Choose Photo for $profileName", panel.centerX(), panel.top + 64f, title)
+
+        // Category pills
+        val cats = ProfileAvatars.CATEGORIES
+        val tabW = 166f
+        val tabGap = 18f
+        val totalTabW = cats.size * tabW + (cats.size - 1) * tabGap
+        var tx = panel.centerX() - totalTabW / 2f
+        val ty = panel.top + 96f
+        for (i in cats.indices) {
+            val activeCat = i == pickerCategory
+            tmpRect.set(tx, ty, tx + tabW, ty + 46f)
+            fill.color = if (activeCat) Color.WHITE else Color.argb((38 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(tmpRect, 23f, 23f, fill)
+            tabPaint.color = if (activeCat) 0xFF141822.toInt() else Color.WHITE
+            canvas.drawText(cats[i], tmpRect.centerX(), ty + 30f, tabPaint)
+            tx += tabW + tabGap
+        }
+
+        val options = ProfileAvatars.optionsForCategory(cats[pickerCategory])
+        if (options.isEmpty()) {
+            namePaint.color = Color.argb((190 * p).toInt(), 255, 255, 255)
+            canvas.drawText("Loading ${cats[pickerCategory]} avatars…", panel.centerX(), panel.centerY(), namePaint)
+        } else {
+            val cellW = 210f
+            val cellH = 184f
+            val gridLeft = panel.centerX() - (PICKER_COLS * cellW) / 2f
+            val gridTop = panel.top + 178f
+            val startIdx = pickerScrollRow * PICKER_COLS
+            val endIdx = minOf(options.size, startIdx + PICKER_COLS * PICKER_ROWS)
+            for (idx in startIdx until endIdx) {
+                val local = idx - startIdx
+                val r = local / PICKER_COLS
+                val c = local % PICKER_COLS
+                val cx = gridLeft + c * cellW + cellW / 2f
+                val cy = gridTop + r * cellH + 74f
+                val focused = idx == pickerSelected
+                val rad = if (focused) 64f else 56f
+                val opt = options[idx]
+                val bmp = ProfileAvatars.cachedBitmap(opt.url)
+                if (bmp == null) {
+                    ProfileAvatars.loadBitmap(opt.url, worker) { post { contentView.invalidate() } }
+                    fill.color = Color.argb((54 * p).toInt(), 255, 255, 255)
+                    canvas.drawCircle(cx, cy, rad, fill)
+                } else {
+                    drawCircularBitmap(canvas, bmp, cx, cy, rad)
+                }
+                if (focused) {
+                    stroke.strokeWidth = 3.4f; stroke.color = Color.WHITE
+                    canvas.drawCircle(cx, cy, rad + 6f, stroke)
+                }
+            }
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "PREV CATEGORY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.R1, "NEXT CATEGORY"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+            ),
+            panel.centerX(),
+            panel.bottom - 42f,
+            textSize = 18f,
+            alpha = p * 0.92f,
+            gap = 28f,
+        )
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        updateFocusLens()
+    private fun drawCircularBitmap(canvas: Canvas, bmp: Bitmap, cx: Float, cy: Float, radius: Float) {
+        val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val diameter = radius * 2f
+        val scale = maxOf(diameter / bmp.width, diameter / bmp.height)
+        val dx = cx - bmp.width * scale / 2f
+        val dy = cy - bmp.height * scale / 2f
+        shaderMatrix.setScale(scale, scale)
+        shaderMatrix.postTranslate(dx, dy)
+        shader.setLocalMatrix(shaderMatrix)
+        bmpPaint.shader = shader
+        canvas.drawCircle(cx, cy, radius, bmpPaint)
+        bmpPaint.shader = null
     }
 }

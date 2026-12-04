@@ -22,9 +22,9 @@ internal class IdleClockGlassView(
     private val aerialBackdrop: View,
 ) : LiquidGlassView(context) {
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = NativeTypography.regular
-        textSize = NativeHomeView.H * 1.06f
-        letterSpacing = -.035f
+        typeface = NativeTypography.bold
+        textSize = NativeHomeView.H * 1.04f
+        letterSpacing = -.04f
         style = Paint.Style.FILL
     }
     private val glyphPath = Path()
@@ -33,15 +33,15 @@ internal class IdleClockGlassView(
     private val glassBounds = RectF()
     private val glyphRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.4f
-        color = 0x68FFFFFF
+        strokeWidth = 3.2f
+        color = 0xCCFFFFFF.toInt()
     }
     private val glyphFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         shader = LinearGradient(
-            0f, 80f, 0f, 840f,
-            intArrayOf(0xB8DEF8FF.toInt(), 0x38FFFFFF, 0x80DDF4FF.toInt()),
-            floatArrayOf(0f, .48f, 1f), Shader.TileMode.CLAMP,
+            0f, 70f, 0f, 920f,
+            intArrayOf(0x96FFFFFF.toInt(), 0x22E8F4FF, 0x12FFFFFF, 0x5CEAF6FF),
+            floatArrayOf(0f, .30f, .64f, 1f), Shader.TileMode.CLAMP,
         )
     }
     private var clockText = ""
@@ -63,15 +63,15 @@ internal class IdleClockGlassView(
         globalDownsampleFactor = .25f
         enablePressEffect = false
         enableSensorHighlight = false
-        enableCompatibleRefraction(classicAberration = .72f, modernDispersion = .4f)
-        displacementScale = 56f
-        bevelWidth = 44f
-        refractionHeight = 132f
-        refractionFalloff = 0f
-        blurAmount = .008f
-        saturation = 175f
+        enableCompatibleRefraction(classicAberration = .85f, modernDispersion = .52f)
+        displacementScale = 72f
+        bevelWidth = 52f
+        refractionHeight = 160f
+        refractionFalloff = 0.25f
+        blurAmount = .02f
+        saturation = 190f
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(8, 245, 250, 255)
+        glassTint = Color.argb(14, 245, 250, 255)
         cornerRadius = 0f
         visibility = View.GONE
     }
