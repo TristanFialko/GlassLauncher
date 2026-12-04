@@ -995,10 +995,18 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pFill.shader = ps
             c.drawRect(0f, 0f, W, H, pFill)
             pFill.shader = null
-            // Subtle silk wave highlight ribbon for PlayStation themes
+            // Subtle silk wave highlight ribbon for dynamic themes
             pFill.color = 0x18FFFFFF
             c.drawOval(-240f, H * .34f, W + 240f, H * 1.15f, pFill)
             return
+        }
+        if (ps != null && videoActive && !aerialPreviewMode) {
+            // Rich translucent cinema color grade over the live 60 fps motion video
+            pFill.shader = ps
+            pFill.alpha = 176
+            c.drawRect(0f, 0f, W, H, pFill)
+            pFill.shader = null
+            pFill.alpha = 255
         }
         if (!idleMode && !aerialPreviewMode && heroStreamingFocused) {
             val hb = heroBackdrop

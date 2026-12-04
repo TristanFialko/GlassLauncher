@@ -17,9 +17,23 @@ object AerialCatalog {
         val videoUrl: String?,
         val category: String = classifyCategory(title, id),
         val themeColors: IntArray? = null,
+        val applyTint: Boolean = id.startsWith("ps"),
     )
 
-    val CATEGORIES = arrayOf("Cityscape", "Earth", "Landscape", "Underwater", "PlayStation Themes", "Xbox Themes")
+    val CATEGORIES = arrayOf(
+        "Cityscape",
+        "Earth",
+        "Landscape",
+        "Underwater",
+        "PlayStation Themes",
+        "Xbox Themes",
+        "Nintendo & Retro",
+        "Anime & Cyberpunk",
+        "Aurora & Space",
+        "Liquid Glass & Silk",
+        "Nature & Cozy",
+        "Gaming Worlds",
+    )
 
     private const val PSX_WAVE_BLUE =
         "https://raw.githubusercontent.com/pajarorrojo/es-theme-PlayStation-X/master/_theme_options/colorsets/blue/background-movie.mp4"
@@ -81,10 +95,16 @@ object AerialCatalog {
         }
     }
 
-    fun byCategory(category: String): List<Background> {
-        if (category == "PlayStation Themes") return PLAYSTATION_THEMES
-        if (category == "Xbox Themes") return XBOX_THEMES
-        return ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
+    fun byCategory(category: String): List<Background> = when (category) {
+        "PlayStation Themes" -> PLAYSTATION_THEMES + DynamicThemePacks.PLAYSTATION_EXTRA
+        "Xbox Themes" -> XBOX_THEMES + DynamicThemePacks.XBOX_EXTRA
+        "Nintendo & Retro" -> DynamicThemePacks.NINTENDO_RETRO
+        "Anime & Cyberpunk" -> DynamicThemePacks.ANIME_CYBERPUNK
+        "Aurora & Space" -> DynamicThemePacks.AURORA_SPACE
+        "Liquid Glass & Silk" -> DynamicThemePacks.LIQUID_GLASS_SILK
+        "Nature & Cozy" -> DynamicThemePacks.NATURE_COZY
+        "Gaming Worlds" -> DynamicThemePacks.GAMING_WORLDS
+        else -> ITEMS.filter { it.category == category && !it.id.startsWith("ps") && !it.id.startsWith("xbox_") && it.id != ambient.id }
     }
 
     private const val CACHE_KEY = "glass.aerial.catalog.v1"
@@ -299,6 +319,7 @@ object AerialCatalog {
     fun byId(id: String?): Background =
         PLAYSTATION_THEMES.firstOrNull { it.id == id }
             ?: XBOX_THEMES.firstOrNull { it.id == id }
+            ?: DynamicThemePacks.ALL_EXTRA_DYNAMIC.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.id == id }
             ?: ITEMS.firstOrNull { it.videoUrl != null }
             ?: ambient

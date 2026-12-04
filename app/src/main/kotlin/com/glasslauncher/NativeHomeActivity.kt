@@ -101,6 +101,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var receiverOn = false
     @Volatile private var loaded = false
     private var sounds: SoundPool? = null
+    private var audioThread: android.os.HandlerThread? = null
+    private var audioHandler: Handler? = null
+    private val loadedSounds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    @Volatile private var lastNavSoundMs = 0L
+    @Volatile private var lastAnySoundMs = 0L
     @Volatile private var sNav = 0
     @Volatile private var sClick = 0
     @Volatile private var sBack = 0
@@ -641,13 +646,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun initSounds(cfg: NativeHomeConfig) {
         if (!cfg.soundEnabled) return
-        val sp = SoundPool.Builder().setMaxStreams(16)
+        val thread = android.os.HandlerThread("GlassAudio", android.os.Process.THREAD_PRIORITY_AUDIO).apply { start() }
+        audioThread = thread
+        audioHandler = Handler(thread.looper)
+        val sp = SoundPool.Builder().setMaxStreams(6)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             ).build()
+        sp.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status == 0) loadedSounds.add(sampleId)
+        }
         sounds = sp
         // Asset I/O stays off the UI thread. Queued ahead of loadAssets, so the sounds are ready long before the artwork.
         worker.execute { loadUiSounds(sp); loadKeySounds(sp) }
@@ -659,7 +670,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val prev = intArrayOf(sNav, sClick, sBack, sOpen).distinct().filter { it != 0 }
             val ids = SoundPackSynthesizer.loadInto(assets, sp, packId)
             sNav = ids.nav; sClick = ids.click; sBack = ids.back; sOpen = ids.open
-            prev.forEach { oldId -> try { sp.unload(oldId) } catch (_: Throwable) {} }
+            if (prev.isNotEmpty()) {
+                // Delay unload so any in-flight sound finishes cleanly without a mid-waveform pop
+                audioHandler?.postDelayed({
+                    prev.forEach { oldId ->
+                        loadedSounds.remove(oldId)
+                        try { sp.unload(oldId) } catch (_: Throwable) {}
+                    }
+                }, 600L)
+            }
         } catch (e: Exception) { Log.w(TAG, "sounds", e) }
     }
 
@@ -673,10 +692,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }.toTypedArray()
     }
 
-    override fun playNav() { play(sNav) }
-    override fun playClick() { play(sClick) }
-    override fun playBack() { play(if (sBack != 0) sBack else sNav) }
-    override fun playOpen() { play(if (sOpen != 0) sOpen else sClick) }
+    override fun playNav() { play(sNav, isNav = true) }
+    override fun playClick() { play(sClick, isNav = false) }
+    override fun playBack() { play(if (sBack != 0) sBack else sNav, isNav = false) }
+    override fun playOpen() { play(if (sOpen != 0) sOpen else sClick, isNav = false) }
     override fun profileNames(): Array<String> = readProfiles().toTypedArray()
     override fun profileAvatarBitmap(name: String): Bitmap? {
         val url = ProfileAvatars.savedUrl(prefs, name) ?: return null
@@ -690,12 +709,27 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun addNewProfile() = addProfile()
     override fun renameProfileByName(name: String) = renameProfile(name)
 
-    private fun play(id: Int) {
+    private fun play(id: Int, isNav: Boolean = false) {
         val sp = sounds ?: return
+        if (id == 0 || id !in loadedSounds) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (isNav) {
+            if (now - lastNavSoundMs < 65L) return
+            lastNavSoundMs = now
+        } else {
+            if (now - lastAnySoundMs < 28L) return
+        }
+        lastAnySoundMs = now
         val baseVol = cfg?.soundVolume ?: 0.85f
         val userVol = prefs?.getFloat("glass.soundVolume", baseVol) ?: baseVol
-        val safeVol = (userVol * 0.72f).coerceIn(0f, 0.72f)
-        if (id != 0 && safeVol > 0.01f) sp.play(id, safeVol, safeVol, 1, 0, 1f)
+        val safeVol = (userVol * 0.65f).coerceIn(0f, 0.65f)
+        if (safeVol <= 0.01f) return
+        val h = audioHandler
+        if (h != null) {
+            h.post { try { sp.play(id, safeVol, safeVol, 1, 0, 1f) } catch (_: Throwable) {} }
+        } else {
+            try { sp.play(id, safeVol, safeVol, 1, 0, 1f) } catch (_: Throwable) {}
+        }
     }
 
     override fun launch(card: NativeHomeConfig.Card) {
@@ -1007,7 +1041,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun previewAerial(id: String) {
         failedAerialUrls.clear()
         val background = AerialCatalog.byId(id)
-        view?.setPlayStationTheme(if (background.id.startsWith("ps")) background.themeColors else null)
+        view?.setPlayStationTheme(if (background.applyTint) background.themeColors else null)
         if (background.videoUrl == null) {
             stopAerialVideo()
             currentVideoUrl = null
@@ -1030,7 +1064,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun syncAerialPlayback(id: String?) {
         val background = AerialCatalog.byId(id)
-        view?.setPlayStationTheme(if (background.id.startsWith("ps")) background.themeColors else null)
+        view?.setPlayStationTheme(if (background.applyTint) background.themeColors else null)
         if (background.videoUrl == null) {
             if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
             currentVideoUrl = null
@@ -1828,6 +1862,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         worker.shutdownNow()
         pm.shutdownNow()
         heroSlides.forEach { try { it.poster.recycle(); it.backdrop.recycle() } catch (_: Throwable) {} }
+        audioHandler?.removeCallbacksAndMessages(null)
+        audioThread?.quitSafely()
+        audioThread = null
+        audioHandler = null
+        loadedSounds.clear()
         sounds?.release()
         super.onDestroy()
     }

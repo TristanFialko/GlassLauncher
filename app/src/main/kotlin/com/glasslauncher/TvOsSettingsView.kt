@@ -145,6 +145,9 @@ class TvOsSettingsView(
     private fun requestThemeThumb(item: AerialCatalog.Background): android.graphics.Bitmap? {
         thumbCache.get(item.id)?.let { return it }
         loadBundledThumbSync(item.id)?.let { return it }
+        DynamicThemePacks.baseThumbIdForUrl(item.videoUrl)?.let { baseId ->
+            loadBundledThumbSync(baseId)?.let { return it }
+        }
         val url = item.videoUrl ?: return null
         if (!thumbLoading.add(item.id)) return null
         thumbPool.execute {
@@ -331,10 +334,22 @@ class TvOsSettingsView(
 
     fun isOpen() = visibility == VISIBLE
 
+    private fun resetSoundPackSelection() {
+        soundPackFocusInCats = false
+        val cur = activeSoundPackProvider?.invoke() ?: "ps5"
+        var packs = filteredSoundPacks()
+        var idx = packs.indexOfFirst { it.id == cur }
+        if (idx < 0) {
+            soundPackCat = 0
+            packs = filteredSoundPacks()
+            idx = packs.indexOfFirst { it.id == cur }
+        }
+        soundPackSel = if (packs.isEmpty()) 0 else idx.coerceIn(0, packs.lastIndex)
+    }
+
     fun openSoundPacksDirect(themeDark: Boolean) {
         show(themeDark, "sound")
-        val cur = activeSoundPackProvider?.invoke() ?: "ps5"
-        soundPackSel = SoundPackSynthesizer.PACKS.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+        resetSoundPackSelection()
         subPage = "soundpacks"
         invalidate()
     }
@@ -571,8 +586,7 @@ class TvOsSettingsView(
                         val optName = OPTIONS[category][option]
                         when (optName) {
                             "Choose Sound Pack" -> {
-                                val cur = activeSoundPackProvider?.invoke() ?: "ps5"
-                                soundPackSel = SoundPackSynthesizer.PACKS.indexOfFirst { it.id == cur }.coerceAtLeast(0)
+                                resetSoundPackSelection()
                                 subPage = "soundpacks"
                                 home.host.playOpen()
                             }
@@ -765,26 +779,29 @@ class TvOsSettingsView(
         canvas.drawRect(0f, 0f, W, H, fill)
 
         title.color = Color.WHITE; title.textSize = 44f
-        canvas.drawText("Wallpapers & Console Themes", W / 2f, 92f, title)
+        canvas.drawText("Wallpapers & Dynamic Themes", W / 2f, 92f, title)
         subTitle.color = Color.argb((210 * p).toInt(), 228, 236, 248)
-        canvas.drawText("Select an Apple TV Aerial, PlayStation, or Xbox Theme. Live preview updates automatically.", W / 2f, 134f, subTitle)
+        canvas.drawText("350+ Aerials, Console, Anime, Space, Liquid Glass, Nature & Gaming Themes · Live preview updates automatically.", W / 2f, 134f, subTitle)
 
-        // Left category rail (matches Apple tvOS reference)
+        // Left category rail (scrollable for all 12 theme collections)
         val cats = AerialCatalog.CATEGORIES
-        val catX = 92f
-        val catW = 290f
-        var cy = 228f
-        for (i in cats.indices) {
+        val catX = 76f
+        val catW = 316f
+        val visibleCats = 10
+        val catScroll = (aerialCatIndex - 4).coerceIn(0, (cats.size - visibleCats).coerceAtLeast(0))
+        val catEnd = minOf(cats.size, catScroll + visibleCats)
+        var cy = 198f
+        for (i in catScroll until catEnd) {
             val active = i == aerialCatIndex
-            rect.set(catX, cy, catX + catW, cy + 62f)
+            rect.set(catX, cy, catX + catW, cy + 58f)
             if (active) {
                 fill.color = if (aerialFocusInCats) Color.WHITE else Color.argb((220 * p).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 31f, 31f, fill)
+                canvas.drawRoundRect(rect, 29f, 29f, fill)
             }
             body.color = if (active) 0xFF141822.toInt() else Color.argb((220 * p).toInt(), 255, 255, 255)
-            body.textSize = 23f
-            canvas.drawText(cats[i], catX + 26f, cy + 39f, body)
-            cy += 76f
+            body.textSize = 22f
+            canvas.drawText(cats[i], catX + 24f, cy + 37f, body)
+            cy += 68f
         }
         body.textSize = 25f
 
@@ -820,14 +837,19 @@ class TvOsSettingsView(
             if (cardBmp != null && !cardBmp.isRecycled) {
                 canvas.save()
                 canvas.clipPath(clipPath)
-                canvas.drawBitmap(cardBmp, null, rect, thumbPaint)
-                // Apply the exact same PlayStation color grade as the live background so preview is 100% accurate
-                if (item.id.startsWith("ps") && item.themeColors != null) {
-                    fill.alpha = 92
+                if (item.applyTint && item.themeColors != null) {
+                    // Desaturate base motion frame first so zero green/blue source tint bleeds into the theme's palette
+                    val bwPaint = Paint(thumbPaint).apply {
+                        colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+                    }
+                    canvas.drawBitmap(cardBmp, null, rect, bwPaint)
+                    fill.alpha = 186
                     fill.shader = android.graphics.LinearGradient(x, y, x + cardW, y + cardH, item.themeColors, null, android.graphics.Shader.TileMode.CLAMP)
                     canvas.drawRect(rect, fill)
                     fill.shader = null
                     fill.alpha = 255
+                } else {
+                    canvas.drawBitmap(cardBmp, null, rect, thumbPaint)
                 }
                 // Subtle bottom readability scrim for badge
                 fill.shader = android.graphics.LinearGradient(x, y + cardH * 0.55f, x, y + cardH, Color.TRANSPARENT, Color.argb(150, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
@@ -937,14 +959,17 @@ class TvOsSettingsView(
         val activeId = activeSoundPackProvider?.invoke() ?: "ps5"
         val cols = 2
         val visibleRows = 6
+        if (packs.isNotEmpty()) soundPackSel = soundPackSel.coerceIn(0, packs.lastIndex) else soundPackSel = 0
         val cardW = 740f
         val cardH = 92f
         val gapX = 48f
         val gapY = 22f
         val startX = (W - (cols * cardW + gapX)) / 2f
         val startY = 186f
+        val totalRows = (packs.size + cols - 1) / cols
+        val maxScrollRow = (totalRows - visibleRows).coerceAtLeast(0)
         val selRow = soundPackSel / cols
-        val scrollRow = (selRow - (visibleRows - 2)).coerceAtLeast(0)
+        val scrollRow = (selRow - (visibleRows - 2)).coerceIn(0, maxScrollRow)
         val firstIdx = scrollRow * cols
         val lastIdx = minOf(packs.size, firstIdx + visibleRows * cols)
 
