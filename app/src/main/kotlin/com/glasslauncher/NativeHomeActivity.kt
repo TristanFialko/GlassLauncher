@@ -68,6 +68,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val heroPreviewRunnable = Runnable { startHeroTrailerPreview() }
     private val heroAdvanceRunnable = Runnable { advanceHeroSlide() }
     private var currentVideoUrl: String? = null
+    @Volatile private var activeVideoThemeId: String? = null
+    @Volatile private var liveVideoReadyId: String? = null
+    @Volatile private var firstFrameRendered = false
+    private var themeMediaCache: androidx.media3.datasource.cache.SimpleCache? = null
+    private var themeCacheFactory: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
+    private val themePrefetchExec: ExecutorService = Executors.newFixedThreadPool(2)
+    private val prefetchedThemeUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var videoGeneration = 0
     private var idleVideoOverride = false
     private val failedAerialUrls = HashSet<String>()
@@ -283,6 +290,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider) { bgVideo }
             settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             settingsScreen.liveVideoProvider = { bgVideo }
+            settingsScreen.liveVideoReadyProvider = { liveVideoReadyId }
+            settingsScreen.onPrefetchThemes = { urls -> prefetchThemeVideos(urls) }
             storeScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")
@@ -306,7 +315,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
             }
             initSounds(c)
-            ProfileAvatars.init(assets)
+            ProfileAvatars.init(assets, cacheDir)
             ProfileAvatars.prewarmAll()
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
@@ -861,10 +870,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (background.videoUrl == null) {
             stopAerialVideo()
             currentVideoUrl = null
+            activeVideoThemeId = null
+            liveVideoReadyId = null
             videoView?.visibility = View.INVISIBLE
         } else {
             videoView?.visibility = View.VISIBLE
-            if (currentVideoUrl != background.videoUrl || mediaPlayer == null) startAerialVideo(background.videoUrl)
+            activeVideoThemeId = background.id
+            if (currentVideoUrl == background.videoUrl && mediaPlayer != null && firstFrameRendered) {
+                // Same underlying stream (e.g. PlayStation color-graded wave variants) — instant live preview!
+                liveVideoReadyId = background.id
+            } else {
+                liveVideoReadyId = null
+                startAerialVideo(background.videoUrl, background.id)
+            }
         }
     }
 
@@ -874,11 +892,17 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (background.videoUrl == null) {
             if (currentVideoUrl != null || mediaPlayer != null) stopAerialVideo()
             currentVideoUrl = null
+            activeVideoThemeId = null
+            liveVideoReadyId = null
             videoView?.visibility = View.INVISIBLE
         } else {
             videoView?.visibility = View.VISIBLE
+            activeVideoThemeId = background.id
             if (background.videoUrl != currentVideoUrl || mediaPlayer == null) {
-                startAerialVideo(background.videoUrl)
+                liveVideoReadyId = null
+                startAerialVideo(background.videoUrl, background.id)
+            } else if (firstFrameRendered) {
+                liveVideoReadyId = background.id
             }
         }
     }
@@ -1154,21 +1178,58 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         return java.io.File(dir, "${url.hashCode().toUInt().toString(16)}.mp4")
     }
 
-    private fun startAerialVideo(url: String) {
+    private fun ensureThemeCacheFactory(): androidx.media3.datasource.cache.CacheDataSource.Factory {
+        themeCacheFactory?.let { return it }
+        val cacheDirFile = java.io.File(cacheDir, "exo_theme_cache").apply { mkdirs() }
+        val evictor = androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(160L * 1024L * 1024L)
+        val db = androidx.media3.database.StandaloneDatabaseProvider(this)
+        val cache = androidx.media3.datasource.cache.SimpleCache(cacheDirFile, evictor, db)
+        themeMediaCache = cache
+        val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(5000)
+            .setReadTimeoutMs(8000)
+            .setAllowCrossProtocolRedirects(true)
+        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(this, httpFactory)
+        return androidx.media3.datasource.cache.CacheDataSource.Factory()
+            .setCache(cache)
+            .setUpstreamDataSourceFactory(upstream)
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .also { themeCacheFactory = it }
+    }
+
+    /** Warms the opening ~512 KB of visible grid theme streams into SimpleCache so hovering them plays instantly. */
+    private fun prefetchThemeVideos(urls: List<String>) {
+        if (themePrefetchExec.isShutdown) return
+        val factory = try { ensureThemeCacheFactory() } catch (_: Throwable) { return }
+        for (url in urls.take(6)) {
+            if (!url.startsWith("http") || !prefetchedThemeUrls.add(url)) continue
+            themePrefetchExec.execute {
+                try {
+                    val ds = factory.createDataSource()
+                    val spec = androidx.media3.datasource.DataSpec.Builder()
+                        .setUri(android.net.Uri.parse(url))
+                        .setPosition(0L)
+                        .setLength(512L * 1024L)
+                        .build()
+                    androidx.media3.datasource.cache.CacheWriter(ds, spec, null, null).cache()
+                } catch (_: Throwable) {
+                    prefetchedThemeUrls.remove(url)
+                }
+            }
+        }
+    }
+
+    private fun startAerialVideo(url: String, themeId: String? = activeVideoThemeId) {
         currentVideoUrl = url
+        activeVideoThemeId = themeId
+        firstFrameRendered = false
+        liveVideoReadyId = null
         val surf = videoSurface ?: return
-        stopAerialVideo()
-        val generation = videoGeneration
-        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 30_000, 400, 1_200)
-            .build()
-        val player = ExoPlayer.Builder(this).setLoadControl(loadControl).build().apply { volume = 0f }
-        mediaPlayer = player
+        val generation = ++videoGeneration
         val localCache = if (!AerialCatalog.isAllowedAppleUrl(url) && url.startsWith("http")) cachedThemeFile(url) else null
         val playUri = if (localCache != null && localCache.exists() && localCache.length() > 32_768L) {
             android.net.Uri.fromFile(localCache)
         } else {
-            // Warm local disk cache in the background for 100% seamless loop & instant future selection.
             if (localCache != null) {
                 worker.execute {
                     val tmp = java.io.File(localCache.parentFile, "${localCache.name}.part")
@@ -1187,41 +1248,79 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             android.net.Uri.parse(url)
         }
         try {
+            // Reuse persistent ExoPlayer + SimpleCache so hardware MediaCodec stays warm across theme switches!
+            val existing = mediaPlayer
+            val player = if (existing != null) {
+                existing
+            } else {
+                val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(6_000, 20_000, 100, 400)
+                    .build()
+                val mediaSourceFactory = try {
+                    androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ensureThemeCacheFactory())
+                } catch (_: Throwable) {
+                    androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
+                }
+                ExoPlayer.Builder(this)
+                    .setLoadControl(loadControl)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build()
+                    .apply {
+                        volume = 0f
+                        repeatMode = Player.REPEAT_MODE_ONE
+                        addListener(object : Player.Listener {
+                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                                if (mediaPlayer === this@apply) {
+                                    firstFrameRendered = false
+                                    liveVideoReadyId = null
+                                }
+                            }
+                            override fun onRenderedFirstFrame() {
+                                if (mediaPlayer === this@apply) {
+                                    val renderedId = currentMediaItem?.mediaId
+                                    if (renderedId != null && renderedId == activeVideoThemeId) {
+                                        firstFrameRendered = true
+                                        liveVideoReadyId = renderedId
+                                        view?.setVideoActive(true)
+                                    }
+                                }
+                            }
+                            override fun onPlaybackStateChanged(state: Int) {
+                                if (mediaPlayer === this@apply && state == Player.STATE_READY) {
+                                    try { play(); view?.setVideoActive(true) } catch (_: Throwable) { stopAerialVideo() }
+                                }
+                            }
+                            override fun onPlayerError(error: PlaybackException) {
+                                if (mediaPlayer === this@apply) {
+                                    val failedUrl = currentVideoUrl
+                                    firstFrameRendered = false
+                                    liveVideoReadyId = null
+                                    stopAerialVideo()
+                                    if (failedUrl != null && AerialCatalog.isAllowedAppleUrl(failedUrl)) {
+                                        failedAerialUrls.add(failedUrl)
+                                        val compatible = AerialCatalog.compatibleFallback(failedAerialUrls)
+                                        if (compatible != null) {
+                                            Log.w(TAG, "Aerial playback failed; trying compatible Apple aerial")
+                                            startAerialVideo(compatible, activeVideoThemeId)
+                                        } else restoreIdleVideoFallback()
+                                    } else restoreIdleVideoFallback()
+                                }
+                            }
+                        })
+                    }.also { mediaPlayer = it }
+            }
+            if (generation != videoGeneration) return
             player.setVideoSurface(surf)
-            player.repeatMode = Player.REPEAT_MODE_ONE
-            player.addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (generation == videoGeneration && mediaPlayer === player && state == Player.STATE_READY) {
-                        try { player.play(); view?.setVideoActive(true) } catch (_: Throwable) { stopAerialVideo() }
-                    }
-                }
-                override fun onPlayerError(error: PlaybackException) {
-                    if (generation == videoGeneration && mediaPlayer === player) {
-                    mediaPlayer = null
-                    try { player.release() } catch (_: Throwable) {}
-                    view?.setVideoActive(false)
-                    if (AerialCatalog.isAllowedAppleUrl(url)) {
-                        failedAerialUrls.add(url)
-                        val compatible = AerialCatalog.compatibleFallback(failedAerialUrls)
-                        if (compatible != null) {
-                            Log.w(TAG, "Aerial playback failed; trying compatible Apple aerial")
-                            startAerialVideo(compatible)
-                        } else restoreIdleVideoFallback()
-                    } else restoreIdleVideoFallback()
-                }
-                }
-            })
-            player.setMediaItem(MediaItem.fromUri(playUri))
+            player.setMediaItem(MediaItem.Builder().setMediaId(themeId ?: url).setUri(playUri).build())
             player.prepare()
+            player.playWhenReady = true
         } catch (t: Throwable) {
-            if (generation == videoGeneration && mediaPlayer === player) {
-                mediaPlayer = null
-                try { player.release() } catch (_: Throwable) {}
-                view?.setVideoActive(false)
+            if (generation == videoGeneration) {
+                stopAerialVideo()
                 if (AerialCatalog.isAllowedAppleUrl(url)) {
                     failedAerialUrls.add(url)
                     val compatible = AerialCatalog.compatibleFallback(failedAerialUrls)
-                    if (compatible != null) startAerialVideo(compatible) else restoreIdleVideoFallback()
+                    if (compatible != null) startAerialVideo(compatible, activeVideoThemeId) else restoreIdleVideoFallback()
                 } else restoreIdleVideoFallback()
             }
         }
@@ -1229,6 +1328,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun stopAerialVideo() {
         videoGeneration++
+        firstFrameRendered = false
+        liveVideoReadyId = null
         val oldPlayer = mediaPlayer
         mediaPlayer = null
         try { oldPlayer?.release() } catch (_: Throwable) {}
@@ -1571,6 +1672,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (receiverOn) { receiverOn = false; try { unregisterReceiver(packageReceiver) } catch (e: IllegalArgumentException) { Log.w(TAG, "receiver", e) } }
         searchExec.shutdownNow()
         aerialExecutor.shutdownNow()
+        themePrefetchExec.shutdownNow()
+        try { themeMediaCache?.release() } catch (_: Throwable) {}
+        themeMediaCache = null
         dashboardLogoExecutor.shutdownNow()
         worker.shutdownNow()
         pm.shutdownNow()

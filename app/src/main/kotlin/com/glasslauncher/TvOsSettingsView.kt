@@ -66,32 +66,67 @@ class TvOsSettingsView(
         aerialPreviewId?.let { id -> onAction("Wallpaper", "Preview:$id") }
     }
     var liveVideoProvider: (() -> android.view.TextureView?)? = null
-    private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(96)
+    var liveVideoReadyProvider: (() -> String?)? = null
+    var onPrefetchThemes: ((List<String>) -> Unit)? = null
+    private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(140)
     private val thumbLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val bundledThumbMissing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val thumbPool = java.util.concurrent.Executors.newFixedThreadPool(4)
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var liveCardFrame: android.graphics.Bitmap? = null
+    private var liveCardFrameId: String? = null
     private val liveCardTick = object : Runnable {
         override fun run() {
             if (!aerialPreview || visibility != View.VISIBLE) return
+            val expectedId = aerialPreviewId
+            val readyId = liveVideoReadyProvider?.invoke()
             val tv = liveVideoProvider?.invoke()
-            if (tv != null && tv.isAvailable && tv.visibility == View.VISIBLE) {
+            if (expectedId != null && readyId == expectedId && tv != null && tv.isAvailable && tv.visibility == View.VISIBLE) {
                 try {
                     val bmp = tv.getBitmap(384, 216)
                     if (bmp != null) {
                         liveCardFrame?.recycle()
                         liveCardFrame = bmp
+                        liveCardFrameId = expectedId
                         invalidate()
                     }
                 } catch (_: Throwable) {}
+            } else if (liveCardFrameId != null && liveCardFrameId != expectedId) {
+                liveCardFrameId = null
+                invalidate()
             }
-            postDelayed(this, 66L) // ~15fps smooth live video preview inside the focused card
+            postDelayed(this, 50L) // ~20fps smooth live video preview inside the focused card
         }
     }
 
-    private fun requestThemeThumb(item: AerialCatalog.Background) {
-        val url = item.videoUrl ?: return
-        if (thumbCache.get(item.id) != null || !thumbLoading.add(item.id)) return
+    /** Instant 0ms synchronous decode for pre-bundled theme thumbnails in assets/theme_thumbs/. */
+    private fun loadBundledThumbSync(id: String): android.graphics.Bitmap? {
+        if (bundledThumbMissing.contains(id)) return null
+        val candidates = if (id.startsWith("apple_aerial_")) {
+            val uuid = id.removePrefix("apple_aerial_")
+            arrayOf("theme_thumbs/$id.jpg", "theme_thumbs/${uuid.uppercase(java.util.Locale.ROOT)}.jpg", "theme_thumbs/${uuid.lowercase(java.util.Locale.ROOT)}.jpg")
+        } else {
+            arrayOf("theme_thumbs/$id.jpg")
+        }
+        for (assetPath in candidates) {
+            try {
+                context.assets.open(assetPath).use { stream ->
+                    android.graphics.BitmapFactory.decodeStream(stream)?.let {
+                        thumbCache.put(id, it)
+                        return it
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        bundledThumbMissing.add(id)
+        return null
+    }
+
+    private fun requestThemeThumb(item: AerialCatalog.Background): android.graphics.Bitmap? {
+        thumbCache.get(item.id)?.let { return it }
+        loadBundledThumbSync(item.id)?.let { return it }
+        val url = item.videoUrl ?: return null
+        if (!thumbLoading.add(item.id)) return null
         thumbPool.execute {
             var bmp: android.graphics.Bitmap? = null
             val dir = java.io.File(context.cacheDir, "theme_thumbs").apply { mkdirs() }
@@ -107,9 +142,9 @@ class TvOsSettingsView(
                         val raw = mmr.getFrameAtTime(2_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                             ?: mmr.getFrameAtTime(0L)
                         if (raw != null) {
-                            bmp = android.graphics.Bitmap.createScaledBitmap(raw, 384, 216, true)
+                            bmp = android.graphics.Bitmap.createScaledBitmap(raw, 320, 180, true)
                             if (bmp !== raw) raw.recycle()
-                            try { file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) } } catch (_: Throwable) {}
+                            try { file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) } } catch (_: Throwable) {}
                         }
                     } finally {
                         try { mmr.release() } catch (_: Throwable) {}
@@ -124,6 +159,16 @@ class TvOsSettingsView(
                 post { invalidate() }
             }
         }
+        return null
+    }
+
+    private fun prefetchVisibleThemes() {
+        val cat = AerialCatalog.CATEGORIES.getOrNull(aerialCatIndex) ?: return
+        val items = AerialCatalog.byCategory(cat)
+        val start = aerialScrollRow * AERIAL_COLS
+        val end = minOf(items.size, start + AERIAL_COLS * AERIAL_ROWS)
+        val urls = (start until end).mapNotNull { items[it].videoUrl }.distinct()
+        if (urls.isNotEmpty()) onPrefetchThemes?.invoke(urls)
     }
     private val cardLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = NativeTypography.semibold; textSize = 21f; textAlign = Paint.Align.CENTER
@@ -258,9 +303,11 @@ class TvOsSettingsView(
         aerialScrollRow = (aerialIndex / AERIAL_COLS).coerceAtLeast(0)
         aerialFocusInCats = false
         aerialPreviewId = catItems.getOrNull(aerialIndex)?.id
+        liveCardFrameId = null
         aerialPreview = true
         removeCallbacks(liveCardTick)
-        postDelayed(liveCardTick, 120L)
+        postDelayed(liveCardTick, 60L)
+        prefetchVisibleThemes()
         invalidate()
     }
 
@@ -284,9 +331,14 @@ class TvOsSettingsView(
     private fun scheduleAerialPreview() {
         val catItems = AerialCatalog.byCategory(AerialCatalog.CATEGORIES[aerialCatIndex])
         val item = catItems.getOrNull(aerialIndex) ?: return
-        aerialPreviewId = item.id
+        if (aerialPreviewId != item.id) {
+            aerialPreviewId = item.id
+            // Clear stale frame ID immediately so the newly focused card NEVER shows the previous video's frame.
+            liveCardFrameId = null
+        }
+        prefetchVisibleThemes()
         removeCallbacks(aerialPreviewDebounce)
-        postDelayed(aerialPreviewDebounce, if (item.videoUrl == null) 0L else 220L)
+        postDelayed(aerialPreviewDebounce, if (item.videoUrl == null) 0L else 45L)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -645,13 +697,10 @@ class TvOsSettingsView(
             rect.set(x, y, x + cardW, y + cardH)
             val clipPath = android.graphics.Path().apply { addRoundRect(rect, 24f, 24f, android.graphics.Path.Direction.CW) }
 
-            // Request exact real video frame thumbnail for every card
-            requestThemeThumb(item)
-            val cardBmp = if (focused && liveCardFrame != null && !liveCardFrame!!.isRecycled) {
-                liveCardFrame
-            } else {
-                thumbCache.get(item.id)
-            }
+            // Exact bundled or cached real video frame thumbnail (0ms for bundled assets)
+            val staticThumb = requestThemeThumb(item)
+            val isLiveReady = focused && liveCardFrameId == item.id && liveCardFrame != null && !liveCardFrame!!.isRecycled
+            val cardBmp = if (isLiveReady) liveCardFrame else staticThumb
 
             if (cardBmp != null && !cardBmp.isRecycled) {
                 canvas.save()
@@ -680,8 +729,8 @@ class TvOsSettingsView(
                 fill.shader = null
             }
 
-            // Live pill badge on the focused card when playing live video inside the card
-            if (focused && liveCardFrame != null) {
+            // Live pill badge ONLY when live video for THIS EXACT theme has rendered its first frame
+            if (isLiveReady) {
                 fill.color = Color.argb(215, 22, 198, 92)
                 canvas.drawCircle(x + 24f, y + 24f, 5.5f, fill)
                 cardLabel.color = Color.WHITE; cardLabel.textSize = 13f; cardLabel.textAlign = Paint.Align.LEFT

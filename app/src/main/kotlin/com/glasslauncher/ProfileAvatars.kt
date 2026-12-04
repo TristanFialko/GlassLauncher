@@ -38,15 +38,19 @@ object ProfileAvatars {
         "Animated",
     )
 
-    private val avatarPool = Executors.newFixedThreadPool(8)
+    private val avatarPool = Executors.newFixedThreadPool(12)
     private val catalogCache = ConcurrentHashMap<String, List<AvatarOption>>()
     private val subCategoryCache = ConcurrentHashMap<String, List<String>>()
     private val allAvatars = CopyOnWriteArrayList<AvatarOption>()
-    private val bitmapCache = LruCache<String, Bitmap>(256)
+    private val bitmapCache = LruCache<String, Bitmap>(320)
     private val loadingUrls = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var diskCacheDir: java.io.File? = null
     @Volatile private var loaded = false
 
-    fun init(assets: AssetManager) {
+    fun init(assets: AssetManager, cacheRoot: java.io.File? = null) {
+        if (cacheRoot != null && diskCacheDir == null) {
+            diskCacheDir = java.io.File(cacheRoot, "avatar_thumbs").apply { mkdirs() }
+        }
         if (loaded) return
         loaded = true
         avatarPool.execute {
@@ -72,7 +76,7 @@ object ProfileAvatars {
                     v.forEach { subs.add(it.subcategory) }
                     subCategoryCache[k] = subs.toList()
                 }
-                CATEGORIES.take(4).forEach { cat ->
+                CATEGORIES.forEach { cat ->
                     catalogCache[cat]?.take(12)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
                 }
             } catch (_: Throwable) {
@@ -81,7 +85,7 @@ object ProfileAvatars {
     }
 
     fun prewarmAll() {
-        CATEGORIES.take(4).forEach { cat ->
+        CATEGORIES.forEach { cat ->
             catalogCache[cat]?.take(12)?.forEach { opt -> loadBitmap(opt.url, avatarPool) {} }
         }
     }
@@ -102,18 +106,42 @@ object ProfileAvatars {
 
     fun cachedBitmap(url: String?): Bitmap? = if (url.isNullOrBlank()) null else bitmapCache.get(url)
 
+    private fun decodeDownsampled(bytes: ByteArray, maxDim: Int = 192): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
     fun loadBitmap(url: String, executor: ExecutorService, onLoaded: () -> Unit) {
         if (url.isBlank() || bitmapCache.get(url) != null || !loadingUrls.add(url)) return
         avatarPool.execute {
             var bmp: Bitmap? = null
             var conn: HttpURLConnection? = null
+            val diskFile = diskCacheDir?.let { java.io.File(it, "${url.hashCode().toUInt().toString(16)}.jpg") }
             try {
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000; readTimeout = 6000; instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+                if (diskFile != null && diskFile.exists() && diskFile.length() > 512L) {
+                    bmp = BitmapFactory.decodeFile(diskFile.absolutePath)
                 }
-                if (conn.responseCode in 200..299) {
-                    bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                if (bmp == null) {
+                    conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4500; readTimeout = 5500; instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+                    }
+                    if (conn.responseCode in 200..299) {
+                        val rawBytes = conn.inputStream.use { it.readBytes() }
+                        bmp = decodeDownsampled(rawBytes, 192)
+                        if (bmp != null && diskFile != null) {
+                            try { diskFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 84, it) } } catch (_: Throwable) {}
+                        }
+                    }
                 }
             } catch (_: Throwable) {
             } finally {
