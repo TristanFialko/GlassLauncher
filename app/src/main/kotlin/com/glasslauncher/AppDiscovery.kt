@@ -75,8 +75,12 @@ class AppDiscovery(private val ctx: Context) {
             val systemApp = info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 &&
                 info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
             val app = JSONObject().put("id", p.packageName).put("name", info.loadLabel(pm).toString())
-                .put("show", true).put("systemApp", systemApp)
-            if (includeCatalogMetadata) app.put("deviceCategory", deviceCategory).put("firstInstallTime", p.firstInstallTime)
+                .put("show", true)
+            if (includeCatalogMetadata) {
+                app.put("systemApp", systemApp)
+                    .put("deviceCategory", deviceCategory)
+                    .put("firstInstallTime", p.firstInstallTime)
+            }
             a.put(app)
         }
     }

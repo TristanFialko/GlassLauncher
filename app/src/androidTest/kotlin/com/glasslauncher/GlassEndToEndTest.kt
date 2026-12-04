@@ -44,10 +44,10 @@ class GlassEndToEndTest {
         }
     }
 
-    /** Apple legacy media endpoints get the narrow HTTP exception; cleartext remains denied for all other hosts. */
+    /** Apple legacy HTTP archive gets the narrow cleartext exception; sylvan (HTTPS + Apple Root CA) and all other hosts stay HTTPS-only. */
     @Test fun appleAerialCleartextIsHostScoped() {
         val policy = NetworkSecurityPolicy.getInstance()
-        assertTrue(policy.isCleartextTrafficPermitted("sylvan.apple.com"))
+        assertTrue(!policy.isCleartextTrafficPermitted("sylvan.apple.com"))
         assertTrue(policy.isCleartextTrafficPermitted("a1.phobos.apple.com"))
         assertTrue(!policy.isCleartextTrafficPermitted("example.com"))
     }
