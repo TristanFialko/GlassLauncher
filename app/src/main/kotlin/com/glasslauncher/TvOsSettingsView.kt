@@ -40,6 +40,7 @@ class TvOsSettingsView(
                 "Animation Speed",
                 "Reduce Transparency",
                 "Top Shelf Movies & Series",
+                "TMDB API Key",
                 "Hero Trailer Previews",
             ),
             arrayOf("Choose Aerials, PS & Xbox Themes", "Giant Liquid Glass Clock", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),

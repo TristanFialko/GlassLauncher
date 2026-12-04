@@ -187,7 +187,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 4 -> GlassMotion.speedLabel()
                     cat == 0 && opt == 5 -> if (GlassMotion.reduceTransparency) "On" else "Off"
                     cat == 0 && opt == 6 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
-                    cat == 0 && opt == 7 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 7 -> if (prefs?.getString("glass.tmdbKey", "").isNullOrBlank()) "Not Set (Using Apple TV+)" else "Configured"
+                    cat == 0 && opt == 8 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 1 && opt == 2 -> {
@@ -877,6 +878,32 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 if (next) StoreAutoUpdater.scheduleCheck(this, force = true, onToast = { msg -> ui.post { view?.showToast(msg) } })
                 settingsView?.invalidate()
                 view?.showToast("Auto-Update Direct APKs: ${if (next) "On" else "Off"}")
+            }
+            option == "TMDB API Key" -> {
+                val input = android.widget.EditText(this).apply {
+                    hint = "Paste TMDB v3 API Key or v4 Token"
+                    setText(prefs?.getString("glass.tmdbKey", "") ?: "")
+                    setSingleLine(true)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("TMDB API Key")
+                    .setMessage("Optional: Get a free key at themoviedb.org/settings/api to pull TMDB trending movies & series alongside Apple TV+.")
+                    .setView(input)
+                    .setPositiveButton("Save") { _, _ ->
+                        val key = input.text.toString().trim()
+                        prefs?.edit()?.putString("glass.tmdbKey", key)?.apply()
+                        settingsView?.invalidate()
+                        if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
+                        view?.showToast(if (key.isNotEmpty()) "TMDB API Key saved — refreshing posters" else "TMDB API Key cleared")
+                    }
+                    .setNeutralButton("Clear") { _, _ ->
+                        prefs?.edit()?.remove("glass.tmdbKey")?.apply()
+                        settingsView?.invalidate()
+                        if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
+                        view?.showToast("TMDB API Key cleared")
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             option == "Toggle TMDB / Top Movies Hero" || option == "Top Movies / TMDB Hero" || option == "Top Shelf Movies & Series" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", true) ?: true)
