@@ -224,6 +224,7 @@ class TvOsSettingsView(
     private var subPage: String? = null // null, "soundpacks", "shortcuts"
     private var soundPackCat = 0
     private var soundPackSel = 0
+    private var soundPackFocusInCats = false
     private val soundPackCats = arrayOf("All", "PlayStation", "Xbox", "Nintendo", "Games", "Modern OS", "PC / Handheld", "System")
 
     private fun filteredSoundPacks(): List<SoundPackSynthesizer.Pack> {
@@ -393,7 +394,7 @@ class TvOsSettingsView(
             val packs = filteredSoundPacks()
             when (keyCode) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
-                    home.host.playBack(); subPage = null; invalidate(); return true
+                    home.host.playBack(); soundPackFocusInCats = false; subPage = null; invalidate(); return true
                 }
                 KeyEvent.KEYCODE_BUTTON_L1 -> {
                     home.host.playNav()
@@ -405,12 +406,39 @@ class TvOsSettingsView(
                     soundPackCat = (soundPackCat + 1) % soundPackCats.size
                     soundPackSel = 0; invalidate(); return true
                 }
-                KeyEvent.KEYCODE_DPAD_UP -> if (soundPackSel >= 2) { soundPackSel -= 2; home.host.playNav(); invalidate() }
-                KeyEvent.KEYCODE_DPAD_DOWN -> if (soundPackSel + 2 <= packs.lastIndex) { soundPackSel += 2; home.host.playNav(); invalidate() }
-                KeyEvent.KEYCODE_DPAD_LEFT -> if (soundPackSel % 2 == 1) { soundPackSel--; home.host.playNav(); invalidate() }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> if (soundPackSel % 2 == 0 && soundPackSel + 1 <= packs.lastIndex) { soundPackSel++; home.host.playNav(); invalidate() }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (!soundPackFocusInCats) {
+                        if (soundPackSel >= 2) { soundPackSel -= 2; home.host.playNav(); invalidate() }
+                        else { soundPackFocusInCats = true; home.host.playNav(); invalidate() }
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (soundPackFocusInCats) {
+                        soundPackFocusInCats = false; home.host.playNav(); invalidate()
+                    } else if (soundPackSel + 2 <= packs.lastIndex) {
+                        soundPackSel += 2; home.host.playNav(); invalidate()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (soundPackFocusInCats) {
+                        soundPackCat = (soundPackCat - 1 + soundPackCats.size) % soundPackCats.size
+                        soundPackSel = 0; home.host.playNav(); invalidate()
+                    } else if (soundPackSel % 2 == 1) {
+                        soundPackSel--; home.host.playNav(); invalidate()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (soundPackFocusInCats) {
+                        soundPackCat = (soundPackCat + 1) % soundPackCats.size
+                        soundPackSel = 0; home.host.playNav(); invalidate()
+                    } else if (soundPackSel % 2 == 0 && soundPackSel + 1 <= packs.lastIndex) {
+                        soundPackSel++; home.host.playNav(); invalidate()
+                    }
+                }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                    if (event.repeatCount == 0 && soundPackSel in packs.indices) {
+                    if (soundPackFocusInCats) {
+                        soundPackFocusInCats = false; home.host.playClick(); invalidate()
+                    } else if (event.repeatCount == 0 && soundPackSel in packs.indices) {
                         val chosen = packs[soundPackSel]
                         onAction("Audio", "SetSoundPack:${chosen.id}")
                         invalidate()
@@ -877,7 +905,7 @@ class TvOsSettingsView(
         title.color = ink; title.textSize = 44f
         canvas.drawText("Audio & Sound Packs", W / 2f, 88f, title)
 
-        // Category pills row (L1/R1 to filter by PlayStation, Xbox, Nintendo, Games, Modern OS, etc.)
+        // Category pills row (D-pad UP or L1/R1 to filter by PlayStation, Xbox, Nintendo, Games, Modern OS, etc.)
         val tabW = 192f
         val tabGap = 12f
         val totalTabW = soundPackCats.size * tabW + (soundPackCats.size - 1) * tabGap
@@ -885,9 +913,19 @@ class TvOsSettingsView(
         val ty = 114f
         for (ci in soundPackCats.indices) {
             val activeCat = ci == soundPackCat
+            val focusedCat = activeCat && soundPackFocusInCats
             rect.set(tx, ty, tx + tabW, ty + 44f)
-            fill.color = if (activeCat) Color.WHITE else Color.argb((34 * p).toInt(), 255, 255, 255)
+            fill.color = when {
+                focusedCat -> Color.WHITE
+                activeCat -> Color.argb((210 * p).toInt(), 255, 255, 255)
+                else -> Color.argb((34 * p).toInt(), 255, 255, 255)
+            }
             canvas.drawRoundRect(rect, 22f, 22f, fill)
+            if (focusedCat) {
+                stroke.strokeWidth = 3f
+                stroke.color = 0xFF34D364.toInt()
+                canvas.drawRoundRect(rect, 22f, 22f, stroke)
+            }
             hint.textAlign = Paint.Align.CENTER
             hint.color = if (activeCat) 0xFF141822.toInt() else ink
             canvas.drawText(soundPackCats[ci], rect.centerX(), ty + 29f, hint)
@@ -917,7 +955,7 @@ class TvOsSettingsView(
             val row = local / cols
             val x = startX + col * (cardW + gapX)
             val y = startY + row * (cardH + gapY)
-            val focused = i == soundPackSel
+            val focused = !soundPackFocusInCats && i == soundPackSel
             val active = pack.id == activeId
             rect.set(x, y, x + cardW, y + cardH)
             fill.color = if (focused) Color.WHITE else if (dark) Color.argb((36 * p).toInt(), 255, 255, 255) else Color.argb((220 * p).toInt(), 255, 255, 255)
@@ -940,6 +978,7 @@ class TvOsSettingsView(
             canvas,
             listOf(
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY & PREVIEW"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "CATEGORIES (OR ↑)"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
             ),
             W / 2f,

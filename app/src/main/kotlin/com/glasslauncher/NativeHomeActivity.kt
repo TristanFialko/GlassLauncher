@@ -187,7 +187,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 4 -> GlassMotion.speedLabel()
                     cat == 0 && opt == 5 -> if (GlassMotion.reduceTransparency) "On" else "Off"
                     cat == 0 && opt == 6 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
-                    cat == 0 && opt == 7 -> if (prefs?.getString("glass.tmdbKey", "").isNullOrBlank()) "Not Set (Using Apple TV+)" else "Configured"
+                    cat == 0 && opt == 7 -> "Configured"
                     cat == 0 && opt == 8 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
@@ -429,7 +429,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
                 else -> null
             }
-            val nativeBanner = if (pkg != null && pkg in snap && k.useAppIcon) loadTvBanner(pkg, w, h, NativeHomeView.TILE_R) else null
+            val forceStyledBanner = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
+            val nativeBanner = if (!forceStyledBanner && pkg != null && pkg in snap && k.useAppIcon) loadTvBanner(pkg, w, h, NativeHomeView.TILE_R) else null
             val generatedBanner = if (nativeBanner == null && pkg != null && pkg in snap && k.useAppIcon) {
                 apps?.buildAppleTvBanner(pkg, k.name, 512, 288, null)
             } else null
@@ -537,7 +538,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 if (!o.optBoolean("show", true) || pkg.isEmpty() || name.isEmpty() || pkg in HIDDEN_HOME_PACKAGES || pkg == packageName) continue
                 val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
                 val accent = if (bitmap != null) dominantAccent(bitmap, 0xFF547096.toInt()) else 0xFF547096.toInt()
-                val banner = loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f)
+                val forceStyled = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
+                val banner = (if (!forceStyled) loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f) else null)
                     ?: apps?.buildAppleTvBanner(pkg, name, 480, 270, null)
                 val (category, firstInstallTime) = metadata[pkg] ?: ("Utilities" to 0L)
                 drawerApps.add(AllAppsView.App(pkg, name, bitmap, accent, banner, category, firstInstallTime))
@@ -692,7 +694,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val sp = sounds ?: return
         val baseVol = cfg?.soundVolume ?: 0.85f
         val userVol = prefs?.getFloat("glass.soundVolume", baseVol) ?: baseVol
-        if (id != 0 && userVol > 0.01f) sp.play(id, userVol, userVol, 1, 0, 1f)
+        val safeVol = (userVol * 0.72f).coerceIn(0f, 0.72f)
+        if (id != 0 && safeVol > 0.01f) sp.play(id, safeVol, safeVol, 1, 0, 1f)
     }
 
     override fun launch(card: NativeHomeConfig.Card) {
@@ -975,12 +978,21 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun isStreamingApp(pkg: String, label: String): Boolean {
         val s = "$pkg $label".lowercase(java.util.Locale.ROOT)
+        if (s.contains("settings") || s.contains("vending") || s.contains("playgames") || s.contains("retroarch") || s.contains("music")) return false
+        // Automatic Android TV detection for ANY future streaming/video app installed via Play Store or APK!
+        if (android.os.Build.VERSION.SDK_INT >= 26 && pkg.isNotBlank()) {
+            val isVideoCat = try {
+                packageManager.getApplicationInfo(pkg, 0).category == android.content.pm.ApplicationInfo.CATEGORY_VIDEO
+            } catch (_: Throwable) { false }
+            if (isVideoCat) return true
+        }
         return listOf(
             "netflix", "prime", "amazonvideo", "disney", "appletv", "atve", "hbo", "wbd.stream",
             "hulu", "stremio", "cloudstream", "nuvio", "crunchyroll", "plex", "jellyfin", "emby",
             "kodi", "youtube", "smarttube", "tubi", "pluto", "paramount", "peacock", "orpheon",
-            "tivimate", "televizo", "sparkle", "iptv", "mubi", "shudder", "viki", "hidive", "tv",
-        ).any { it in s } && !s.contains("settings") && !s.contains("vending") && !s.contains("playgames")
+            "tivimate", "televizo", "sparkle", "iptv", "mubi", "shudder", "viki", "hidive",
+            "stream", "video", "movie", "cinema", "anime", "vod", "tv", "show", "player", "bbc", "itvx", "dazn", "espn", "fubo", "sling",
+        ).any { it in s }
     }
 
     /** Hides the live video TextureView while Widescreen Top Shelf Movie/Series Hero is active on a focused streaming app. */
@@ -1217,7 +1229,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun loadTmdbHero() {
-        val key = prefs?.getString("glass.tmdbKey", "") ?: ""
+        val key = prefs?.getString("glass.tmdbKey", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_TMDB_KEY
         worker.execute {
             val slides = TmdbHero.fetchTrending(key)
             ui.post {
@@ -1843,6 +1855,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         private const val REQUEST_IDLE_VIDEO_STORAGE = 7205
         private const val MAX_IDLE_VIDEO_CHOICES = 200
         private const val HERO_TRAILER_LINGER_MS = 7_000L
+        private const val DEFAULT_TMDB_KEY = "a729023cacd3adefb7647852df4a29e3"
         private const val HERO_SLIDE_DURATION_MS = 24_000L
         private val HIDDEN_HOME_PACKAGES = setOf("com.stremio.one", "com.glasslauncher.utilityhub")
         @Volatile private var crashHandlerInstalled = false
