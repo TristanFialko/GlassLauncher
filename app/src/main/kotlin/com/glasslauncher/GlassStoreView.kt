@@ -62,9 +62,66 @@ class GlassStoreView(
         private const val H = NativeHomeView.H
         private const val COLS = 2
         private val CATEGORIES = arrayOf("Google Play", "All", "Streaming", "Media", "Live TV", "Games", "Utilities", "Search")
+        private const val ACTION_INSTALL_RESULT = "com.glasslauncher.ACTION_INSTALL_RESULT"
+        private const val EXTRA_ITEM_PKG = "glass.install.pkg"
+        private const val EXTRA_ITEM_NAME = "glass.install.name"
     }
 
     private val ui = Handler(Looper.getMainLooper())
+    private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(12)
+    private val downloadPool = java.util.concurrent.Executors.newFixedThreadPool(2)
+    private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, Item>()
+    private var installReceiverRegistered = false
+    private val installReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            val pkg = intent.getStringExtra(EXTRA_ITEM_PKG).orEmpty()
+            val name = intent.getStringExtra(EXTRA_ITEM_NAME).orEmpty()
+            val item = activeDownloads[pkg] ?: allItems.firstOrNull { it.packageId == pkg || it.name == name }
+            when (status) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    @Suppress("DEPRECATION")
+                    val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                    if (confirm != null) {
+                        try {
+                            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ctx.startActivity(confirm)
+                        } catch (t: Throwable) {
+                            ui.post {
+                                item?.progress = -1
+                                item?.status = "Install prompt blocked: ${t.javaClass.simpleName}"
+                                invalidate()
+                            }
+                        }
+                    }
+                }
+                PackageInstaller.STATUS_SUCCESS -> {
+                    activeDownloads.remove(pkg)
+                    ui.post {
+                        if (item != null) {
+                            item.installed = true
+                            item.progress = -1
+                            item.status = "Installed · OK to Open"
+                        }
+                        if (pkg.isNotEmpty()) installedPkgs = installedPkgs + pkg
+                        home.showToast("Installed ${name.ifEmpty { pkg }}")
+                        invalidate()
+                    }
+                }
+                else -> {
+                    activeDownloads.remove(pkg)
+                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.take(44)
+                    ui.post {
+                        if (item != null) {
+                            item.progress = -1
+                            item.status = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "Install cancelled" else (msg ?: "Install failed ($status)")
+                        }
+                        invalidate()
+                    }
+                }
+            }
+        }
+    }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f }
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -75,10 +132,10 @@ class GlassStoreView(
     private val cardSub = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 16f }
     private val rect = RectF()
-    private val iconCache = LruCache<String, Bitmap>(64)
-    private val iconLoading = HashSet<String>()
+    private val iconCache = LruCache<String, Bitmap>(256)
+    private val iconLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val previewCache = LruCache<String, Bitmap>(32)
-    private val previewLoading = HashSet<String>()
+    private val previewLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private var allItems: List<Item> = emptyList()
     private var searchItems: List<Item> = emptyList()
@@ -151,11 +208,35 @@ class GlassStoreView(
 
     fun isOpen(): Boolean = visibility == VISIBLE
 
+    private fun ensureInstallReceiver() {
+        if (installReceiverRegistered) return
+        val filter = android.content.IntentFilter(ACTION_INSTALL_RESULT)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(installReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(installReceiver, filter)
+            }
+            installReceiverRegistered = true
+        } catch (_: Throwable) {}
+    }
+
+    override fun onDetachedFromWindow() {
+        if (installReceiverRegistered) {
+            try { context.unregisterReceiver(installReceiver) } catch (_: Throwable) {}
+            installReceiverRegistered = false
+        }
+        super.onDetachedFromWindow()
+    }
+
     fun show(darkMode: Boolean, installedPackages: Set<String>) {
+        ensureInstallReceiver()
         dark = darkMode
         installedPkgs = installedPackages
         loadCatalog(installedPackages)
         filterCategory()
+        requestVisibleIcons()
         visibility = VISIBLE
         requestFocus()
         openAnim?.cancel()
@@ -213,48 +294,66 @@ class GlassStoreView(
                 it.status = when {
                     it.installed -> "Installed · OK to Open"
                     it.url == "market://home" -> "Open Google Play"
+                    it.url.startsWith("market://details") -> "Open in Google Play"
                     it.url.startsWith("market://") -> "Search in Google Play"
                     it.category == "Google Play" && it.rating.isNotBlank() -> "★ ${it.rating} · Open in Google Play"
-                    it.category == "Google Play" -> "Open in Google Play to install"
-                    it.repo.isNotEmpty() || it.url.isNotEmpty() -> "OK to Download & Install"
-                    else -> "OK to Open in Play Store"
+                    it.category == "Google Play" -> "Open in Google Play"
+                    it.repo.isNotEmpty() || it.url.isNotEmpty() -> "Direct APK · Auto-Latest"
+                    else -> "Open in Google Play"
                 }
             }
-            requestItemIcon(it)
-            requestItemPreview(it)
         }
+    }
+
+    private fun requestVisibleIcons() {
+        val start = (scrollRow * COLS).coerceAtLeast(0)
+        val end = minOf(visibleItems.size, start + COLS * 6)
+        for (i in start until end) {
+            requestItemIcon(visibleItems[i])
+        }
+    }
+
+    private fun decodeIconBytes(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 160 && bounds.outHeight / (sample * 2) >= 160) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     private fun requestItemIcon(item: Item) {
         val key = item.packageId.ifEmpty { item.name }
         if (iconCache.get(key) != null || !iconLoading.add(key)) return
-        worker.execute {
+        iconPool.execute {
             var bmp: Bitmap? = null
             if (item.installed && item.packageId.isNotEmpty()) {
                 try {
                     val dr = context.packageManager.getApplicationIcon(item.packageId)
-                    val out = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                    val out = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
                     val c = Canvas(out)
-                    dr.setBounds(0, 0, 128, 128)
+                    dr.setBounds(0, 0, 144, 144)
                     dr.draw(c)
                     bmp = out
                 } catch (_: Throwable) {}
             }
             val diskDir = java.io.File(context.cacheDir, "store_icons").apply { mkdirs() }
             val diskFile = java.io.File(diskDir, "${key.hashCode().toUInt().toString(16)}.png")
-            if (bmp == null && diskFile.exists() && diskFile.length() > 512L) {
+            if (bmp == null && diskFile.exists() && diskFile.length() > 300L) {
                 try { bmp = BitmapFactory.decodeFile(diskFile.absolutePath) } catch (_: Throwable) {}
             }
             if (bmp == null && item.iconUrl.isNotEmpty()) {
                 try {
                     val c = (URL(item.iconUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = true
+                        connectTimeout = 5000; readTimeout = 6000; instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
                     }
-                    bmp = c.inputStream.use { BitmapFactory.decodeStream(it) }
+                    if (c.responseCode in 200..299) {
+                        bmp = decodeIconBytes(c.inputStream.use { it.readBytes() })
+                    }
                     c.disconnect()
                 } catch (_: Throwable) {}
             }
-            // Tier 3: Automatic official App Store icon resolver so EVERY app gets its real crisp logo!
+            // Fallback: official iTunes App Store 256x256 artwork so every app gets its real native icon
             if (bmp == null) {
                 try {
                     val q = URLEncoder.encode(item.name, "UTF-8")
@@ -270,7 +369,9 @@ class GlassStoreView(
                             val ic = (URL(hi).openConnection() as HttpURLConnection).apply {
                                 connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = true
                             }
-                            bmp = ic.inputStream.use { BitmapFactory.decodeStream(it) }
+                            if (ic.responseCode in 200..299) {
+                                bmp = decodeIconBytes(ic.inputStream.use { it.readBytes() })
+                            }
                             ic.disconnect()
                         }
                     }
@@ -316,6 +417,7 @@ class GlassStoreView(
         }
         selected = 0
         scrollRow = 0
+        requestVisibleIcons()
     }
 
     private fun promptSearch() {
@@ -554,6 +656,7 @@ class GlassStoreView(
         val row = selected / COLS
         if (row < scrollRow) scrollRow = row
         if (row >= scrollRow + 3) scrollRow = row - 2
+        requestVisibleIcons()
         invalidate()
         return true
     }
@@ -605,10 +708,21 @@ class GlassStoreView(
             if (!openPlayStore("market://details?id=${Uri.encode(item.packageId)}")) home.showToast("Google Play Store is not available for ${item.name}")
             return
         }
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            try {
+                val permIntent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(permIntent)
+                home.showToast("Enable 'Allow from this source' for Glass Launcher, then press Install again")
+                return
+            } catch (_: Throwable) {}
+        }
         item.progress = 0
-        item.status = "Resolving latest release..."
+        item.status = "Resolving latest version..."
         invalidate()
-        worker.execute { downloadAndInstall(item) }
+        downloadPool.execute { downloadAndInstall(item) }
     }
 
     private fun openPlayStore(uri: String): Boolean {
@@ -639,20 +753,30 @@ class GlassStoreView(
 
     private fun downloadAndInstall(item: Item) {
         try {
-            val apkUrl = item.url.ifEmpty { resolveGithubApk(item.repo, item.apkMatch) }
+            val apkUrl = resolveLatestApkUrl(item)
             if (apkUrl.isNullOrEmpty()) {
                 ui.post { item.progress = -1; item.status = "No compatible APK found"; invalidate() }
                 return
             }
-            ui.post { item.status = "Downloading ${item.name}..."; invalidate() }
+            ui.post { item.status = "Downloading latest ${item.name}..."; invalidate() }
             val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "GlassLauncher/2.0")
+                setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+            }
+            if (conn.responseCode !in 200..299) {
+                val code = conn.responseCode
+                conn.disconnect()
+                ui.post { item.progress = -1; item.status = "Download HTTP $code"; invalidate() }
+                return
             }
             val total = conn.contentLength.coerceAtLeast(1)
             val installer = context.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                if (item.packageId.isNotEmpty()) setAppPackageName(item.packageId)
+            }
             val sessionId = installer.createSession(params)
+            val key = item.packageId.ifEmpty { item.name }
+            activeDownloads[key] = item
             installer.openSession(sessionId).use { session ->
                 session.openWrite("package.apk", 0, -1).use { out ->
                     conn.inputStream.use { input ->
@@ -671,34 +795,110 @@ class GlassStoreView(
                     }
                     session.fsync(out)
                 }
-                val intent = Intent(context, NativeHomeActivity::class.java)
-                val pi = PendingIntent.getActivity(context, sessionId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-                ui.post { item.progress = 100; item.status = "Confirm install prompt..."; invalidate() }
+                val callbackIntent = Intent(ACTION_INSTALL_RESULT).apply {
+                    setPackage(context.packageName)
+                    putExtra(EXTRA_ITEM_PKG, key)
+                    putExtra(EXTRA_ITEM_NAME, item.name)
+                }
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    callbackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                ui.post { item.progress = 100; item.status = "Opening install prompt..."; invalidate() }
                 session.commit(pi.intentSender)
             }
         } catch (t: Throwable) {
-            ui.post { item.progress = -1; item.status = "Download failed: ${t.javaClass.simpleName}"; invalidate() }
+            ui.post { item.progress = -1; item.status = "Install failed: ${t.javaClass.simpleName}"; invalidate() }
         }
     }
 
+    /** Always resolves the live latest APK version from F-Droid API or GitHub Releases (including pre-releases). */
+    private fun resolveLatestApkUrl(item: Item): String? {
+        if (item.repo == "fdroid" || (item.url.startsWith("https://f-droid.org/repo/") && item.packageId.isNotEmpty())) {
+            resolveFdroidLatestApk(item.packageId)?.let { return it }
+            return item.url.takeIf { it.isNotEmpty() }
+        }
+        if (item.repo.contains("/")) {
+            resolveGithubApk(item.repo, item.apkMatch)?.let { return it }
+        }
+        return item.url.takeIf { it.isNotEmpty() }
+    }
+
+    private fun resolveFdroidLatestApk(pkg: String): String? {
+        if (pkg.isBlank()) return null
+        return try {
+            val conn = (URL("https://f-droid.org/api/v1/packages/$pkg").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000; readTimeout = 8000; instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "GlassLauncher/2.0 AndroidTV")
+            }
+            if (conn.responseCode in 200..299) {
+                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val ver = json.optLong("suggestedVersionCode", -1L)
+                conn.disconnect()
+                if (ver > 0L) "https://f-droid.org/repo/${pkg}_${ver}.apk" else null
+            } else {
+                conn.disconnect(); null
+            }
+        } catch (_: Throwable) { null }
+    }
+
     private fun resolveGithubApk(repo: String, match: String): String? {
-        val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000; readTimeout = 12000
-            setRequestProperty("User-Agent", "GlassLauncher/2.0")
-            setRequestProperty("Accept", "application/vnd.github+json")
+        val abis = android.os.Build.SUPPORTED_ABIS.map { it.lowercase() }
+        fun pickFromAssets(assets: org.json.JSONArray?): String? {
+            if (assets == null) return null
+            val apks = mutableListOf<Pair<String, String>>()
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                val url = a.optString("browser_download_url")
+                val name = a.optString("name").lowercase()
+                if (name.endsWith(".apk") && url.isNotEmpty()) apks.add(name to url)
+            }
+            if (apks.isEmpty()) return null
+            // 1. Prefer match + device ABI
+            for (abi in abis) {
+                apks.firstOrNull { (n, _) -> n.contains(abi) && (match.isEmpty() || n.contains(match.lowercase())) }?.let { return it.second }
+            }
+            // 2. Prefer match + universal
+            apks.firstOrNull { (n, _) -> (n.contains("universal") || n.contains("all")) && (match.isEmpty() || n.contains(match.lowercase())) }?.let { return it.second }
+            // 3. Prefer match
+            if (match.isNotEmpty()) apks.firstOrNull { (n, _) -> n.contains(match.lowercase()) }?.let { return it.second }
+            // 4. Prefer device ABI
+            for (abi in abis) {
+                apks.firstOrNull { (n, _) -> n.contains(abi) }?.let { return it.second }
+            }
+            return apks.first().second
         }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        val assets = JSONObject(body).optJSONArray("assets") ?: return null
-        var fallbackApk: String? = null
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            val url = a.optString("browser_download_url")
-            val name = a.optString("name").lowercase()
-            if (!name.endsWith(".apk")) continue
-            if (fallbackApk == null) fallbackApk = url
-            if (match.isNotEmpty() && name.contains(match.lowercase())) return url
-        }
-        return fallbackApk
+        // Try /releases/latest first
+        try {
+            val conn = (URL("https://api.github.com/repos/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000; readTimeout = 10000
+                setRequestProperty("User-Agent", "GlassLauncher/2.0")
+                setRequestProperty("Accept", "application/vnd.github+json")
+            }
+            if (conn.responseCode in 200..299) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                pickFromAssets(JSONObject(body).optJSONArray("assets"))?.let { return it }
+            } else conn.disconnect()
+        } catch (_: Throwable) {}
+        // Fallback: /releases?per_page=6 (catches pre-release repos like CloudStream!)
+        return try {
+            val conn = (URL("https://api.github.com/repos/$repo/releases?per_page=6").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000; readTimeout = 10000
+                setRequestProperty("User-Agent", "GlassLauncher/2.0")
+                setRequestProperty("Accept", "application/vnd.github+json")
+            }
+            if (conn.responseCode in 200..299) {
+                val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                conn.disconnect()
+                for (i in 0 until arr.length()) {
+                    pickFromAssets(arr.getJSONObject(i).optJSONArray("assets"))?.let { return it }
+                }
+            } else conn.disconnect()
+            null
+        } catch (_: Throwable) { null }
     }
 
     override fun onDraw(canvas: Canvas) {
