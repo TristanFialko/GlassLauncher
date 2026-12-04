@@ -27,6 +27,9 @@ internal class IdleClockGlassView(
         letterSpacing = -.04f
         style = Paint.Style.FILL
     }
+    init {
+        NativeTypography.addListener { glyphPaint.typeface = NativeTypography.bold; postInvalidate() }
+    }
     private val glyphPath = Path()
     private val scratchPath = Path()
     private val pathMatrix = Matrix()

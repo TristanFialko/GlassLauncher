@@ -69,6 +69,15 @@ class ProfileSwitcherView(
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 30f; textAlign = Paint.Align.CENTER }
     private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 21f; textAlign = Paint.Align.CENTER }
     private val tabPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 20f; textAlign = Paint.Align.CENTER }
+    init {
+        NativeTypography.addListener {
+            title.typeface = NativeTypography.bold
+            label.typeface = NativeTypography.semibold
+            namePaint.typeface = NativeTypography.semibold
+            tabPaint.typeface = NativeTypography.semibold
+            postInvalidate()
+        }
+    }
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shaderMatrix = Matrix()
     private val panel = RectF()

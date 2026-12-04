@@ -1570,7 +1570,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     private val recFocusGrad = LinearGradient(0f, 0f, 0f, REC_H_HAS, 0xF7FFFFFF.toInt(), 0xE6EEF1F8.toInt(), Shader.TileMode.CLAMP)
     private val pDash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; pathEffect = DashPathEffect(floatArrayOf(6f, 5f), 0f) }
-    private val lightFace: Typeface = NativeTypography.regular
+    private val lightFace: Typeface get() = NativeTypography.regular
 
     /** `.tile.ph`: dashed outline, "+" above the name (a configured placeholder slot). */
     private fun drawPlaceholder(c: Canvas, k: NativeHomeConfig.Card, x: Float, y: Float) {

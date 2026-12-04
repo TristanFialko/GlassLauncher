@@ -131,6 +131,17 @@ class GlassStoreView(
     private val cardTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 26f }
     private val cardSub = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 18f }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 16f }
+    init {
+        NativeTypography.addListener {
+            titlePaint.typeface = NativeTypography.bold
+            tabPaint.typeface = NativeTypography.semibold
+            iconLetter.typeface = NativeTypography.bold
+            cardTitle.typeface = NativeTypography.semibold
+            cardSub.typeface = NativeTypography.regular
+            badgePaint.typeface = NativeTypography.semibold
+            postInvalidate()
+        }
+    }
     private val rect = RectF()
     private val iconCache = LruCache<String, Bitmap>(256)
     private val iconLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

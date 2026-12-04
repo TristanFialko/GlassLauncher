@@ -78,9 +78,9 @@ class NativeSearchView(
         private val CSS_EASE = PathInterpolator(.25f, .1f, .25f, 1f)
         private const val OPEN_MS = 420L
         private val HINTS = arrayOf("×" to "Select", "□" to "Delete", "△" to "Space", "○" to "Close", "L1/R1" to "Switch")
-        private val MEDIUM = NativeTypography.medium
-        private val REGULAR = NativeTypography.regular
-        private val BOLD = NativeTypography.bold
+        private val MEDIUM get() = NativeTypography.medium
+        private val REGULAR get() = NativeTypography.regular
+        private val BOLD get() = NativeTypography.bold
 
         fun lerpColor(a: Int, b: Int, t: Float): Int {
             val u = 1f - t

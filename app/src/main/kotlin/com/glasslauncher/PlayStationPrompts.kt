@@ -32,6 +32,7 @@ object PlayStationPrompts {
     private val rectF = RectF()
 
     fun measureBar(items: List<Item>, textSize: Float = 20f, gap: Float = 36f): Float {
+        labelPaint.typeface = NativeTypography.semibold
         labelPaint.textSize = textSize
         val btnD = textSize * 1.48f
         var total = 0f
@@ -66,6 +67,8 @@ object PlayStationPrompts {
     ) {
         val a = (255 * alpha.coerceIn(0f, 1f)).toInt()
         if (a <= 2) return
+        glyphText.typeface = NativeTypography.bold
+        labelPaint.typeface = NativeTypography.semibold
         labelPaint.textSize = textSize
         labelPaint.color = Color.argb(a, 245, 247, 252)
         val fm = labelPaint.fontMetrics

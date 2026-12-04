@@ -36,6 +36,7 @@ class TvOsSettingsView(
                 "Appearance Mode",
                 "Glass Style",
                 "Icon Style",
+                "System Font",
                 "Liquid Glass Intensity",
                 "Animation Speed",
                 "Reduce Transparency",
@@ -52,7 +53,7 @@ class TvOsSettingsView(
             arrayOf("About Glass OS", "Device Information", "Date & Time"),
         )
         private val SECTION_HEADERS: Array<Map<Int, String>> = arrayOf(
-            mapOf(0 to "APPEARANCE", 3 to "GLASS & MOTION", 6 to "TOP SHELF HERO"),
+            mapOf(0 to "APPEARANCE", 4 to "GLASS & MOTION", 7 to "TOP SHELF HERO"),
             mapOf(0 to "BACKGROUNDS", 1 to "SCREENSAVER"),
             mapOf(0 to "SOUND PACKS", 2 to "SYSTEM AUDIO"),
             mapOf(0 to "PROFILES"),
@@ -71,6 +72,17 @@ class TvOsSettingsView(
     private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 25f }
     private val chev = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.medium; textSize = 28f; textAlign = Paint.Align.RIGHT }
     private val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 20f }
+    init {
+        NativeTypography.addListener {
+            title.typeface = NativeTypography.semibold
+            body.typeface = NativeTypography.semibold
+            chev.typeface = NativeTypography.medium
+            hint.typeface = NativeTypography.regular
+            cardLabel.typeface = NativeTypography.semibold
+            subTitle.typeface = NativeTypography.regular
+            postInvalidate()
+        }
+    }
     private val rect = RectF()
     private var category = 0
     private var option = 0

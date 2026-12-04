@@ -48,6 +48,13 @@ class Ps5AppOptionsView(
         visibility = GONE
         isFocusable = true
         isFocusableInTouchMode = true
+        NativeTypography.addListener {
+            titlePaint.typeface = NativeTypography.semibold
+            subPaint.typeface = NativeTypography.regular
+            rowPaint.typeface = NativeTypography.semibold
+            detailPaint.typeface = NativeTypography.regular
+            postInvalidate()
+        }
     }
 
     fun isOpen(): Boolean = visibility == VISIBLE

@@ -92,6 +92,14 @@ class AllAppsView(
         typeface = NativeTypography.regular
         textSize = 21f
     }
+    init {
+        NativeTypography.addListener {
+            title.typeface = NativeTypography.semibold
+            header.typeface = NativeTypography.semibold
+            meta.typeface = NativeTypography.regular
+            postInvalidate()
+        }
+    }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val card = RectF()
     private val icon = RectF()
