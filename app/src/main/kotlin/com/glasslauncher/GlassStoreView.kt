@@ -308,9 +308,9 @@ class GlassStoreView(
                     it.url == "market://home" -> "Open Google Play"
                     it.url.startsWith("market://details") -> "Open in Google Play"
                     it.url.startsWith("market://") -> "Search in Google Play"
+                    it.repo.isNotEmpty() || it.url.startsWith("http") -> "Direct APK · Auto-Latest"
                     it.category == "Google Play" && it.rating.isNotBlank() -> "★ ${it.rating} · Open in Google Play"
                     it.category == "Google Play" -> "Open in Google Play"
-                    it.repo.isNotEmpty() || it.url.isNotEmpty() -> "Direct APK · Auto-Latest"
                     else -> "Open in Google Play"
                 }
             }

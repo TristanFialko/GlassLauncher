@@ -922,6 +922,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     private var heroBackdrop: Bitmap? = null
     private var heroPoster: Bitmap? = null
+    private var heroLogo: Bitmap? = null
     private var heroTitle: String? = null
     private var heroSub: String? = null
     private var heroTrailerActive = false
@@ -970,10 +971,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         idleClockOverlay?.invoke(idleClock, dark, alpha)
     }
 
-    fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) = setHeroSlide(title, subtitle, null, bmp)
+    fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) = setHeroSlide(title, subtitle, null, bmp, null)
 
-    fun setHeroSlide(title: String?, subtitle: String?, poster: Bitmap?, backdrop: Bitmap?) {
-        heroTitle = title; heroSub = subtitle; heroPoster = poster; heroBackdrop = backdrop; invalidate()
+    fun setHeroSlide(title: String?, subtitle: String?, poster: Bitmap?, backdrop: Bitmap?, logo: Bitmap? = null) {
+        heroTitle = title; heroSub = subtitle; heroPoster = poster; heroBackdrop = backdrop; heroLogo = logo; invalidate()
     }
 
     private fun drawBackdrop(c: Canvas) {
@@ -990,12 +991,37 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         }
         if (!idleMode && !aerialPreviewMode) {
             val hb = heroBackdrop
-            if (hb != null) {
+            if (hb != null && !hb.isRecycled) {
                 r.set(0f, 0f, W, H)
                 c.drawBitmap(hb, null, r, pBmp)
+                // Soft top-left readability wash (ported from glassos-tv HeroView.kt) + bottom dock shade
+                pFill.shader = android.graphics.RadialGradient(0f, 0f, W * 0.58f, Color.argb(150, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, W * 0.62f, H * 0.62f, pFill)
+                pFill.shader = null
                 pShade.shader = heroShade
                 c.drawRect(0f, 0f, W, H, pShade)
                 pShade.shader = null
+                // Official transparent PNG title logo top-left (Apple tvOS 26 / glassos-tv HeroView.kt layout)
+                val lx = 112f; val ly = 86f
+                val lg = heroLogo?.takeIf { !it.isRecycled }
+                var subTop = ly + 62f
+                if (lg != null) {
+                    r.set(lx, ly, lx + lg.width, ly + lg.height)
+                    c.drawBitmap(lg, null, r, pBmp)
+                    subTop = r.bottom + 26f
+                } else if (!heroTitle.isNullOrBlank()) {
+                    pText.typeface = NativeTypography.bold; pText.textSize = 54f; pText.color = Color.WHITE; pText.textAlign = Paint.Align.LEFT
+                    pText.setShadowLayer(12f, 0f, 3f, 0x99000000.toInt())
+                    c.drawText(heroTitle!!.take(40), lx, ly + 48f, pText)
+                    pText.setShadowLayer(0f, 0f, 0f, 0)
+                    subTop = ly + 82f
+                }
+                if (!heroSub.isNullOrBlank()) {
+                    pText.typeface = NativeTypography.medium; pText.textSize = 24f; pText.color = 0xE6FFFFFF.toInt(); pText.textAlign = Paint.Align.LEFT
+                    pText.setShadowLayer(8f, 0f, 2f, 0x88000000.toInt())
+                    c.drawText(heroSub!!.take(64), lx, subTop, pText)
+                    pText.setShadowLayer(0f, 0f, 0f, 0)
+                }
                 return
             }
         }

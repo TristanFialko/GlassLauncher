@@ -1115,7 +1115,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val slides = TmdbHero.fetchTrending(key)
             ui.post {
                 if (slides.isNotEmpty()) {
-                    heroSlides.forEach { old -> if (slides.none { it.poster === old.poster }) { old.poster.recycle(); old.backdrop.recycle() } }
+                    heroSlides.forEach { old -> if (slides.none { it.poster === old.poster }) { old.poster.recycle(); if (old.backdrop !== old.poster) old.backdrop.recycle(); old.logo?.recycle() } }
                     heroSlides = slides
                     heroSlideIndex = 0
                     showHeroSlide(0)
@@ -1131,7 +1131,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         stopHeroTrailerPreview()
         heroSlideIndex = index.mod(heroSlides.size)
         val slide = heroSlides[heroSlideIndex]
-        view?.setHeroSlide(slide.title, slide.subtitle, slide.poster, slide.backdrop)
+        view?.setHeroSlide(slide.title, slide.subtitle, slide.poster, slide.backdrop, slide.logo)
         // Give the featured title room to breathe before a muted preview begins.
         if (!slide.trailerUrl.isNullOrBlank()) ui.postDelayed(heroPreviewRunnable, HERO_TRAILER_LINGER_MS)
         ui.postDelayed(heroAdvanceRunnable, HERO_SLIDE_DURATION_MS)

@@ -117,9 +117,11 @@ class AppDiscovery(private val ctx: Context) {
     }
 
     /**
-     * Generates a true full-bleed 16:9 Apple tvOS hero banner tile on the fly for any app lacking a native TV banner.
-     * - Uses Android AdaptiveIconDrawable (full-bleed .background + pure transparent .foreground) so there is NEVER an "icon inside an icon".
-     * - Pairs with homarr-labs/dashboard-icons logos when available, giving each app its own vibrant Apple TV brand color & contrasting bold wordmark.
+     * Ported directly from AbhishekKaisar/glassos-tv (AppRepo.kt + Views.kt) + homarr-labs/dashboard-icons:
+     * Generates a clean full-bleed 16:9 Apple tvOS tile for EVERY app without a native TV banner.
+     * - Extracts pure floating foreground mark (AdaptiveIconDrawable.foreground or edge flood-fill strip so ZERO "icon inside an icon" for ANY app).
+     * - Computes glassos-tv's exact dominant() 24x24 saturated HSV color + diagonal LinearGradient(WHITE 0.18 -> BLACK 0.35).
+     * - Renders centered pure floating mark + subtle glassos-tv diagonal specular glare band.
      */
     fun buildAppleTvBanner(pkg: String, label: String, w: Int = 512, h: Int = 288, dashboardLogo: Bitmap? = null): Bitmap? {
         return try {
@@ -127,147 +129,148 @@ class AppDiscovery(private val ctx: Context) {
             val c = Canvas(out)
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
             val rawDrawable = try { ctx.packageManager.getApplicationIcon(pkg) } catch (_: Throwable) { null }
-            val cleanTitle = when (label.trim()) {
-                "Google Play Store" -> "Play Store"
-                "Google Play Games" -> "Play Games"
-                "Google Play Movies & TV" -> "Play Movies"
-                "Android TV Settings" -> "Settings"
-                else -> label.trim()
-            }
 
-            // Curated Apple tvOS signature brand palettes for common system/store apps
-            val lower = cleanTitle.lowercase(Locale.ROOT)
-            val curatedBg: Pair<Int, Int>? = when {
-                lower == "play store" -> 0xFFF7F9FC.toInt() to 0xFFE6ECF5.toInt()
-                lower == "play games" -> 0xFF19A14B.toInt() to 0xFF0E6B31.toInt()
-                lower == "settings" -> 0xFF636E7D.toInt() to 0xFF39414C.toInt()
-                lower.contains("glassmusic") || lower == "music" -> 0xFFFA2D48.toInt() to 0xFFC51332.toInt()
-                lower == "youtube" -> 0xFFFF0000.toInt() to 0xFFC40000.toInt()
-                lower == "netflix" -> 0xFF141414.toInt() to 0xFF050505.toInt()
-                lower.contains("disney") -> 0xFF0B2359.toInt() to 0xFF050F2B.toInt()
-                lower.contains("prime") -> 0xFF00A8E1.toInt() to 0xFF006E9C.toInt()
+            // 1. Obtain the cleanest pure floating logo mark (ZERO square box around it)
+            val mark: Bitmap? = when {
+                dashboardLogo != null && !dashboardLogo.isRecycled -> dashboardLogo
+                android.os.Build.VERSION.SDK_INT >= 26 && rawDrawable is android.graphics.drawable.AdaptiveIconDrawable -> {
+                    renderAdaptiveForeground(rawDrawable, 224)?.let { stripUniformOuterBox(it) }
+                }
+                rawDrawable != null -> {
+                    val px = 224
+                    val tmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                    rawDrawable.setBounds(0, 0, px, px)
+                    rawDrawable.draw(Canvas(tmp))
+                    stripUniformOuterBox(tmp)
+                }
                 else -> null
             }
 
-            var markBitmap: Bitmap? = dashboardLogo
-            var bgDrawn = false
-            var bgLuminance = 0.12f
-
-            // 1. Curated Apple tvOS brand gradient (always clean & iconic for Play Store, Play Games, Settings, etc.)
-            if (curatedBg != null) {
-                paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), curatedBg.first, curatedBg.second, android.graphics.Shader.TileMode.CLAMP)
-                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                paint.shader = null
-                bgLuminance = colorLuminance(curatedBg.first)
-                bgDrawn = true
-                // Extract pure transparent foreground if we don't have a dashboardLogo
-                if (markBitmap == null && android.os.Build.VERSION.SDK_INT >= 26 && rawDrawable is android.graphics.drawable.AdaptiveIconDrawable) {
-                    markBitmap = renderAdaptiveForeground(rawDrawable, 220)
+            // 2. Exact glassos-tv AppRepo.dominant() color extraction + Views.kt diagonal gradient
+            val fullIconForColor: Bitmap? = if (rawDrawable != null) {
+                val px = 96
+                Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also {
+                    rawDrawable.setBounds(0, 0, px, px); rawDrawable.draw(Canvas(it))
                 }
-            }
+            } else mark
 
-            // 2. AdaptiveIconDrawable (Nuvio, modern Android apps!) -> Full-bleed .background + pure transparent .foreground!
-            if (!bgDrawn && android.os.Build.VERSION.SDK_INT >= 26 && rawDrawable is android.graphics.drawable.AdaptiveIconDrawable) {
-                val bg = rawDrawable.background
-                if (bg != null) {
-                    // Draw adaptive background full-bleed across 16:9 canvas with overscan so zero inner box exists
-                    val size = maxOf(w, h) * 1.5f
-                    val ox = ((w - size) / 2f).toInt()
-                    val oy = ((h - size) / 2f).toInt()
-                    bg.setBounds(ox, oy, ox + size.toInt(), oy + size.toInt())
-                    bg.draw(c)
-                    val centerSample = out.getPixel(w / 2, h / 2)
-                    bgLuminance = colorLuminance(centerSample)
-                    // Add rich Apple tvOS studio gradient & subtle brand glow if the adaptive background is pure flat black/white
-                    val fg = renderAdaptiveForeground(rawDrawable, 220)
-                    if (markBitmap == null) markBitmap = fg
-                    val accent = fg?.let { sampleVibrantAccent(it) }
-                    if (accent != null && bgLuminance < 0.08f) {
-                        val cTop = blendRgb(accent, 0xFF0B0D14.toInt(), 0.72f)
-                        val cBot = blendRgb(accent, 0xFF05070C.toInt(), 0.88f)
-                        paint.shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), cTop, cBot, android.graphics.Shader.TileMode.CLAMP)
-                        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                        paint.shader = android.graphics.RadialGradient(w * 0.32f, h * 0.50f, w * 0.55f, android.graphics.Color.argb(110, android.graphics.Color.red(accent), android.graphics.Color.green(accent), android.graphics.Color.blue(accent)), android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
-                        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                        paint.shader = null
-                    }
-                    bgDrawn = true
-                }
+            val domColor = when {
+                mark != null -> glassOsDominant(mark)
+                fullIconForColor != null -> glassOsDominant(fullIconForColor)
+                else -> 0xFF2A3350.toInt()
             }
+            if (fullIconForColor != null && fullIconForColor !== mark) fullIconForColor.recycle()
 
-            // 3. Fallback: non-adaptive bitmap or standalone dashboardLogo
-            if (markBitmap == null && rawDrawable != null) {
-                val px = 192
-                val tmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-                rawDrawable.setBounds(0, 0, px, px)
-                rawDrawable.draw(Canvas(tmp))
-                markBitmap = tmp
-            }
-
-            if (!bgDrawn) {
-                val edge = markBitmap?.let { sampleOpaqueEdgeColor(it) }
-                if (edge != null) {
-                    // Seamless edge-matched Apple TV tile (eliminates any visible square box!)
-                    val cBot = blendRgb(edge, android.graphics.Color.BLACK, 0.18f)
-                    paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), edge, cBot, android.graphics.Shader.TileMode.CLAMP)
-                    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                    paint.shader = null
-                    bgLuminance = colorLuminance(edge)
-                } else {
-                    // Transparent mark -> vibrant brand gradient from its dominant color!
-                    val accent = markBitmap?.let { sampleVibrantAccent(it) } ?: 0xFF2563EB.toInt()
-                    val cTop = blendRgb(accent, android.graphics.Color.WHITE, 0.10f)
-                    val cBot = blendRgb(accent, 0xFF0A0E17.toInt(), 0.48f)
-                    paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), cTop, cBot, android.graphics.Shader.TileMode.CLAMP)
-                    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                    paint.shader = null
-                    bgLuminance = colorLuminance(cTop)
-                }
-            }
-
-            // Subtle Apple tvOS top glass sheen
-            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h * 0.48f, android.graphics.Color.argb(38, 255, 255, 255), android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP)
+            val topCol = blendRgb(domColor, android.graphics.Color.WHITE, 0.18f)
+            val botCol = blendRgb(domColor, android.graphics.Color.BLACK, 0.35f)
+            paint.shader = android.graphics.LinearGradient(
+                0f, 0f, w * 0.4f, h.toFloat(),
+                topCol, botCol,
+                android.graphics.Shader.TileMode.CLAMP,
+            )
             c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
             paint.shader = null
 
-            // Draw optically centered [Pure Floating Mark] + [Bold Apple tvOS Wordmark]
-            val ink = if (bgLuminance > 0.62f) 0xFF141822.toInt() else android.graphics.Color.WHITE
-            val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = NativeTypography.bold
-                color = ink
-                textAlign = android.graphics.Paint.Align.LEFT
-                if (bgLuminance <= 0.62f) setShadowLayer(8f, 0f, 3f, 0x55000000)
-            }
-            val mark = markBitmap
+            // 3. Draw centered pure floating mark (exact glassos-tv Views.kt h * 0.56f proportion — ZERO nested box)
             if (mark != null && !mark.isRecycled) {
                 val aspect = mark.width.toFloat() / mark.height.coerceAtLeast(1).toFloat()
-                if (aspect > 1.45f) {
-                    val maxW = w * 0.72f; val maxH = h * 0.56f
-                    val dw = minOf(maxW, maxH * aspect); val dh = dw / aspect
-                    c.drawBitmap(mark, null, android.graphics.RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f), paint)
+                val drawH: Float
+                val drawW: Float
+                if (aspect > 1.35f) {
+                    val maxW = w * 0.70f; val maxH = h * 0.58f
+                    drawW = minOf(maxW, maxH * aspect)
+                    drawH = drawW / aspect
                 } else {
-                    val iconSize = h * 0.52f
-                    val gap = 24f
-                    val maxTotalW = w - 76f
-                    var ts = 54f
-                    textPaint.textSize = ts
-                    while (ts > 34f && (iconSize + gap + textPaint.measureText(cleanTitle)) > maxTotalW) {
-                        ts -= 2f
-                        textPaint.textSize = ts
-                    }
-                    val shown = if (iconSize + gap + textPaint.measureText(cleanTitle) > maxTotalW) cleanTitle.take(12) + "…" else cleanTitle
-                    val totalW = iconSize + gap + textPaint.measureText(shown)
-                    val startX = (w - totalW) / 2f
-                    val iconY = (h - iconSize) / 2f
-                    // Draw floating mark directly — ZERO rounded-square box around it!
-                    c.drawBitmap(mark, null, android.graphics.RectF(startX, iconY, startX + iconSize, iconY + iconSize), paint)
-                    val fm = textPaint.fontMetrics
-                    val baseY = h / 2f - (fm.ascent + fm.descent) / 2f
-                    c.drawText(shown, startX + iconSize + gap, baseY, textPaint)
+                    drawH = h * 0.58f
+                    drawW = drawH * aspect
                 }
+                val left = (w - drawW) / 2f
+                val top = (h - drawH) / 2f
+                c.drawBitmap(mark, null, android.graphics.RectF(left, top, left + drawW, top + drawH), paint)
             }
+
+            // 4. Exact glassos-tv Views.kt soft diagonal specular glare band
+            paint.shader = android.graphics.LinearGradient(
+                -w * 0.15f, -h * 0.2f, w * 0.65f, h * 0.9f,
+                intArrayOf(0, android.graphics.Color.argb(34, 255, 255, 255), 0),
+                floatArrayOf(0f, 0.5f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            paint.shader = null
             out
         } catch (_: Throwable) { null }
+    }
+
+    /** Exact port of AbhishekKaisar/glassos-tv AppRepo.dominant(b: Bitmap). */
+    private fun glassOsDominant(b: Bitmap): Int {
+        val small = Bitmap.createScaledBitmap(b, 24, 24, true)
+        var r = 0L; var g = 0L; var bl = 0L; var n = 0L
+        var r2 = 0L; var g2 = 0L; var b2 = 0L; var n2 = 0L
+        val hsv = FloatArray(3)
+        for (y in 0 until 24) for (x in 0 until 24) {
+            val c = small.getPixel(x, y)
+            if (android.graphics.Color.alpha(c) < 200) continue
+            android.graphics.Color.colorToHSV(c, hsv)
+            r2 += android.graphics.Color.red(c); g2 += android.graphics.Color.green(c); b2 += android.graphics.Color.blue(c); n2++
+            if (hsv[1] < 0.25f || hsv[2] < 0.15f) continue
+            r += android.graphics.Color.red(c); g += android.graphics.Color.green(c); bl += android.graphics.Color.blue(c); n++
+        }
+        if (small !== b) small.recycle()
+        if (n < 8) { r = r2; g = g2; bl = b2; n = n2 }
+        if (n == 0L) return 0xFF2A3350.toInt()
+        val c = android.graphics.Color.rgb((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
+        android.graphics.Color.colorToHSV(c, hsv)
+        hsv[2] = hsv[2].coerceIn(0.28f, 0.62f)
+        return android.graphics.Color.HSVToColor(hsv)
+    }
+
+    /**
+     * Flood-fills away any uniform opaque square background touching the outer border (e.g. Nuvio's black square)
+     * so EVERY app icon becomes a clean floating transparent glyph with ZERO "icon inside an icon".
+     */
+    private fun stripUniformOuterBox(src: Bitmap): Bitmap {
+        val w = src.width; val h = src.height
+        if (w < 16 || h < 16) return src
+        val edge = sampleOpaqueEdgeColor(src) ?: return src
+        val er = android.graphics.Color.red(edge)
+        val eg = android.graphics.Color.green(edge)
+        val eb = android.graphics.Color.blue(edge)
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val visited = BooleanArray(w * h)
+        val queue = IntArray(w * h)
+        var head = 0; var tail = 0
+        fun matchesBg(col: Int): Boolean {
+            val a = android.graphics.Color.alpha(col)
+            if (a < 25) return true
+            return kotlin.math.abs(android.graphics.Color.red(col) - er) <= 34 &&
+                kotlin.math.abs(android.graphics.Color.green(col) - eg) <= 34 &&
+                kotlin.math.abs(android.graphics.Color.blue(col) - eb) <= 34
+        }
+        fun enqueue(idx: Int) {
+            if (!visited[idx] && matchesBg(px[idx])) {
+                visited[idx] = true
+                queue[tail++] = idx
+            }
+        }
+        for (x in 0 until w) { enqueue(x); enqueue((h - 1) * w + x) }
+        for (y in 0 until h) { enqueue(y * w); enqueue(y * w + (w - 1)) }
+        while (head < tail) {
+            val cur = queue[head++]
+            px[cur] = 0
+            val cx = cur % w; val cy = cur / w
+            if (cx > 0) enqueue(cur - 1)
+            if (cx + 1 < w) enqueue(cur + 1)
+            if (cy > 0) enqueue(cur - w)
+            if (cy + 1 < h) enqueue(cur + w)
+        }
+        // Only apply stripped result if meaningful foreground artwork remains (>= 6% of pixels)
+        val remaining = px.count { android.graphics.Color.alpha(it) > 80 }
+        if (remaining < (w * h * 0.06f).toInt()) return src
+        val clean = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        clean.setPixels(px, 0, w, 0, 0, w, h)
+        return clean
     }
 
     @android.annotation.TargetApi(26)
