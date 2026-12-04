@@ -282,6 +282,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             s.bindBackdrop(overlayBackdropProvider, movingBackdropProvider) { bgVideo }
             settingsScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
+            settingsScreen.liveVideoProvider = { bgVideo }
             storeScreen.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
             v.requestFocus()
             probe = FrameLatencyProbe.attachIfRequested(this, "native")

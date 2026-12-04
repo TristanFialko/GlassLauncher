@@ -41,12 +41,12 @@ class ProfileSwitcherView(
     private val glassCard = LiquidGlassView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(42, 14, 18, 28)
-        blurAmount = .18f
-        saturation = 128f
-        displacementScale = 24f
-        bevelWidth = 26f
-        refractionHeight = 56f
+        glassTint = Color.argb(12, 245, 250, 255)
+        blurAmount = .028f
+        saturation = 138f
+        displacementScale = 38f
+        bevelWidth = 30f
+        refractionHeight = 72f
         enableCompatibleRefraction()
         enableDynamicBackground = false
         enableOptimizedCapture = true
@@ -420,16 +420,16 @@ class ProfileSwitcherView(
         val p = openAmt.coerceIn(0f, 1f)
         canvas.save(); canvas.scale(scale, scale)
 
-        // Subtle scrim behind the floating Liquid Glass card (NOT fullscreen opaque blur)
-        fill.color = Color.argb((96 * p).toInt(), 4, 8, 16)
+        // Crystal-clear QWEA0 Liquid Glass card with luminous specular rim
+        fill.color = Color.argb((34 * p).toInt(), 4, 8, 16)
         canvas.drawRect(0f, 0f, NativeHomeView.W, NativeHomeView.H, fill)
 
         val rect = computePanelRect()
         panel.set(rect)
-        fill.color = Color.argb((120 * p).toInt(), 12, 16, 26)
+        fill.color = Color.argb((24 * p).toInt(), 14, 20, 34)
         canvas.drawRoundRect(panel, 52f, 52f, fill)
-        stroke.strokeWidth = 1.6f
-        stroke.color = Color.argb((115 * p).toInt(), 255, 255, 255)
+        stroke.strokeWidth = 2.0f
+        stroke.color = Color.argb((178 * p).toInt(), 255, 255, 255)
         canvas.drawRoundRect(panel, 52f, 52f, stroke)
 
         if (avatarPickerOpen) drawAvatarPicker(canvas, p) else drawProfiles(canvas, p)

@@ -65,6 +65,66 @@ class TvOsSettingsView(
     private val aerialPreviewDebounce = Runnable {
         aerialPreviewId?.let { id -> onAction("Wallpaper", "Preview:$id") }
     }
+    var liveVideoProvider: (() -> android.view.TextureView?)? = null
+    private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(96)
+    private val thumbLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val thumbPool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var liveCardFrame: android.graphics.Bitmap? = null
+    private val liveCardTick = object : Runnable {
+        override fun run() {
+            if (!aerialPreview || visibility != View.VISIBLE) return
+            val tv = liveVideoProvider?.invoke()
+            if (tv != null && tv.isAvailable && tv.visibility == View.VISIBLE) {
+                try {
+                    val bmp = tv.getBitmap(384, 216)
+                    if (bmp != null) {
+                        liveCardFrame?.recycle()
+                        liveCardFrame = bmp
+                        invalidate()
+                    }
+                } catch (_: Throwable) {}
+            }
+            postDelayed(this, 66L) // ~15fps smooth live video preview inside the focused card
+        }
+    }
+
+    private fun requestThemeThumb(item: AerialCatalog.Background) {
+        val url = item.videoUrl ?: return
+        if (thumbCache.get(item.id) != null || !thumbLoading.add(item.id)) return
+        thumbPool.execute {
+            var bmp: android.graphics.Bitmap? = null
+            val dir = java.io.File(context.cacheDir, "theme_thumbs").apply { mkdirs() }
+            val file = java.io.File(dir, "${item.id}.jpg")
+            try {
+                if (file.exists() && file.length() > 1024L) {
+                    bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+                }
+                if (bmp == null) {
+                    val mmr = android.media.MediaMetadataRetriever()
+                    try {
+                        mmr.setDataSource(url, emptyMap())
+                        val raw = mmr.getFrameAtTime(2_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?: mmr.getFrameAtTime(0L)
+                        if (raw != null) {
+                            bmp = android.graphics.Bitmap.createScaledBitmap(raw, 384, 216, true)
+                            if (bmp !== raw) raw.recycle()
+                            try { file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) } } catch (_: Throwable) {}
+                        }
+                    } finally {
+                        try { mmr.release() } catch (_: Throwable) {}
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                thumbLoading.remove(item.id)
+            }
+            if (bmp != null) {
+                thumbCache.put(item.id, bmp)
+                post { invalidate() }
+            }
+        }
+    }
     private val cardLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = NativeTypography.semibold; textSize = 21f; textAlign = Paint.Align.CENTER
     }
@@ -199,6 +259,8 @@ class TvOsSettingsView(
         aerialFocusInCats = false
         aerialPreviewId = catItems.getOrNull(aerialIndex)?.id
         aerialPreview = true
+        removeCallbacks(liveCardTick)
+        postDelayed(liveCardTick, 120L)
         invalidate()
     }
 
@@ -581,37 +643,60 @@ class TvOsSettingsView(
             canvas.save()
             if (focused) canvas.scale(1.055f, 1.055f, x + cardW / 2f, y + cardH / 2f)
             rect.set(x, y, x + cardW, y + cardH)
-            val colors = item.themeColors ?: categoryGradientColors(item.category, idx)
-            fill.alpha = 255
-            fill.shader = android.graphics.LinearGradient(
-                x, y, x + cardW, y + cardH, colors, null, android.graphics.Shader.TileMode.CLAMP,
-            )
-            canvas.drawRoundRect(rect, 24f, 24f, fill)
-            fill.shader = null
-            // Rich PlayStation wave ribbon preview inside PlayStation Theme cards
-            if (item.id.startsWith("ps_")) {
-                canvas.save()
-                val clipPath = android.graphics.Path().apply { addRoundRect(rect, 24f, 24f, android.graphics.Path.Direction.CW) }
-                canvas.clipPath(clipPath)
-                fill.color = Color.argb(48, 255, 255, 255)
-                canvas.drawOval(x - 60f, y + cardH * 0.36f, x + cardW + 80f, y + cardH * 1.25f, fill)
-                fill.color = Color.argb(34, 255, 255, 255)
-                canvas.drawOval(x + 40f, y - cardH * 0.45f, x + cardW + 120f, y + cardH * 0.65f, fill)
-                canvas.restore()
+            val clipPath = android.graphics.Path().apply { addRoundRect(rect, 24f, 24f, android.graphics.Path.Direction.CW) }
+
+            // Request exact real video frame thumbnail for every card
+            requestThemeThumb(item)
+            val cardBmp = if (focused && liveCardFrame != null && !liveCardFrame!!.isRecycled) {
+                liveCardFrame
+            } else {
+                thumbCache.get(item.id)
             }
-            // Subtle specular top glass sheen
-            fill.color = if (focused) Color.argb(42, 255, 255, 255) else Color.argb(20, 255, 255, 255)
-            canvas.drawRoundRect(rect, 24f, 24f, fill)
-            fill.alpha = 255
 
-            // Badge for PlayStation Theme or H.264 / Live
-            val badge = if (item.id.startsWith("ps_")) "PLAYSTATION THEME" else item.category.uppercase()
-            cardLabel.color = Color.argb(215, 255, 255, 255)
+            if (cardBmp != null && !cardBmp.isRecycled) {
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(cardBmp, null, rect, thumbPaint)
+                // Apply the exact same PlayStation color grade as the live background so preview is 100% accurate
+                if (item.id.startsWith("ps") && item.themeColors != null) {
+                    fill.alpha = 92
+                    fill.shader = android.graphics.LinearGradient(x, y, x + cardW, y + cardH, item.themeColors, null, android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRect(rect, fill)
+                    fill.shader = null
+                    fill.alpha = 255
+                }
+                // Subtle bottom readability scrim for badge
+                fill.shader = android.graphics.LinearGradient(x, y + cardH * 0.55f, x, y + cardH, Color.TRANSPARENT, Color.argb(150, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRect(rect, fill)
+                fill.shader = null
+                canvas.restore()
+            } else {
+                val colors = item.themeColors ?: categoryGradientColors(item.category, idx)
+                fill.alpha = 255
+                fill.shader = android.graphics.LinearGradient(
+                    x, y, x + cardW, y + cardH, colors, null, android.graphics.Shader.TileMode.CLAMP,
+                )
+                canvas.drawRoundRect(rect, 24f, 24f, fill)
+                fill.shader = null
+            }
+
+            // Live pill badge on the focused card when playing live video inside the card
+            if (focused && liveCardFrame != null) {
+                fill.color = Color.argb(215, 22, 198, 92)
+                canvas.drawCircle(x + 24f, y + 24f, 5.5f, fill)
+                cardLabel.color = Color.WHITE; cardLabel.textSize = 13f; cardLabel.textAlign = Paint.Align.LEFT
+                canvas.drawText("LIVE PREVIEW", x + 36f, y + 29f, cardLabel)
+                cardLabel.textAlign = Paint.Align.CENTER
+            }
+
+            // Badge for category
+            val badge = if (item.id.startsWith("ps")) "PLAYSTATION THEME" else item.category.uppercase()
+            cardLabel.color = Color.argb(225, 255, 255, 255)
             cardLabel.textSize = 15f
-            canvas.drawText(badge, x + cardW / 2f, y + cardH - 22f, cardLabel)
+            canvas.drawText(badge, x + cardW / 2f, y + cardH - 18f, cardLabel)
 
-            stroke.strokeWidth = if (focused) 3.6f else 1.4f
-            stroke.color = if (focused) Color.WHITE else Color.argb(90, 255, 255, 255)
+            stroke.strokeWidth = if (focused) 3.8f else 1.4f
+            stroke.color = if (focused) Color.WHITE else Color.argb(100, 255, 255, 255)
             canvas.drawRoundRect(rect, 24f, 24f, stroke)
             canvas.restore()
 

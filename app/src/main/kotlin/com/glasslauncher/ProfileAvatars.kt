@@ -28,12 +28,12 @@ object ProfileAvatars {
     )
 
     val CATEGORIES = arrayOf(
-        "Heroes & Sci-Fi",
+        "Superheroes",
         "Gaming",
         "PlayStation",
         "Nintendo",
-        "Xbox & PC",
         "Anime",
+        "Pokémon",
         "Movies & TV",
         "Animated",
     )
