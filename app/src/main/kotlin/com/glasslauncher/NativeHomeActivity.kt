@@ -71,9 +71,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     @Volatile private var activeVideoThemeId: String? = null
     @Volatile private var liveVideoReadyId: String? = null
     @Volatile private var firstFrameRendered = false
+    @Volatile private var surfaceFramesSinceFirstFrame = 0
     private var themeMediaCache: androidx.media3.datasource.cache.SimpleCache? = null
     private var themeCacheFactory: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
-    private val themePrefetchExec: ExecutorService = Executors.newFixedThreadPool(2)
+    private val themePrefetchExec: ExecutorService = Executors.newFixedThreadPool(4)
     private val prefetchedThemeUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var videoGeneration = 0
     private var idleVideoOverride = false
@@ -229,7 +230,18 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
                         stopAerialVideo(); videoSurface?.release(); videoSurface = null; return true
                     }
-                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+                    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {
+                        if (firstFrameRendered) {
+                            val curId = mediaPlayer?.currentMediaItem?.mediaId
+                            if (curId != null && curId == activeVideoThemeId) {
+                                surfaceFramesSinceFirstFrame++
+                                if (surfaceFramesSinceFirstFrame >= 2 && liveVideoReadyId != curId) {
+                                    liveVideoReadyId = curId
+                                    settingsView?.notifyLiveFrameReady(curId)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             videoView = bgVideo
@@ -1197,11 +1209,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             .also { themeCacheFactory = it }
     }
 
-    /** Warms the opening ~512 KB of visible grid theme streams into SimpleCache so hovering them plays instantly. */
+    /** Warms the opening ~1.5 MB of all 9 visible grid theme streams into SimpleCache so hovering them plays instantly. */
     private fun prefetchThemeVideos(urls: List<String>) {
         if (themePrefetchExec.isShutdown) return
         val factory = try { ensureThemeCacheFactory() } catch (_: Throwable) { return }
-        for (url in urls.take(6)) {
+        for (url in urls.take(9)) {
             if (!url.startsWith("http") || !prefetchedThemeUrls.add(url)) continue
             themePrefetchExec.execute {
                 try {
@@ -1209,7 +1221,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     val spec = androidx.media3.datasource.DataSpec.Builder()
                         .setUri(android.net.Uri.parse(url))
                         .setPosition(0L)
-                        .setLength(512L * 1024L)
+                        .setLength(1536L * 1024L)
                         .build()
                     androidx.media3.datasource.cache.CacheWriter(ds, spec, null, null).cache()
                 } catch (_: Throwable) {
@@ -1223,6 +1235,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         currentVideoUrl = url
         activeVideoThemeId = themeId
         firstFrameRendered = false
+        surfaceFramesSinceFirstFrame = 0
         liveVideoReadyId = null
         val surf = videoSurface ?: return
         val generation = ++videoGeneration
@@ -1254,7 +1267,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 existing
             } else {
                 val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(6_000, 20_000, 100, 400)
+                    .setBufferDurationsMs(4_000, 16_000, 50, 200)
                     .build()
                 val mediaSourceFactory = try {
                     androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ensureThemeCacheFactory())
@@ -1272,6 +1285,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                                 if (mediaPlayer === this@apply) {
                                     firstFrameRendered = false
+                                    surfaceFramesSinceFirstFrame = 0
                                     liveVideoReadyId = null
                                 }
                             }
@@ -1280,7 +1294,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                                     val renderedId = currentMediaItem?.mediaId
                                     if (renderedId != null && renderedId == activeVideoThemeId) {
                                         firstFrameRendered = true
-                                        liveVideoReadyId = renderedId
+                                        surfaceFramesSinceFirstFrame = 0
                                         view?.setVideoActive(true)
                                     }
                                 }

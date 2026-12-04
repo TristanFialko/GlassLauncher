@@ -162,12 +162,35 @@ class TvOsSettingsView(
         return null
     }
 
+    /** Called immediately on the exact frame TextureView latches 2+ real GPU frames for [id]. */
+    fun notifyLiveFrameReady(id: String) {
+        if (!aerialPreview || visibility != View.VISIBLE || id != aerialPreviewId) return
+        val tv = liveVideoProvider?.invoke() ?: return
+        if (!tv.isAvailable || tv.visibility != View.VISIBLE) return
+        try {
+            val bmp = tv.getBitmap(384, 216)
+            if (bmp != null) {
+                liveCardFrame?.recycle()
+                liveCardFrame = bmp
+                liveCardFrameId = id
+                invalidate()
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun prefetchVisibleThemes() {
         val cat = AerialCatalog.CATEGORIES.getOrNull(aerialCatIndex) ?: return
         val items = AerialCatalog.byCategory(cat)
         val start = aerialScrollRow * AERIAL_COLS
         val end = minOf(items.size, start + AERIAL_COLS * AERIAL_ROWS)
-        val urls = (start until end).mapNotNull { items[it].videoUrl }.distinct()
+        // Prioritize immediate D-pad neighbors of aerialIndex first, then remaining visible cards
+        val orderedIdx = LinkedHashSet<Int>()
+        for (delta in intArrayOf(1, -1, AERIAL_COLS, -AERIAL_COLS)) {
+            val n = aerialIndex + delta
+            if (n in start until end) orderedIdx.add(n)
+        }
+        for (i in start until end) orderedIdx.add(i)
+        val urls = orderedIdx.mapNotNull { items.getOrNull(it)?.videoUrl }.distinct()
         if (urls.isNotEmpty()) onPrefetchThemes?.invoke(urls)
     }
     private val cardLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -333,12 +356,15 @@ class TvOsSettingsView(
         val item = catItems.getOrNull(aerialIndex) ?: return
         if (aerialPreviewId != item.id) {
             aerialPreviewId = item.id
-            // Clear stale frame ID immediately so the newly focused card NEVER shows the previous video's frame.
+            // Immediately drop any previous card's live bitmap so the newly focused card NEVER shows a stale frame.
             liveCardFrameId = null
+            liveCardFrame?.recycle()
+            liveCardFrame = null
         }
         prefetchVisibleThemes()
         removeCallbacks(aerialPreviewDebounce)
-        postDelayed(aerialPreviewDebounce, if (item.videoUrl == null) 0L else 45L)
+        // 0ms immediate switch — no artificial debounce delay!
+        onAction("Wallpaper", "Preview:${item.id}")
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
