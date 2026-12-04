@@ -786,6 +786,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         }
         if (zone == 0) {
             trendingMode = false
+            cfg.rows.getOrNull(vpos)?.cards?.getOrNull(col[vpos])?.let { c ->
+                onFocusAppChanged?.invoke(c.id, c.name)
+            }
             focusSpring = spring(focusSpring, focusValue, focusAmt, 1f, setFocus, 320f, .76f)
             aShine = anim(aShine, 0f, 1f, GlassMotion.dur(520), null, setShine)
             if (dx != 0 || dy != 0) {
@@ -926,6 +929,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroTitle: String? = null
     private var heroSub: String? = null
     private var heroTrailerActive = false
+    private var heroStreamingFocused = true
+    var onFocusAppChanged: ((String, String) -> Unit)? = null
     private var aerialPreviewMode = false
     private var psThemeColors: IntArray? = null
     private var psThemeShader: LinearGradient? = null
@@ -971,6 +976,12 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         idleClockOverlay?.invoke(idleClock, dark, alpha)
     }
 
+    fun setHeroStreamingFocused(on: Boolean) {
+        if (heroStreamingFocused == on) return
+        heroStreamingFocused = on
+        invalidate()
+    }
+
     fun setHeroSlide(title: String?, subtitle: String?, bmp: Bitmap?) = setHeroSlide(title, subtitle, null, bmp, null)
 
     fun setHeroSlide(title: String?, subtitle: String?, poster: Bitmap?, backdrop: Bitmap?, logo: Bitmap? = null) {
@@ -989,7 +1000,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             c.drawOval(-240f, H * .34f, W + 240f, H * 1.15f, pFill)
             return
         }
-        if (!idleMode && !aerialPreviewMode) {
+        if (!idleMode && !aerialPreviewMode && heroStreamingFocused) {
             val hb = heroBackdrop
             if (hb != null && !hb.isRecycled) {
                 r.set(0f, 0f, W, H)

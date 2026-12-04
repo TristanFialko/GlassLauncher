@@ -200,7 +200,15 @@ class AppDiscovery(private val ctx: Context) {
                 }
                 val left = (w - drawW) / 2f
                 val top = (h - drawH) / 2f
-                c.drawBitmap(mark, null, android.graphics.RectF(left, top, left + drawW, top + drawH), paint)
+                val lightTile = GlassMotion.iconStyle == "light"
+                if (lightTile && isMostlyWhiteMark(mark)) {
+                    val darkTintPaint = android.graphics.Paint(paint).apply {
+                        colorFilter = android.graphics.PorterDuffColorFilter(0xFF1A202E.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
+                    }
+                    c.drawBitmap(mark, null, android.graphics.RectF(left, top, left + drawW, top + drawH), darkTintPaint)
+                } else {
+                    c.drawBitmap(mark, null, android.graphics.RectF(left, top, left + drawW, top + drawH), paint)
+                }
             }
 
             // 4. Exact glassos-tv Views.kt soft diagonal specular glare band
@@ -214,6 +222,25 @@ class AppDiscovery(private val ctx: Context) {
             paint.shader = null
             out
         } catch (_: Throwable) { null }
+    }
+
+    private fun isMostlyWhiteMark(bm: Bitmap): Boolean {
+        val sx = maxOf(1, bm.width / 12); val sy = maxOf(1, bm.height / 12)
+        var lumSum = 0.0; var count = 0
+        var y = 0
+        while (y < bm.height) {
+            var x = 0
+            while (x < bm.width) {
+                val px = bm.getPixel(x, y)
+                if (android.graphics.Color.alpha(px) > 160) {
+                    lumSum += colorLuminance(px)
+                    count++
+                }
+                x += sx
+            }
+            y += sy
+        }
+        return count > 0 && (lumSum / count) > 0.84
     }
 
     /** Exact port of AbhishekKaisar/glassos-tv AppRepo.dominant(b: Bitmap). */

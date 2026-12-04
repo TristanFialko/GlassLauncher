@@ -185,10 +185,10 @@ class GlassStoreView(
         isFocusableInTouchMode = true
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(122, 10, 14, 24)
-        blurAmount = .18f; saturation = 118f; displacementScale = 16f
-        bevelWidth = 20f; refractionHeight = 36f
-        enableCompatibleRefraction()
+        glassTint = Color.argb(14, 245, 250, 255)
+        blurAmount = .032f; saturation = 136f; displacementScale = 36f
+        bevelWidth = 28f; refractionHeight = 68f
+        enableCompatibleRefraction(classicAberration = .36f, modernDispersion = .20f)
         enableDynamicBackground = false
         downsampleScale = recommendedGlassDownsample()
         globalDownsampleFactor = .25f

@@ -29,7 +29,7 @@ internal object TmdbHero {
 
     private const val ITUNES_TOP_MOVIES = "https://itunes.apple.com/us/rss/topmovies/limit=10/json"
     private const val DEFAULT_UTSK = "6e3013c6d6fae3c2::::::235656c069bb0efb"
-    private const val MAX_TITLES = 8
+    private const val MAX_TITLES = 22
 
     fun fetchTrending(apiKey: String): List<Slide> {
         val out = mutableListOf<Slide>()
@@ -81,43 +81,50 @@ internal object TmdbHero {
         return try {
             val shelves = JSONObject(text).getJSONObject("data").getJSONObject("canvas").getJSONArray("shelves")
             val slides = ArrayList<Slide>()
-            for (s in 0 until shelves.length()) {
-                val shelf = shelves.getJSONObject(s)
-                if (!shelf.optString("displayType").startsWith("epicStage")) continue
-                val arr = shelf.optJSONArray("items") ?: continue
-                for (i in 0 until arr.length()) {
+            val seenIds = HashSet<String>()
+            // Pull across epicStage first, then recent movies/series shelves so we rotate through 20+ recent titles!
+            for (pass in 0..1) {
+                for (s in 0 until shelves.length()) {
                     if (slides.size >= MAX_TITLES) break
-                    val o = arr.getJSONObject(i)
-                    val type = o.optString("type")
-                    if (type != "Show" && type != "Movie") continue
-                    val imgs = o.optJSONObject("images") ?: continue
-                    val bg = imgs.optJSONObject("shelfImageBackground") ?: imgs.optJSONObject("coverArt16X9") ?: continue
-                    val artUrl = fillTemplate(bg.optString("url"), 1920, 1080, "sr", "jpg")
-                    if (!artUrl.startsWith("https://")) continue
-                    val bgBytes = requestBytes(artUrl, 16 * 1024 * 1024) ?: continue
-                    val decoded = BitmapFactory.decodeByteArray(bgBytes, 0, bgBytes.size) ?: continue
-                    val wide = NativeArt.cover(decoded, 1280, 720)
-                    val backdrop = wide.copy(Bitmap.Config.RGB_565, false)
-                    wide.recycle()
-                    if (decoded !== backdrop) decoded.recycle()
+                    val shelf = shelves.getJSONObject(s)
+                    val isEpic = shelf.optString("displayType").startsWith("epicStage")
+                    if ((pass == 0 && !isEpic) || (pass == 1 && isEpic)) continue
+                    val arr = shelf.optJSONArray("items") ?: continue
+                    for (i in 0 until arr.length()) {
+                        if (slides.size >= MAX_TITLES) break
+                        val o = arr.getJSONObject(i)
+                        val type = o.optString("type")
+                        if (type != "Show" && type != "Movie") continue
+                        val itemId = o.optString("id")
+                        if (itemId.isEmpty() || !seenIds.add(itemId)) continue
+                        val imgs = o.optJSONObject("images") ?: continue
+                        val bg = imgs.optJSONObject("shelfImageBackground") ?: imgs.optJSONObject("coverArt16X9") ?: continue
+                        val artUrl = fillTemplate(bg.optString("url"), 1920, 1080, "sr", "jpg")
+                        if (!artUrl.startsWith("https://")) continue
+                        val bgBytes = requestBytes(artUrl, 16 * 1024 * 1024) ?: continue
+                        val decoded = BitmapFactory.decodeByteArray(bgBytes, 0, bgBytes.size) ?: continue
+                        val wide = NativeArt.cover(decoded, 1280, 720)
+                        val backdrop = wide.copy(Bitmap.Config.RGB_565, false)
+                        wide.recycle()
+                        if (decoded !== backdrop) decoded.recycle()
 
-                    val logoUrl = imgs.optJSONObject("contentLogo")?.let { l ->
-                        val lw = l.optInt("width", 0); val lh = l.optInt("height", 0)
-                        if (lw <= 0 || lh <= 0) null else {
-                            val w = 720
-                            fillTemplate(l.optString("url"), w, (w.toLong() * lh / lw).toInt().coerceAtLeast(1), "", "png")
+                        val logoUrl = imgs.optJSONObject("contentLogo")?.let { l ->
+                            val lw = l.optInt("width", 0); val lh = l.optInt("height", 0)
+                            if (lw <= 0 || lh <= 0) null else {
+                                val w = 720
+                                fillTemplate(l.optString("url"), w, (w.toLong() * lh / lw).toInt().coerceAtLeast(1), "", "png")
+                            }
                         }
-                    }
-                    val logoBmp = logoUrl?.let { u ->
-                        requestBytes(u, 6 * 1024 * 1024)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }
-                    }?.let { scaleLogo(it, 480, 152) }
+                        val logoBmp = logoUrl?.let { u ->
+                            requestBytes(u, 6 * 1024 * 1024)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size) }
+                        }?.let { scaleLogo(it, 480, 152) }
 
-                    val title = o.optString("title").trim()
-                    val subtitle = o.optString("explainabilityLine").takeIf { it.isNotBlank() && it != "null" }
-                        ?: if (type == "Movie") "Apple TV+ · Film" else "Apple TV+ · Series"
-                    slides.add(Slide(title, subtitle, backdrop, backdrop, null, logoBmp))
+                        val title = o.optString("title").trim()
+                        val subtitle = o.optString("explainabilityLine").takeIf { it.isNotBlank() && it != "null" }
+                            ?: if (type == "Movie") "Recent Release · Film" else "Trending · Series"
+                        slides.add(Slide(title, subtitle, backdrop, backdrop, null, logoBmp))
+                    }
                 }
-                if (slides.isNotEmpty()) break
             }
             slides
         } catch (_: Throwable) { emptyList() }

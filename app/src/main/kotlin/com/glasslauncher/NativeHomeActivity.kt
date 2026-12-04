@@ -65,6 +65,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var heroSlides: List<TmdbHero.Slide> = emptyList()
     private var heroSlideIndex = 0
     private var heroGeneration = 0
+    @Volatile private var heroStreamingFocused = true
     private val heroPreviewRunnable = Runnable { startHeroTrailerPreview() }
     private val heroAdvanceRunnable = Runnable { advanceHeroSlide() }
     private var currentVideoUrl: String? = null
@@ -289,6 +290,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             glassSurfaces = glassSurfaceLayer
             glassSurfaceLayer.applyGlassIntensity(GlassMotion.glassIntensity)
             v.glassSurfaceSync = { glassSurfaceLayer.sync() }
+            v.onFocusAppChanged = { pkg, label ->
+                val isStream = isStreamingApp(pkg, label)
+                if (heroStreamingFocused != isStream) {
+                    heroStreamingFocused = isStream
+                    v.setHeroStreamingFocused(isStream)
+                    syncBackdropLayerVisibility()
+                }
+            }
             // Wrap backdrop + Home glass + Home dock apps so overlays (Search, All Apps, Store, Profiles)
             // refract the real Home app cards underneath instead of cutting them off.
             val homeScene = android.widget.FrameLayout(this).apply {
@@ -438,7 +447,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         if (!dashboardLogoLoading.add(requestKey)) return
         try {
             dashboardLogoExecutor.execute {
-                val logo = apps?.dashboardLogoPng(label, darkBackground = true)?.let { NativeArt.decodeBytes(it, 256, 256) }
+                val logo = apps?.dashboardLogoPng(label, darkBackground = (GlassMotion.iconStyle != "light"))?.let { NativeArt.decodeBytes(it, 256, 256) }
                 val tvBanner = if (logo != null) apps?.buildAppleTvBanner(packageId, label, 512, 288, logo) else null
                 ui.post {
                     dashboardLogoLoading.remove(requestKey)
@@ -629,10 +638,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     private fun initSounds(cfg: NativeHomeConfig) {
         if (!cfg.soundEnabled) return
-        val sp = SoundPool.Builder().setMaxStreams(12)
+        val sp = SoundPool.Builder().setMaxStreams(16)
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             ).build()
@@ -937,10 +946,21 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
     }
 
-    /** Hides the live video TextureView while Widescreen Top Shelf Movie/Series Hero is active so hero backdrops & PNG logos are visible. */
+    private fun isStreamingApp(pkg: String, label: String): Boolean {
+        val s = "$pkg $label".lowercase(java.util.Locale.ROOT)
+        return listOf(
+            "netflix", "prime", "amazonvideo", "disney", "appletv", "atve", "hbo", "wbd.stream",
+            "hulu", "stremio", "cloudstream", "nuvio", "crunchyroll", "plex", "jellyfin", "emby",
+            "kodi", "youtube", "smarttube", "tubi", "pluto", "paramount", "peacock", "orpheon",
+            "tivimate", "televizo", "sparkle", "iptv", "mubi", "shudder", "viki", "hidive", "tv",
+        ).any { it in s } && !s.contains("settings") && !s.contains("vending") && !s.contains("playgames")
+    }
+
+    /** Hides the live video TextureView while Widescreen Top Shelf Movie/Series Hero is active on a focused streaming app. */
     private fun syncBackdropLayerVisibility() {
         val home = view ?: return
         val heroShowing = !home.idleMode && settingsView?.isAerialPreview() != true &&
+            heroStreamingFocused &&
             prefs?.getBoolean("glass.tmdbEnabled", true) == true && heroSlides.isNotEmpty()
         videoView?.alpha = if (heroShowing) 0f else 1f
     }

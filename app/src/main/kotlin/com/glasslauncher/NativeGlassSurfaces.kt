@@ -57,15 +57,15 @@ internal class NativeGlassSurfaces(
     private fun glassView() = LiquidGlassView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         material = GlassMaterial.CLEAR
-        glassTint = Color.argb(14, 247, 250, 255)
+        glassTint = Color.argb(12, 247, 250, 255)
         enableBackdropBlur = true
-        enableCompatibleRefraction(classicAberration = .34f, modernDispersion = .16f)
-        displacementScale = 28f
-        blurAmount = .08f
-        saturation = 118f
-        bevelWidth = 28f
-        refractionHeight = 62f
-        refractionFalloff = 1.4f
+        enableCompatibleRefraction(classicAberration = .38f, modernDispersion = .22f)
+        displacementScale = 42f
+        blurAmount = .024f
+        saturation = 134f
+        bevelWidth = 30f
+        refractionHeight = 76f
+        refractionFalloff = 1.35f
         adaptiveLensScale = true
         enablePressEffect = false
         enableSensorHighlight = false
@@ -119,12 +119,19 @@ internal class NativeGlassSurfaces(
 
     fun applyGlassIntensity(intensity: Float) {
         val t = intensity.coerceIn(0f, 1f)
+        val glassDark = GlassMotion.effectiveGlassDark(home.dark)
+        val reduced = GlassMotion.reduceTransparency
         for (surface in allSurfaces) {
-            surface.blurAmount = 0.01f + 0.16f * t
-            surface.displacementScale = 14f + 38f * t
-            surface.refractionHeight = 32f + 56f * t
-            surface.saturation = 108f + 42f * t
-            surface.glassTint = Color.argb((6 + 38 * t).toInt(), 245, 249, 255)
+            surface.blurAmount = if (reduced) 0.16f else (0.008f + 0.036f * t)
+            surface.displacementScale = if (reduced) 10f else (28f + 36f * t)
+            surface.refractionHeight = if (reduced) 20f else (56f + 52f * t)
+            surface.saturation = 124f + 26f * t
+            surface.glassTint = when {
+                reduced && glassDark -> Color.argb(195, 16, 20, 30)
+                reduced && !glassDark -> Color.argb(205, 244, 247, 252)
+                glassDark -> Color.argb((8 + 14 * t).toInt(), 245, 249, 255)
+                else -> Color.argb((26 + 30 * t).toInt(), 255, 255, 255)
+            }
             surface.invalidate()
         }
     }
