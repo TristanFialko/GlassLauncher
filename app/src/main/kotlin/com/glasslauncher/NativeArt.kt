@@ -19,6 +19,16 @@ import android.graphics.Shader
  * draw pass only blits bitmaps that already have their display size and rounded corners.
  */
 object NativeArt {
+    /** Cover-crops a source into a new bitmap without modifying the caller-owned source. */
+    @JvmStatic
+    fun cover(src: Bitmap, w: Int, h: Int): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val scale = maxOf(w.toFloat() / src.width, h.toFloat() / src.height)
+        val dw = src.width * scale; val dh = src.height * scale
+        Canvas(out).drawBitmap(src, null, RectF((w - dw) / 2f, (h - dh) / 2f, (w + dw) / 2f, (h + dh) / 2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
     /** Decodes an asset at the smallest power-of-two sample that stays >= the target, or null. [mutable] allows drawing into it. */
     @JvmStatic
     @JvmOverloads

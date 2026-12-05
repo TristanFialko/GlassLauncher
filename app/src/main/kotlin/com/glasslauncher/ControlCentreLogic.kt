@@ -16,6 +16,11 @@ object CcIcon {
     const val SETTINGS = 9
     const val DISPLAY = 10
     const val SEARCH = 11
+    const val POWER = 12
+    const val SLEEP = 13
+    const val CONTROLLER = 14
+    const val ACCESSIBILITY = 15
+    const val PROFILES = 16
 }
 
 /** What one tile shows. Strings are final: nothing is formatted while drawing. */
@@ -24,36 +29,36 @@ class CcTile(val value: String, val sub: String, val on: Boolean, val icon: Int,
 /** Result of a volume read: tile text plus the numbers the draw and the key handler need. */
 class CcVolume(val tile: CcTile, val pct: Int, val muted: Boolean, val fixed: Boolean, val cur: Int, val max: Int, val available: Boolean = true)
 
-/** Pure Control Centre rules (controlcentre.js): tile table, spatial navigation, texts. No Android types. */
+/** Pure Control Centre rules (tvOS 27 Liquid Glass layout): tile table, spatial navigation, texts. No Android types. */
 object CcLogic {
-    const val T_THEME = 0
+    const val T_POWER = 0
     const val T_WIFI = 1
-    const val T_BT = 2
+    const val T_THEME = 2
     const val T_VOL = 3
-    const val T_DEV = 4
-    const val T_SET = 5
-    const val T_SND = 6
-    const val T_DSP = 7
-    const val T_SRCH = 8
-    const val COUNT = 9
+    const val T_SLEEP = 4
+    const val T_CTRL = 5
+    const val T_ACCESS = 6
+    const val T_SRCH = 7
+    const val COUNT = 8
 
     const val DOT = "  \u00b7  "
 
-    val IDS = arrayOf("theme", "wifi", "bt", "vol", "dev", "set", "snd", "dsp", "srch")
-    val TITLES = arrayOf("Appearance", "Wi-Fi", "Bluetooth", "Volume", "This box", "Settings", "Sound", "Display", "Search")
+    val IDS = arrayOf("power", "wifi", "theme", "vol", "sleep", "ctrl", "access", "srch")
+    val TITLES = arrayOf("Power Off", "Wi-Fi", "Dark Mode", "Audio", "Sleep Timer", "Controller", "Accessibility", "Search")
 
-    /** Grid area per tile: row start, column start, row end, column end (1-based, end exclusive) as in SPEC. */
+    /** Grid area per tile: row start, column start, row end, column end (1-based, end exclusive). */
     val AREA = arrayOf(
-        intArrayOf(1, 1, 3, 3), intArrayOf(1, 3, 2, 5), intArrayOf(2, 3, 3, 5), intArrayOf(3, 1, 4, 5), intArrayOf(4, 1, 5, 5),
-        intArrayOf(5, 1, 6, 2), intArrayOf(5, 2, 6, 3), intArrayOf(5, 3, 6, 4), intArrayOf(5, 4, 6, 5),
+        intArrayOf(1, 1, 3, 3), intArrayOf(1, 3, 2, 5), intArrayOf(2, 3, 3, 5),
+        intArrayOf(3, 1, 4, 3), intArrayOf(3, 3, 4, 5),
+        intArrayOf(4, 1, 5, 2), intArrayOf(4, 2, 5, 3), intArrayOf(4, 3, 5, 4),
     )
-    val ROW_H = floatArrayOf(152f, 152f, 160f, 140f, 124f)
+    val ROW_H = floatArrayOf(136f, 136f, 126f, 126f)
     const val GAP = 20f
     const val COL_W = 166f
 
     fun colX(col0: Int): Float = col0 * (COL_W + GAP)
     fun rowY(row0: Int): Float { var y = 0f; for (r in 0 until row0) y += ROW_H[r] + GAP; return y }
-    fun tileX(i: Int): Float = colX(AREA[i][1] - 1)
+    fun tileX(i: Int): Float = if (i >= T_CTRL) 131f + colX(i - T_CTRL) else colX(AREA[i][1] - 1)
     fun tileY(i: Int): Float = rowY(AREA[i][0] - 1)
     fun tileW(i: Int): Float { val n = AREA[i][3] - AREA[i][1]; return n * COL_W + (n - 1) * GAP }
     fun tileH(i: Int): Float {

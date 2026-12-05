@@ -96,37 +96,35 @@ class ControlCentreLogicTest {
 
     // ---- grid + focus navigation ----
     @Test fun gridGeometry() {
-        assertEquals(352f, CcLogic.tileW(0), 0.01f)       // 2 columns
-        assertEquals(324f, CcLogic.tileH(0), 0.01f)       // 2 rows + gap
-        assertEquals(724f, CcLogic.tileW(3), 0.01f)       // full width
-        assertEquals(808f, CcLogic.rowY(4) + CcLogic.ROW_H[4], 0.01f)
+        assertEquals(352f, CcLogic.tileW(0), 0.01f)       // 2 columns (Power Off)
+        assertEquals(292f, CcLogic.tileH(0), 0.01f)       // 2 rows + gap
+        assertEquals(352f, CcLogic.tileW(3), 0.01f)       // 2 columns (Audio)
+        assertEquals(584f, CcLogic.rowY(3) + CcLogic.ROW_H[3], 0.01f)
         assertEquals(166f, CcLogic.tileW(5), 0.01f)
     }
     @Test fun navigationTable() {
         val L = CcLogic.LEFT; val U = CcLogic.UP; val R = CcLogic.RIGHT; val Dn = CcLogic.DOWN
         val n = CcLogic.NAV
-        assertEquals(CcLogic.T_WIFI, n[CcLogic.T_THEME][R])
-        assertEquals(CcLogic.T_VOL, n[CcLogic.T_THEME][Dn])
-        assertEquals(CcLogic.T_SET, n[CcLogic.T_THEME][L]); assertEquals(CcLogic.T_WIFI, n[CcLogic.T_THEME][U])   // G.spatial quirk: any centre on that side counts
-        assertEquals(CcLogic.T_BT, n[CcLogic.T_WIFI][Dn])
-        assertEquals(CcLogic.T_THEME, n[CcLogic.T_WIFI][L])
-        assertEquals(CcLogic.T_SRCH, n[CcLogic.T_WIFI][R]); assertEquals(-1, n[CcLogic.T_WIFI][U])   // quirk: Search sits right of the Wi-Fi centre
-        assertEquals(CcLogic.T_WIFI, n[CcLogic.T_BT][U])
-        assertEquals(CcLogic.T_VOL, n[CcLogic.T_BT][Dn])
-        assertEquals(CcLogic.T_DEV, n[CcLogic.T_VOL][Dn])
-        assertEquals(CcLogic.T_SND, n[CcLogic.T_DEV][Dn])      // Sound and Display tie on distance; the first in DOM order wins
+        assertEquals(CcLogic.T_WIFI, n[CcLogic.T_POWER][R])
+        assertEquals(CcLogic.T_VOL, n[CcLogic.T_POWER][Dn])
+        assertEquals(CcLogic.T_THEME, n[CcLogic.T_WIFI][Dn])
+        assertEquals(CcLogic.T_POWER, n[CcLogic.T_WIFI][L])
+        assertEquals(CcLogic.T_WIFI, n[CcLogic.T_THEME][U])
+        assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_THEME][Dn])
+        assertEquals(CcLogic.T_POWER, n[CcLogic.T_VOL][U])
+        assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_VOL][R])
+        assertEquals(CcLogic.T_CTRL, n[CcLogic.T_VOL][Dn])
     }
     @Test fun navigationBottomRow() {
         val n = CcLogic.NAV
-        assertEquals(CcLogic.T_SND, n[CcLogic.T_SET][CcLogic.RIGHT])
-        assertEquals(CcLogic.T_DSP, n[CcLogic.T_SND][CcLogic.RIGHT])
-        assertEquals(CcLogic.T_SRCH, n[CcLogic.T_DSP][CcLogic.RIGHT])
-        assertEquals(-1, n[CcLogic.T_SRCH][CcLogic.RIGHT]); assertEquals(-1, n[CcLogic.T_SET][CcLogic.LEFT])
-        assertEquals(-1, n[CcLogic.T_SND][CcLogic.DOWN]); assertEquals(CcLogic.T_DEV, n[CcLogic.T_SND][CcLogic.UP])
-        assertEquals(CcLogic.T_BT, n[CcLogic.T_SRCH][CcLogic.UP])   // same quirk: Bluetooth scores lower than This box
+        assertEquals(CcLogic.T_ACCESS, n[CcLogic.T_CTRL][CcLogic.RIGHT])
+        assertEquals(CcLogic.T_SRCH, n[CcLogic.T_ACCESS][CcLogic.RIGHT])
+        assertEquals(-1, n[CcLogic.T_SRCH][CcLogic.RIGHT]); assertEquals(CcLogic.T_VOL, n[CcLogic.T_CTRL][CcLogic.LEFT])
+        assertEquals(-1, n[CcLogic.T_ACCESS][CcLogic.DOWN]); assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_ACCESS][CcLogic.UP])
+        assertEquals(CcLogic.T_SLEEP, n[CcLogic.T_SRCH][CcLogic.UP])
     }
     @Test fun tabWraps() {
-        assertEquals(1, CcLogic.tab(0, 1)); assertEquals(0, CcLogic.tab(8, 1)); assertEquals(8, CcLogic.tab(0, -1))
+        assertEquals(1, CcLogic.tab(0, 1)); assertEquals(0, CcLogic.tab(7, 1)); assertEquals(7, CcLogic.tab(0, -1))
     }
     @Test fun spatialIgnoresNearlyAlignedCandidates() {
         val cx = floatArrayOf(0f, 3f); val cy = floatArrayOf(0f, 0f)

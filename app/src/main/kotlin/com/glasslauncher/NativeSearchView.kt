@@ -27,8 +27,12 @@ import android.text.TextUtils
 import android.util.LruCache
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import com.example.liquidglass.GlassMaterial
+import com.example.liquidglass.LiquidGlassView
 import java.util.concurrent.Executor
 
 /** Supplies app icons. Called on the background executor only (PackageManager and bitmap work are allowed there). */
@@ -52,7 +56,7 @@ class NativeSearchView(
     engine: SearchEngine,
     private val icons: IconSource,
     private val background: Executor,
-) : View(context) {
+) : FrameLayout(context) {
 
     companion object {
         // ---- geometry (design px) ----
@@ -73,10 +77,10 @@ class NativeSearchView(
         val EASE = PathInterpolator(.2f, .8f, .2f, 1f)         // --ease
         private val CSS_EASE = PathInterpolator(.25f, .1f, .25f, 1f)
         private const val OPEN_MS = 420L
-        private val HINTS = arrayOf("OK" to "Select", "Left" to "Results", "Back" to "Close")
-        private val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        private val REGULAR = Typeface.create("sans-serif", Typeface.NORMAL)
-        private val BOLD = Typeface.create("sans-serif", Typeface.BOLD)
+        private val HINTS = arrayOf("×" to "Select", "□" to "Delete", "△" to "Space", "○" to "Close", "L1/R1" to "Switch")
+        private val MEDIUM get() = NativeTypography.medium
+        private val REGULAR get() = NativeTypography.regular
+        private val BOLD get() = NativeTypography.bold
 
         fun lerpColor(a: Int, b: Int, t: Float): Int {
             val u = 1f - t
@@ -90,6 +94,48 @@ class NativeSearchView(
     private val controller = SearchController(host, engine, { SystemClock.uptimeMillis() }, ::onChange)
     val isOpen: Boolean get() = controller.isOpen
 
+    /** Static crisp snapshot of the live Home scene (video + dock apps) used as backdropSource for real QWEA0 LiquidGlassView — crystal-clear refraction with ZERO flashing. */
+    private var frozenBackdrop: Bitmap? = null
+    private var liveVideoProvider: (() -> android.view.TextureView?)? = null
+
+    private val staticBackdropView = android.widget.ImageView(context).apply {
+        scaleType = android.widget.ImageView.ScaleType.FIT_XY
+        visibility = View.INVISIBLE
+        isFocusable = false
+        isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private val glassPanel = LiquidGlassView(context).apply {
+        setBackgroundColor(Color.TRANSPARENT)
+        material = GlassMaterial.CLEAR
+        glassTint = Color.argb(6, 255, 255, 255)
+        blurAmount = .015f
+        saturation = 142f
+        displacementScale = 42f
+        bevelWidth = 34f
+        refractionHeight = 76f
+        enableCompatibleRefraction()
+        enableDynamicBackground = false
+        enableOptimizedCapture = true
+        downsampleScale = recommendedGlassDownsample()
+        globalDownsampleFactor = .25f
+        enablePressEffect = false
+        enableSensorHighlight = false
+        isFocusable = false
+        isClickable = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private val contentView = object : View(context) {
+        init {
+            isFocusable = false
+            isClickable = false
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        override fun onDraw(c: Canvas) = drawContent(c)
+    }
+
     init {
         engine.listener = object : SearchEngine.Listener {
             override fun onResults(query: String, results: List<SearchResult>) = controller.onResults(query, results)
@@ -98,7 +144,47 @@ class NativeSearchView(
         visibility = INVISIBLE
         isFocusable = true
         isFocusableInTouchMode = true
+        clipChildren = false
+        clipToPadding = false
+        setBackgroundColor(Color.TRANSPARENT)
+        val full = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        addView(staticBackdropView, full)
+        addView(glassPanel, full)
+        addView(contentView, full)
+        glassPanel.backdropSource = staticBackdropView
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+
+    private var backdropProvider: (() -> View)? = null
+    private var movingBackdropProvider: (() -> Boolean)? = null
+    private var boundBackdrop: View? = null
+    private var lastKeyRepeatAt = 0L
+
+    fun bindBackdrop(root: View) { backdropProvider = null; bindBackdropSource(root) }
+    fun bindBackdrop(provider: () -> View, moving: () -> Boolean, videoView: (() -> android.view.TextureView?)? = null) {
+        backdropProvider = provider; movingBackdropProvider = moving; liveVideoProvider = videoView; updateBackdropSource()
+    }
+
+    private val glassThrottler = GlassBackdropThrottler(glassPanel, {
+        movingBackdropProvider?.invoke() ?: false
+    }, intervalMs = 180L)
+
+    private fun bindBackdropSource(source: View) {
+        boundBackdrop = source
+        glassPanel.backdropSource = source
+    }
+
+    private fun updateBackdropSource() {
+        backdropProvider?.invoke()?.let(::bindBackdropSource)
+    }
+
+    private fun captureFrozenBackdrop() {
+        updateBackdropSource()
+        glassPanel.invalidate()
+        glassThrottler.setActive(controller.isOpen)
+    }
+
+    private fun redrawContent() { contentView.invalidate() }
 
     // ---- paints (all preallocated) ----
     private val pFill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -146,13 +232,13 @@ class NativeSearchView(
         val a = (PW - PH) / 4; val b = (PH - PW) / 4; val c = (3 * PW + PH) / 4; val d = (3 * PH + PW) / 4
         LinearGradient(a, b, c, d, intArrayOf(0x42FFFFFF, 0x17FFFFFF, 0x0AFFFFFF, 0x26FFFFFF), floatArrayOf(0f, .36f, .62f, 1f), Shader.TileMode.CLAMP)
     }
-    private val topHi = LinearGradient(0f, 0f, 0f, PR, 0x75FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+    private val topHi = LinearGradient(0f, 0f, 0f, PR, 0xAAFFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
     private fun vgrad(top: Int, bottom: Int, h: Float) = LinearGradient(0f, 0f, 0f, h, top, bottom, Shader.TileMode.CLAMP)
-    private val gBar = vgrad(0x33FFFFFF, 0x17FFFFFF, BAR_H)
-    private val gLeft = vgrad(0x1AFFFFFF, 0x0BFFFFFF, KB_H)
+    private val gBar = vgrad(0x1EFFFFFF, 0x0AFFFFFF, BAR_H)
+    private val gLeft = vgrad(0x10FFFFFF, 0x05FFFFFF, KB_H)
     private val gRowFocus = vgrad(0xF7FFFFFF.toInt(), 0xE6EEF1F8.toInt(), ROW_H)
-    private val gKey = vgrad(0x3DFFFFFF, 0x1CFFFFFF, SearchKeyboard.KEY_H)
-    private val gKeyFn = vgrad(0x66121420, 0x42121420, SearchKeyboard.KEY_H)
+    private val gKey = vgrad(0x24FFFFFF, 0x0DFFFFFF, SearchKeyboard.KEY_H)
+    private val gKeyFn = vgrad(0x26141C2E, 0x14141C2E, SearchKeyboard.KEY_H)
     private val gKeyFocus = vgrad(0xFFFFFFFF.toInt(), 0xF0ECF0F8.toInt(), SearchKeyboard.KEY_H)
     private val gKeyShift = vgrad(0xE0FFFFFF.toInt(), 0xCCECF0F8.toInt(), SearchKeyboard.KEY_H)
 
@@ -167,10 +253,21 @@ class NativeSearchView(
         blurLight = light; blurDark = darkBmp
         shLight = light?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { m.setScale(W / it.width, H / it.height); setLocalMatrix(m) } }
         shDark = darkBmp?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { m.setScale(W / it.width, H / it.height); setLocalMatrix(m) } }
-        invalidate()
+        redrawContent()
     }
 
-    fun setDark(d: Boolean) { if (d != dark) { dark = d; invalidate() } }
+    fun setDark(d: Boolean) { if (d != dark) { dark = d; redrawContent() } }
+
+    fun applyGlassIntensity(intensity: Float) {
+        val t = intensity.coerceIn(0f, 1f)
+        glassPanel.blurAmount = 0.008f + 0.14f * t
+        glassPanel.displacementScale = 18f + 42f * t
+        glassPanel.refractionHeight = 36f + 62f * t
+        glassPanel.saturation = 115f + 40f * t
+        glassPanel.glassTint = Color.argb((4 + 34 * t).toInt(), 240, 246, 255)
+        glassPanel.invalidate()
+        redrawContent()
+    }
 
     // ---- baked shadows (nine-slice), produced off the UI thread ----
     private class Shadow(val bmp: Bitmap, val pad: Float, val corner: Float)
@@ -198,7 +295,7 @@ class NativeSearchView(
         baking = true
         background.execute {
             val a = bake(PR, 88f, 255); val b = bake(ROW_R, 28f, 255); val c = bake(27f, 36f, 255)
-            post { shPanel = a; shRow = b; shKey = c; invalidate() }
+            post { shPanel = a; shRow = b; shKey = c; redrawContent() }
         }
     }
 
@@ -235,9 +332,11 @@ class NativeSearchView(
     private var openV = 0f
     private val aOpen = ValueAnimator.ofFloat(0f, 1f).apply {
         interpolator = android.view.animation.LinearInterpolator()
-        addUpdateListener { openV = it.animatedValue as Float; invalidate() }
+        addUpdateListener { openV = it.animatedValue as Float; alpha = openV; redrawContent() }
         addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(a: android.animation.Animator) { if (hiding) { visibility = INVISIBLE; hiding = false } }
+            override fun onAnimationEnd(a: android.animation.Animator) {
+                if (hiding) { visibility = INVISIBLE; hiding = false }
+            }
         })
     }
     private var hiding = false
@@ -246,7 +345,7 @@ class NativeSearchView(
         var from = -1; var to = -1; var t = 1f
         private val a = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms; interpolator = EASE
-            addUpdateListener { t = it.animatedValue as Float; invalidate() }
+            addUpdateListener { t = it.animatedValue as Float; redrawContent() }
         }
         fun set(id: Int, animate: Boolean) {
             if (id == to) return
@@ -254,14 +353,18 @@ class NativeSearchView(
             a.cancel()
             if (animate) { t = 0f; a.start() } else { t = 1f; from = -1 }
         }
-        fun amt(id: Int): Float = when (id) { to -> if (from == to) 1f else t; from -> 1f - t; else -> 0f }
+        fun amt(id: Int): Float = when (id) {
+            to -> t.coerceIn(0f, 1f)
+            from -> 1f - t.coerceIn(0f, 1f)
+            else -> 0f
+        }
         fun cancel() { a.cancel() }
     }
-    private val keyFocus = FocusAnim(160)
-    private val rowFocus = FocusAnim(180)
+    private val keyFocus = FocusAnim(85)
+    private val rowFocus = FocusAnim(110)
     private val aScroll = ValueAnimator.ofFloat(0f, 1f).apply { duration = 220; interpolator = EASE }
     private var scrollFrom = 0f
-    init { aScroll.addUpdateListener { scroll = scrollFrom + (scrollTarget - scrollFrom) * (it.animatedValue as Float); invalidate() } }
+    init { aScroll.addUpdateListener { scroll = scrollFrom + (scrollTarget - scrollFrom) * (it.animatedValue as Float); redrawContent() } }
 
     init {
         for ((k, shapes) in SvgIcons.ICONS) iconPaths[k] = Array(shapes.size) { toPath(shapes[it].cmds) }
@@ -306,17 +409,88 @@ class NativeSearchView(
     /** Closes Search; [restoreFocus] is passed to [SearchHost.onSearchClosed]. */
     fun close(restoreFocus: Boolean = true) { controller.close(restoreFocus) }
 
+    private var heldStickDir = 0
+    private val stickRepeat = object : Runnable {
+        override fun run() {
+            if (heldStickDir != 0 && controller.isOpen) {
+                onKeyDown(heldStickDir, KeyEvent(KeyEvent.ACTION_DOWN, heldStickDir))
+                postDelayed(this, 165L)
+            }
+        }
+    }
+
+    override fun onGenericMotionEvent(e: MotionEvent): Boolean {
+        if (!controller.isOpen) return false
+        if (e.action == MotionEvent.ACTION_MOVE &&
+            (e.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) || e.isFromSource(android.view.InputDevice.SOURCE_GAMEPAD))) {
+            val x = e.getAxisValue(MotionEvent.AXIS_X)
+            val y = e.getAxisValue(MotionEvent.AXIS_Y)
+            val hx = e.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val ax = if (Math.abs(hx) > Math.abs(x)) hx else x
+            val ay = if (Math.abs(hy) > Math.abs(y)) hy else y
+            val dir = when {
+                Math.abs(ax) < 0.26f && Math.abs(ay) < 0.26f -> 0
+                Math.abs(ax) >= Math.abs(ay) -> if (ax > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                else -> if (ay > 0f) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            }
+            if (dir == 0) {
+                heldStickDir = 0
+                removeCallbacks(stickRepeat)
+                return true
+            }
+            if (dir != heldStickDir) {
+                heldStickDir = dir
+                removeCallbacks(stickRepeat)
+                onKeyDown(dir, KeyEvent(KeyEvent.ACTION_DOWN, dir))
+                postDelayed(stickRepeat, 230L)
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(e)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!controller.isOpen) return false
         val rep = event.repeatCount > 0
         return when (keyCode) {
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { if (!rep) controller.key(SKey.BACK); true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { if (!rep) controller.key(SKey.BACK); true }
             KeyEvent.KEYCODE_DPAD_UP -> controller.key(SKey.UP, rep)
             KeyEvent.KEYCODE_DPAD_DOWN -> controller.key(SKey.DOWN, rep)
             KeyEvent.KEYCODE_DPAD_LEFT -> controller.key(SKey.LEFT, rep)
             KeyEvent.KEYCODE_DPAD_RIGHT -> controller.key(SKey.RIGHT, rep)
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> controller.key(SKey.OK, rep)
-            KeyEvent.KEYCODE_DEL -> controller.key(SKey.BACKSPACE, rep)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                if (!rep) {
+                    lastKeyRepeatAt = SystemClock.uptimeMillis()
+                    controller.key(SKey.OK, false)
+                } else if (controller.kb.active) {
+                    // Hold-to-repeat on letters, space, and backspace at a comfortable 105ms cadence.
+                    val k = controller.kb.rows[controller.kb.row][controller.kb.index]
+                    val repeatable = k.type == SearchKeyboard.Type.CH || k.type == SearchKeyboard.Type.SPACE || k.type == SearchKeyboard.Type.BACK
+                    val now = SystemClock.uptimeMillis()
+                    if (repeatable && now - lastKeyRepeatAt >= 105L) {
+                        lastKeyRepeatAt = now
+                        controller.key(SKey.OK, false)
+                    }
+                    true
+                } else true
+            }
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_BUTTON_X -> {
+                if (!rep) {
+                    lastKeyRepeatAt = SystemClock.uptimeMillis()
+                    controller.key(SKey.BACKSPACE, false)
+                } else {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastKeyRepeatAt >= 95L) {
+                        lastKeyRepeatAt = now
+                        controller.key(SKey.BACKSPACE, false)
+                    }
+                    true
+                }
+            }
+            KeyEvent.KEYCODE_BUTTON_Y -> { if (!rep) controller.hardwareChar(" "); true }
+            KeyEvent.KEYCODE_BUTTON_L1 -> { if (!rep) controller.tab(-1); true }
+            KeyEvent.KEYCODE_BUTTON_R1 -> { if (!rep) controller.tab(1); true }
             KeyEvent.KEYCODE_TAB -> { controller.tab(if (event.isShiftPressed) -1 else 1); true }
             else -> {
                 if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
@@ -336,10 +510,11 @@ class NativeSearchView(
         if (what and SearchController.KEYS != 0) rebuildLabels()
         if (what and (SearchController.FOCUS or SearchController.KEYS or SearchController.OPEN) != 0) syncFocus(what and SearchController.OPEN == 0)
         if (what and SearchController.PRESS != 0) {
-            pressRow = controller.kb.row; pressIdx = controller.kb.index; pressUntil = SystemClock.uptimeMillis() + 110
-            postInvalidateDelayed(115)
+            // Subtle key press feedback without flashing the whole key white
+            pressRow = controller.kb.row; pressIdx = controller.kb.index
+            pressUntil = SystemClock.uptimeMillis() + 130L
         }
-        invalidate()
+        redrawContent()
     }
 
     private fun show() {
@@ -347,6 +522,8 @@ class NativeSearchView(
         visibility = VISIBLE
         openedAt = SystemClock.uptimeMillis()
         bakeShadows()
+        updateBackdropSource()
+        captureFrozenBackdrop()
         aOpen.cancel(); aOpen.duration = OPEN_MS; aOpen.setFloatValues(openV, 1f); aOpen.start()
         requestFocus()
     }
@@ -428,14 +605,17 @@ class NativeSearchView(
                 post {
                     iconPending.remove(pkg)
                     if (b != null) iconCache.put(pkg, b) else { if (iconMissing.size > 512) iconMissing.clear(); iconMissing.add(pkg) }
-                    invalidate()
+                    redrawContent()
                 }
             }
         }
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
         iconPx = maxOf(32, Math.round(ICON_BOX * w / W))
+        val scale = w / W
+        glassPanel.setPrimaryShape(RectF(PX * scale, PY * scale, (PX + PW) * scale, (PY + PH) * scale), PR * scale)
         clip.reset()
         r.set(LEFT_X + 1, BODY_Y + 1, LEFT_X + LEFT_W - 1, BODY_Y + KB_H - 1)
         clip.addRoundRect(r, LEFT_R - 1, LEFT_R - 1, Path.Direction.CW)
@@ -443,51 +623,45 @@ class NativeSearchView(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        glassThrottler.stop()
         aOpen.cancel(); aScroll.cancel(); keyFocus.cancel(); rowFocus.cancel()
     }
 
     // ---- drawing ----
-    override fun onDraw(c: Canvas) {
+    private fun drawContent(c: Canvas) {
         if (openV <= 0f) return
         Trace.beginSection("Glass:searchDraw")
         try {
             val k = width / W
-            c.save(); c.scale(k, k)
             val now = SystemClock.uptimeMillis()
             val el = openV * OPEN_MS
             val dim = EASE.getInterpolation(minOf(1f, el / 300f))
-            pFill.shader = null; pFill.color = Color.argb((87 * dim).toInt(), 6, 8, 14)
-            c.drawRect(0f, 0f, W, H, pFill)
             val p = EASE.getInterpolation(openV)
-            val a = CSS_EASE.getInterpolation(minOf(1f, el / 320f))
             val sc = .965f + .035f * p
+            c.save(); c.scale(k, k)
+            pFill.shader = null; pFill.color = Color.argb((20 * dim).toInt(), 6, 10, 18)
+            c.drawRect(0f, 0f, W, H, pFill)
             c.save()
             c.translate(0f, (1 - p) * 32f)
             c.scale(sc, sc, PX + PW / 2, PY + PH / 2)
-            val layer = a < 1f
-            if (layer) c.saveLayerAlpha(PX - 200, PY - 200, PX + PW + 200, PY + PH + 300, (255 * a).toInt())
-            drawPanel(c)
+            drawPanelOverlay(c)
             drawBar(c, now)
             drawResults(c)
             drawKeyboard(c, now)
             drawHint(c)
-            if (layer) c.restore()
             c.restore()
             c.restore()
         } finally { Trace.endSection() }
     }
 
-    private fun drawPanel(c: Canvas) {
+    private fun drawPanelOverlay(c: Canvas) {
         r.set(PX, PY, PX + PW, PY + PH)
-        drawShadow(c, shPanel, r, 36f, 66)
-        val sh = if (dark) shDark else shLight
-        if (sh != null) { pGlass.shader = sh; pGlass.colorFilter = saturate; c.drawRoundRect(r, PR, PR, pGlass); pGlass.shader = null; pGlass.colorFilter = null }
-        else { pFill.shader = null; pFill.color = if (dark) 0xDB12141C.toInt() else 0xD6282C38.toInt(); c.drawRoundRect(r, PR, PR, pFill) }
-        pFill.shader = null; pFill.color = if (dark) 0x700A0C12 else 0x4D181B24
+        pFill.shader = null; pFill.color = if (dark) 0x0A101828 else 0x08FFFFFF
         c.drawRoundRect(r, PR, PR, pFill)
+        pFill.alpha = 255
         m.setTranslate(PX, PY); sheen.setLocalMatrix(m); pFill.shader = sheen
-        c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null
-        pStroke.shader = null; pStroke.color = 0x33FFFFFF
+        c.drawRoundRect(r, PR, PR, pFill); pFill.shader = null; pFill.alpha = 255
+        pStroke.shader = null; pStroke.color = 0x88FFFFFF.toInt()
         r.inset(.5f, .5f); c.drawRoundRect(r, PR - .5f, PR - .5f, pStroke)
         r.set(PX + 1, PY + 1, PX + PW - 1, PY + PH - 1)
         m.setTranslate(0f, PY + 1); topHi.setLocalMatrix(m); pStroke.shader = topHi
@@ -495,6 +669,7 @@ class NativeSearchView(
     }
 
     private fun drawBar(c: Canvas, now: Long) {
+        pFill.alpha = 255
         r.set(BAR_X, BAR_Y, BAR_X + BAR_W, BAR_Y + BAR_H)
         m.setTranslate(0f, BAR_Y); gBar.setLocalMatrix(m); pFill.shader = gBar
         c.drawRoundRect(r, BAR_R, BAR_R, pFill); pFill.shader = null
@@ -521,11 +696,12 @@ class NativeSearchView(
         if (!hiding && openV >= 1f) {
             val delay = 525 - ((now - openedAt) % 525)
             val s = width / W
-            postInvalidateDelayed(delay, (fx * s).toInt(), ((cy - 30) * s).toInt(), ((fx + avail + 8) * s).toInt(), ((cy + 30) * s).toInt())
+            contentView.postInvalidateDelayed(delay, (fx * s).toInt(), ((cy - 30) * s).toInt(), ((fx + avail + 8) * s).toInt(), ((cy + 30) * s).toInt())
         }
     }
 
     private fun drawResults(c: Canvas) {
+        pFill.alpha = 255
         r.set(LEFT_X, BODY_Y, LEFT_X + LEFT_W, BODY_Y + KB_H)
         m.setTranslate(0f, BODY_Y); gLeft.setLocalMatrix(m); pFill.shader = gLeft
         c.drawRoundRect(r, LEFT_R, LEFT_R, pFill); pFill.shader = null
@@ -609,26 +785,32 @@ class NativeSearchView(
         }
     }
 
-    private fun drawKey(c: Canvas, kb: SearchKeyboard, key: SearchKeyboard.Key, ri: Int, i: Int, amt: Float, now: Long) {
+    private fun drawKey(c: Canvas, kb: SearchKeyboard, key: SearchKeyboard.Key, ri: Int, i: Int, amt: Float, @Suppress("UNUSED_PARAMETER") now: Long) {
         val x = KB_X + kb.keyLeft(ri, i); val w = kb.keyWidth(ri, i); val y = BODY_Y + ri * KB_STRIDE; val h = SearchKeyboard.KEY_H
-        val pressed = ri == pressRow && i == pressIdx && now < pressUntil
-        val s = if (pressed) .97f else 1f + .1f * amt
+        val s = 1f + .06f * amt
         c.save()
         if (s != 1f) c.scale(s, s, x + w / 2, y + h / 2)
         r.set(x, y, x + w, y + h)
-        if (amt > 0f) drawShadow(c, shKey, r, 16f, (87 * amt).toInt())
+        if (amt > 0f) drawShadow(c, shKey, r, 16f, (52 * amt).toInt())
         val shiftOn = key.type == SearchKeyboard.Type.SHIFT && kb.shifted
         val base = if (shiftOn) gKeyShift else if (key.fn) gKeyFn else gKey
+        pFill.alpha = 255
         m.setTranslate(0f, y); base.setLocalMatrix(m); pFill.shader = base
         c.drawRoundRect(r, 27f, 27f, pFill)
+        pFill.shader = null; pFill.alpha = 255
         pStroke.color = 0x1FFFFFFF; r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
         if (amt > 0f) {
-            gKeyFocus.setLocalMatrix(m); pFill.shader = gKeyFocus; pFill.alpha = (255 * amt).toInt()
-            c.drawRoundRect(r, 27f, 27f, pFill); pFill.alpha = 255
-            pStroke.color = Color.WHITE; pStroke.alpha = (255 * amt).toInt(); r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); pStroke.alpha = 255
+            // Crisp tvOS white frosted focus pill with dark ink (never dark-on-dark, zero backdrop flash).
+            m.setTranslate(0f, y); gKeyFocus.setLocalMatrix(m)
+            pFill.shader = gKeyFocus; pFill.alpha = (242 * amt).toInt()
+            c.drawRoundRect(r, 27f, 27f, pFill)
+            pFill.shader = null; pFill.alpha = 255
+            pStroke.strokeWidth = 1.6f
+            pStroke.color = Color.argb((210 * amt).toInt(), 255, 255, 255)
+            r.inset(.5f, .5f); c.drawRoundRect(r, 27f, 27f, pStroke); r.inset(-.5f, -.5f)
+            pStroke.strokeWidth = 1f
         }
-        pFill.shader = null
-        val fg = lerpColor(if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE, INK, if (shiftOn) 1f else amt)
+        val fg = if (shiftOn) INK else lerpColor(if (key.type == SearchKeyboard.Type.SPACE) 0xE6FFFFFF.toInt() else Color.WHITE, INK, amt)
         val cx = x + w / 2; val cy = y + h / 2
         if (key.icon != null) drawIcon(c, if (shiftOn) "shiftOn" else key.icon, cx, cy, 38f, fg, 255)
         else {
@@ -640,13 +822,16 @@ class NativeSearchView(
         c.restore()
     }
 
+    private val searchPromptItems = listOf(
+        PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SELECT"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "DELETE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.TRIANGLE, "SPACE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
+        PlayStationPrompts.Item(PlayStationPrompts.Button.L1, "SWITCH"),
+    )
+
     private fun drawHint(c: Canvas) {
-        val base = HINT_Y + 17f
-        for (i in HINTS.indices) {
-            val h = HINTS[i]
-            tHintB.color = 0xE6FFFFFF.toInt(); c.drawText(h.first, hintX[i * 2], base, tHintB)
-            tHint.color = 0x9EFFFFFF.toInt(); c.drawText(h.second, hintX[i * 2 + 1], base, tHint)
-        }
+        PlayStationPrompts.drawCenteredBar(c, searchPromptItems, PX + PW / 2f, HINT_Y + 11f, textSize = 18f, alpha = 0.92f, gap = 34f)
     }
 
     /** Draws a 24x24 built-in icon centred at (cx, cy) with the given box size, following [color] like `currentColor`. */

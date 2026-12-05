@@ -1,6 +1,7 @@
 package com.glasslauncher
 
 import android.content.res.AssetManager
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.regex.Pattern
@@ -9,6 +10,7 @@ import java.util.regex.Pattern
 class NativeHomeConfig {
     class Card {
         @JvmField var name = ""
+        @JvmField var action = ""
         @JvmField var id = ""
         @JvmField var match = ""
         @JvmField var icon = ""
@@ -20,6 +22,7 @@ class NativeHomeConfig {
         @JvmField var bg = 0xFF222222.toInt()      // home.js: a.bg||"#222"
         @JvmField var fg = 0xFFFFFFFF.toInt()           // a.fg||"#fff"
         @JvmField var size = 1.6f                  // rem, a.size||1.6
+        @JvmField var accent = 0xFF6486B0.toInt()
     }
 
     class Row {
@@ -31,8 +34,9 @@ class NativeHomeConfig {
     @JvmField val rows = ArrayList<Row>()
     /** apps.js ICON_OVERRIDES: package id -> image path (visual only). */
     @JvmField val overrides = LinkedHashMap<String, String>()
-    @JvmField var wallpaperLight = "wallpaper.jpg"
-    @JvmField var wallpaperDark = "wallpaper2.jpg"
+    // Backdrops are streamed Apple Aerials. Empty values intentionally prevent legacy static art from returning.
+    @JvmField var wallpaperLight = ""
+    @JvmField var wallpaperDark = ""
     @JvmField var soundEnabled = true
     @JvmField var soundVolume = 0.2f
     /** apps.js SOUND.keyVolume: on-screen keyboard typing sounds. */
@@ -62,6 +66,7 @@ class NativeHomeConfig {
                     val a = apps.getJSONObject(j)
                     val k = Card()
                     k.name = a.optString("name")
+                    k.action = a.optString("action")
                     k.id = a.optString("id")
                     k.match = a.optString("match")
                     k.icon = a.optString("icon")
@@ -71,6 +76,7 @@ class NativeHomeConfig {
                     k.text = a.optString("text")
                     k.bg = parseCssColor(a.optString("bg"), k.bg)
                     k.fg = parseCssColor(a.optString("fg"), k.fg)
+                    k.accent = parseCssColor(a.optString("accent"), k.accent)
                     if (a.has("size")) k.size = a.optDouble("size", 1.6).toFloat().takeIf { it > 0f } ?: 1.6f
                     val ids = a.optJSONArray("ids")
                     if (ids != null) for (x in 0 until ids.length()) k.ids.add(ids.getString(x))
@@ -80,13 +86,40 @@ class NativeHomeConfig {
             }
             val ov = o.optJSONObject("overrides")
             if (ov != null) for (key in ov.keys()) { val p = ov.optString(key); if (p.isNotEmpty()) c.overrides[key] = p }
-            c.wallpaperLight = o.optString("wallpaperLight", "wallpaper.jpg")
-            c.wallpaperDark = o.optString("wallpaperDark", "wallpaper2.jpg")
+            c.wallpaperLight = o.optString("wallpaperLight", "")
+            c.wallpaperDark = o.optString("wallpaperDark", "")
             c.soundEnabled = o.optBoolean("soundEnabled", true)
             c.soundVolume = o.optDouble("soundVolume", 0.2).toFloat()
             c.keyVolume = o.optDouble("keyVolume", 0.3).toFloat()
             return c
         }
+
+        /** Compact user-layout JSON for persistence, kept structurally compatible with the shipped home config. */
+        @JvmStatic fun encode(config: NativeHomeConfig): String {
+            val root = JSONObject()
+            val rows = JSONArray()
+            val overrides = JSONObject()
+            config.overrides.forEach { (key, value) -> overrides.put(key, value) }
+            for (row in config.rows) {
+                val r = JSONObject().put("kind", row.kind).put("title", row.title)
+                val cards = JSONArray()
+                for (card in row.cards) {
+                    val ids = JSONArray(); card.ids.forEach { ids.put(it) }
+                    cards.put(JSONObject().put("name", card.name).put("action", card.action).put("id", card.id)
+                        .put("match", card.match).put("icon", card.icon).put("dark", card.dark).put("ids", ids)
+                        .put("placeholder", card.placeholder).put("useAppIcon", card.useAppIcon).put("text", card.text)
+                        .put("bg", cssColor(card.bg)).put("fg", cssColor(card.fg))
+                        .put("size", card.size).put("accent", cssColor(card.accent)))
+                }
+                r.put("apps", cards); rows.put(r)
+            }
+            root.put("rows", rows).put("overrides", overrides).put("wallpaperLight", config.wallpaperLight).put("wallpaperDark", config.wallpaperDark)
+                .put("soundEnabled", config.soundEnabled).put("soundVolume", config.soundVolume).put("keyVolume", config.keyVolume)
+            return root.toString()
+        }
+
+        private fun cssColor(color: Int): String = String.format(Locale.ROOT, "#%02X%02X%02X%02X",
+            (color ushr 16) and 0xFF, (color ushr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
 
         /**
          * appdata.js G.apps.resolve: configured id if installed, else the first installed of ids, else the first visible,
@@ -95,6 +128,7 @@ class NativeHomeConfig {
          */
         @JvmStatic
         fun resolve(k: Card, installed: Map<String, String>): String? {
+            if (k.action.isNotEmpty()) return null
             if (k.id.isNotEmpty() && installed.containsKey(k.id)) return k.id
             for (id in k.ids) if (installed.containsKey(id)) return id
             if (k.match.isNotEmpty()) {
@@ -112,6 +146,7 @@ class NativeHomeConfig {
          */
         @JvmStatic
         fun resolveForLaunch(k: Card, installed: Map<String, String>): String? {
+            if (k.action.isNotEmpty()) return null
             resolve(k, installed)?.let { return it }
             if (k.id.isNotEmpty()) return k.id
             if (installed.isEmpty() && k.ids.isNotEmpty()) return k.ids[0]
