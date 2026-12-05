@@ -979,6 +979,16 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     fun focusedCard(): NativeHomeConfig.Card? =
         if (zone == 0) cfg.rows.getOrNull(vpos)?.cards?.getOrNull(col[vpos]) else null
 
+    /** Exact screen center (in 1920x1080 logical space) of the focused dock/row tile for fluid folder morphing. */
+    fun focusedTileCenter(): Pair<Float, Float> {
+        val visible = visibleCardIndices(vpos)
+        val pos = visible.indexOf(col[vpos]).coerceAtLeast(0)
+        val tilesW = visible.size * TILE_W + (visible.size - 1).coerceAtLeast(0) * GAP
+        val cx = (W - tilesW) / 2f + pos * (TILE_W + GAP) + TILE_W / 2f
+        val cy = ROW0_TOP - ROWS_SHIFT * scroll + vpos * (DOCK_H + ROW_GAP) + 1f + PAD_Y + TILE_H / 2f
+        return cx to cy
+    }
+
     /**
      * Always creates a brand-new Apple tvOS 27 Liquid Glass folder right in place so users can have
      * unlimited folders on Home (and drop more apps directly into any folder via Move mode).
@@ -1467,36 +1477,38 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         pStroke.color = Color.argb(if (glassDark) 130 else 185, 255, 255, 255)
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
 
+        // Exact 16:9 mini app tiles inside the Liquid Glass folder shell (zero horizontal stretching!)
         val thumbs = folderMiniArtProvider?.invoke(card.ids) ?: emptyList()
-        val padX = 16f
-        val padY = 14f
+        val padX = 14f
         val gapX = 9f
-        val gapY = 9f
+        val gapY = 10f
         val miniW = (TILE_W - padX * 2f - gapX * 2f) / 3f
-        val miniH = (TILE_H - padY * 2f - gapY) / 2f
+        val miniH = miniW * (9f / 16f)
+        val gridH = miniH * 2f + gapY
+        val startY = y + (TILE_H - gridH) / 2f
         val miniRect = RectF()
         val clip = Path()
         for (i in 0 until minOf(6, maxOf(1, thumbs.size))) {
             val colIdx = i % 3
             val rowIdx = i / 3
             val mx = x + padX + colIdx * (miniW + gapX)
-            val my = y + padY + rowIdx * (miniH + gapY)
+            val my = startY + rowIdx * (miniH + gapY)
             miniRect.set(mx, my, mx + miniW, my + miniH)
             val bmp = thumbs.getOrNull(i)
             if (bmp != null && !bmp.isRecycled) {
                 c.save()
                 clip.reset()
-                clip.addRoundRect(miniRect, 9f, 9f, Path.Direction.CW)
+                clip.addRoundRect(miniRect, 8f, 8f, Path.Direction.CW)
                 c.clipPath(clip)
                 c.drawBitmap(bmp, null, miniRect, pBmp)
                 c.restore()
             } else {
                 pFill.color = Color.argb(46, 255, 255, 255)
-                c.drawRoundRect(miniRect, 9f, 9f, pFill)
+                c.drawRoundRect(miniRect, 8f, 8f, pFill)
             }
             pStroke.strokeWidth = 0.8f
             pStroke.color = Color.argb(72, 255, 255, 255)
-            c.drawRoundRect(miniRect, 9f, 9f, pStroke)
+            c.drawRoundRect(miniRect, 8f, 8f, pStroke)
         }
     }
 

@@ -57,6 +57,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var profileView: ProfileSwitcherView? = null
     private var appOptionsView: Ps5AppOptionsView? = null
     private var folderView: TvOsFolderView? = null
+    private var glassKeyboard: GlassKeyboardView? = null
     private var lastOverlayStickDir = 0
     private var lastOverlayStickMs = 0L
     private var storeView: GlassStoreView? = null
@@ -357,9 +358,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val curId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
                 settingsScreen.beginAerialPreview(curId)
             }
+            val kb = GlassKeyboardView(this, v)
+            glassKeyboard = kb
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
-            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(tvFolder, full); root.addView(appOpts, full); root.addView(toastLayer, full)
+            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(tvFolder, full); root.addView(appOpts, full); root.addView(kb, full); root.addView(toastLayer, full)
             setContentView(root)
             profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
@@ -491,6 +494,37 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
     }
 
+    /** Resolves homarr-labs/dashboard-icons logos for every installed app so All Apps & Folders match the Dock 1:1. */
+    private fun warmAllDashboardBanners(drawerApps: List<AllAppsView.App>) {
+        val forceStyled = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
+        for (app in drawerApps) {
+            if (!forceStyled && loadTvBanner(app.packageName, 480, 270, 24f) != null) continue
+            val key = "${app.packageName}:catalog:${GlassMotion.iconStyle}"
+            if (!dashboardLogoLoading.add(key)) continue
+            try {
+                dashboardLogoExecutor.execute {
+                    try {
+                        val logo = apps?.dashboardLogoPng(app.label, darkBackground = (GlassMotion.iconStyle != "light"))
+                            ?.let { NativeArt.decodeBytes(it, 256, 256) }
+                        val tvBanner = if (logo != null) apps?.buildAppleTvBanner(app.packageName, app.label, 512, 288, logo) else null
+                        logo?.recycle()
+                        if (tvBanner != null) {
+                            ui.post {
+                                appCatalog = appCatalog.map { cur ->
+                                    if (cur.packageName == app.packageName) cur.copy(banner = tvBanner) else cur
+                                }
+                                allApps?.setApps(appCatalog)
+                                view?.invalidate()
+                            }
+                        }
+                    } finally {
+                        dashboardLogoLoading.remove(key)
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { dashboardLogoLoading.remove(key) }
+        }
+    }
+
     private fun requestDashboardLogos(view: NativeHomeView, row: Int, column: Int, packageId: String, label: String) {
         val requestKey = "$packageId:appletv"
         if (!dashboardLogoLoading.add(requestKey)) return
@@ -506,10 +540,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                         view.cardBanner[row][column] = tvBanner
                         view.cardLogoDark[row][column] = null
                         view.cardLogoLight[row][column] = null
-                        // Keep appCatalog banner 100% identical so icons match inside folders & on the dock!
+                        // Keep appCatalog + AllAppsView banner 100% identical to the Home dock!
                         appCatalog = appCatalog.map { app ->
                             if (app.packageName == packageId) app.copy(banner = tvBanner) else app
                         }
+                        allApps?.setApps(appCatalog)
                         view.invalidate()
                     } else {
                         tvBanner?.recycle()
@@ -609,6 +644,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 allApps?.setPinnedIds(currentPins)
                 applyHomePins()
             }
+            warmAllDashboardBanners(drawerApps)
             apps?.warmIntents(m.keys)
         } catch (t: Throwable) {
             // like the WebView when the bridge fails: an empty list, so launches still try the configured id
@@ -998,30 +1034,19 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 view?.showToast("Auto-Update Direct APKs: ${if (next) "On" else "Off"}")
             }
             option == "TMDB API Key" -> {
-                val input = android.widget.EditText(this).apply {
-                    hint = "Paste TMDB v3 API Key or v4 Token"
-                    setText(prefs?.getString("glass.tmdbKey", "") ?: "")
-                    setSingleLine(true)
+                glassKeyboard?.show(
+                    title = "TMDB API Key",
+                    initialText = prefs?.getString("glass.tmdbKey", "") ?: "",
+                    placeholder = "Enter TMDB v3 API Key…",
+                    confirmButton = "save",
+                    darkTheme = view?.dark ?: true,
+                ) { raw ->
+                    val key = raw.trim()
+                    prefs?.edit()?.putString("glass.tmdbKey", key)?.apply()
+                    settingsView?.invalidate()
+                    if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
+                    view?.showToast(if (key.isNotEmpty()) "TMDB API Key saved" else "TMDB API Key reset to default")
                 }
-                AlertDialog.Builder(this)
-                    .setTitle("TMDB API Key")
-                    .setMessage("Optional: Get a free key at themoviedb.org/settings/api to pull TMDB trending movies & series alongside Apple TV+.")
-                    .setView(input)
-                    .setPositiveButton("Save") { _, _ ->
-                        val key = input.text.toString().trim()
-                        prefs?.edit()?.putString("glass.tmdbKey", key)?.apply()
-                        settingsView?.invalidate()
-                        if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
-                        view?.showToast(if (key.isNotEmpty()) "TMDB API Key saved — refreshing posters" else "TMDB API Key cleared")
-                    }
-                    .setNeutralButton("Clear") { _, _ ->
-                        prefs?.edit()?.remove("glass.tmdbKey")?.apply()
-                        settingsView?.invalidate()
-                        if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
-                        view?.showToast("TMDB API Key cleared")
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
             }
             option == "Toggle TMDB / Top Movies Hero" || option == "Top Movies / TMDB Hero" || option == "Top Shelf Movies & Series" -> {
                 val next = !(prefs?.getBoolean("glass.tmdbEnabled", true) ?: true)
@@ -1193,39 +1218,35 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun renameProfile(oldName: String) {
-        val input = android.widget.EditText(this).apply {
-            setText(oldName)
-            setSelection(oldName.length)
-            setSingleLine(true)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Rename Profile")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val nextName = input.text.toString().trim().take(20)
-                if (nextName.isBlank() || nextName == oldName) return@setPositiveButton
-                val list = readProfiles().toMutableList()
-                val idx = list.indexOf(oldName)
-                if (idx < 0 || nextName in list) { view?.showToast("Profile name unavailable"); return@setPositiveButton }
-                list[idx] = nextName
-                val edit = prefs?.edit()?.putString(PREF_PROFILES, JSONArray(list).toString())
-                prefs?.getString(layoutKey(oldName), null)?.let { edit?.putString(layoutKey(nextName), it)?.remove(layoutKey(oldName)) }
-                prefs?.getString(pinsKey(oldName), null)?.let { edit?.putString(pinsKey(nextName), it)?.remove(pinsKey(oldName)) }
-                if (prefs?.contains(themeKey(oldName)) == true) {
-                    edit?.putBoolean(themeKey(nextName), prefs?.getBoolean(themeKey(oldName), true) ?: true)?.remove(themeKey(oldName))
-                }
-                if (activeProfile == oldName) {
-                    activeProfile = nextName
-                    edit?.putString(PREF_ACTIVE_PROFILE, nextName)
-                    view?.syncProfileName(nextName)
-                }
-                edit?.apply()
-                ProfileAvatars.renameProfile(prefs, oldName, nextName)
-                profileView?.show(list.toTypedArray(), activeProfile, view?.dark ?: true)
-                view?.showToast("Renamed to $nextName")
+        glassKeyboard?.show(
+            title = "Rename Profile",
+            initialText = oldName,
+            placeholder = "Profile name…",
+            confirmButton = "save",
+            darkTheme = view?.dark ?: true,
+        ) { raw ->
+            val nextName = raw.trim().take(20)
+            if (nextName.isBlank() || nextName == oldName) return@show
+            val list = readProfiles().toMutableList()
+            val idx = list.indexOf(oldName)
+            if (idx < 0 || nextName in list) { view?.showToast("Profile name unavailable"); return@show }
+            list[idx] = nextName
+            val edit = prefs?.edit()?.putString(PREF_PROFILES, JSONArray(list).toString())
+            prefs?.getString(layoutKey(oldName), null)?.let { edit?.putString(layoutKey(nextName), it)?.remove(layoutKey(oldName)) }
+            prefs?.getString(pinsKey(oldName), null)?.let { edit?.putString(pinsKey(nextName), it)?.remove(pinsKey(oldName)) }
+            if (prefs?.contains(themeKey(oldName)) == true) {
+                edit?.putBoolean(themeKey(nextName), prefs?.getBoolean(themeKey(oldName), true) ?: true)?.remove(themeKey(oldName))
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            if (activeProfile == oldName) {
+                activeProfile = nextName
+                edit?.putString(PREF_ACTIVE_PROFILE, nextName)
+                view?.syncProfileName(nextName)
+            }
+            edit?.apply()
+            ProfileAvatars.renameProfile(prefs, oldName, nextName)
+            profileView?.show(list.toTypedArray(), activeProfile, view?.dark ?: true)
+            view?.showToast("Renamed to $nextName")
+        }
     }
 
     private fun readProfiles(): List<String> {
@@ -1354,25 +1375,22 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val label = app?.label ?: installed[id] ?: return@mapNotNull null
             TvOsFolderView.Member(id, label, app?.banner, app?.icon)
         }
-        fv.show(folder, members, view?.dark ?: true)
+        val (ox, oy) = view?.focusedTileCenter() ?: (960f to 840f)
+        fv.show(folder, members, view?.dark ?: true, ox, oy)
     }
 
     private fun showRenameFolderDialog(card: NativeHomeConfig.Card) {
-        val input = android.widget.EditText(this).apply {
-            setText(card.name.ifBlank { "Apps" })
-            setSingleLine(true)
-            selectAll()
+        glassKeyboard?.show(
+            title = "Rename Folder",
+            initialText = card.name.ifBlank { "Folder" },
+            placeholder = "Folder name…",
+            confirmButton = "save",
+            darkTheme = view?.dark ?: true,
+        ) { raw ->
+            val name = raw.trim().ifBlank { "Folder" }
+            view?.renameFolder(card, name)
+            folderView?.updateTitle(name)
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Rename Folder")
-            .setView(input)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim().ifBlank { "Apps" }
-                view?.renameFolder(card, name)
-                folderView?.updateTitle(name)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     private fun showStorePicks() {
@@ -1925,6 +1943,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             return true
         }
         if (e.action == KeyEvent.ACTION_DOWN && volumeKey) cc?.onVolumeKey()
+        val kb = glassKeyboard
+        if (kb != null && kb.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) kb.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e)
+            return true
+        }
         val opts = appOptionsView
         if (opts != null && opts.isOpen() && !volumeKey) {
             if (e.action == KeyEvent.ACTION_DOWN) opts.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
@@ -1978,7 +2002,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         val isStick = (ev.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
             ev.action == android.view.MotionEvent.ACTION_MOVE
-        val overlayActive = (appOptionsView?.isOpen() == true) ||
+        val overlayActive = (glassKeyboard?.isOpen() == true) ||
+            (appOptionsView?.isOpen() == true) ||
             (folderView?.isOpen() == true) ||
             (search?.isOpen == true) ||
             (profileView?.isOpen() == true) ||

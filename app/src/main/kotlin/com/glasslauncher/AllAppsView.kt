@@ -426,6 +426,26 @@ class AllAppsView(
         }
         canvas.drawRoundRect(card, 26f, 26f, stroke)
         stroke.strokeWidth = 2f
+
+        // Sleek compact "DOCK" pinned indicator pill in top-right corner when pinned to Home
+        if (headerTitle == "All apps" && app.packageName in pinnedIds) {
+            val badgeW = 92f
+            val badgeH = 28f
+            val bx = card.right - badgeW - 14f
+            val by = card.top + 12f
+            val br = RectF(bx, by, bx + badgeW, by + badgeH)
+            fill.color = Color.argb(185, 16, 22, 34)
+            canvas.drawRoundRect(br, 14f, 14f, fill)
+            stroke.strokeWidth = 1.1f
+            stroke.color = Color.argb(135, 255, 255, 255)
+            canvas.drawRoundRect(br, 14f, 14f, stroke)
+            fill.color = 0xFF34D364.toInt()
+            canvas.drawCircle(bx + 15f, by + badgeH / 2f, 4.5f, fill)
+            meta.textSize = NativeTypography.optical(14f).coerceIn(12f, 16f)
+            meta.color = Color.WHITE
+            canvas.drawText("DOCK", bx + 27f, by + 19f, meta)
+            meta.textSize = 21f
+        }
         canvas.restore()
     }
 

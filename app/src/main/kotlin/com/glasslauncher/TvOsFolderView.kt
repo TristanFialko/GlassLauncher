@@ -50,6 +50,8 @@ class TvOsFolderView(
     private val focusHolder = FloatValueHolder(1f)
     private var focusSpring: SpringAnimation? = null
     private var dark = true
+    private var originX = W / 2f
+    private var originY = H * 0.78f
     private var folderCard: NativeHomeConfig.Card? = null
     private var folderTitle = "Folder"
     private var members: List<Member> = emptyList()
@@ -77,11 +79,13 @@ class TvOsFolderView(
 
     fun isOpen(): Boolean = visibility == VISIBLE
 
-    fun show(card: NativeHomeConfig.Card, items: List<Member>, darkTheme: Boolean) {
+    fun show(card: NativeHomeConfig.Card, items: List<Member>, darkTheme: Boolean, fromX: Float = W / 2f, fromY: Float = H * 0.78f) {
         folderCard = card
         folderTitle = card.name.ifBlank { "Folder" }
         members = items
         dark = darkTheme
+        originX = fromX
+        originY = fromY
         sel = sel.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         visibility = VISIBLE
         requestFocus()
@@ -90,10 +94,10 @@ class TvOsFolderView(
         openHolder.value = openAmt
         openSpring = SpringAnimation(openHolder).apply {
             spring = SpringForce(1f)
-                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-                .setDampingRatio(0.76f)
+                .setStiffness(260f)
+                .setDampingRatio(0.84f)
             addUpdateListener { _, value, _ ->
-                openAmt = value.coerceIn(0f, 1.06f)
+                openAmt = value.coerceIn(0f, 1.04f)
                 invalidate()
             }
             animateToFinalPosition(1f)
@@ -212,11 +216,13 @@ class TvOsFolderView(
         fill.color = if (glassDark) Color.argb((168 * p).toInt(), 8, 12, 22) else Color.argb((148 * p).toInt(), 210, 220, 236)
         canvas.drawRect(0f, 0f, W, H, fill)
 
-        // Fluid Apple tvOS spring morph-in (scales cleanly from dock area upward with gentle overshoot)
-        val sc = 0.80f + 0.20f * openAmt
-        val shiftY = (1f - p) * 140f
-        canvas.translate(0f, shiftY)
-        canvas.scale(sc, sc, W / 2f, H / 2f)
+        // Fluid Apple tvOS origin-morph directly out of (and back into) the folder's exact dock tile!
+        val t = openAmt
+        val sc = 0.24f + 0.76f * t
+        val dx = (originX - W / 2f) * (1f - t)
+        val dy = (originY - (224f + 318f)) * (1f - t)
+        canvas.translate(dx, dy)
+        canvas.scale(sc, sc, W / 2f, 224f + 318f)
 
         // Centered tvOS Folder Title above the Liquid Glass sheet
         val ink = if (glassDark) Color.WHITE else 0xFF141B26.toInt()

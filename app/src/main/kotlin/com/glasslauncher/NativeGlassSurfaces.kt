@@ -195,9 +195,15 @@ internal class NativeGlassSurfaces(
                 val x = (NativeHomeView.W - visible.size * NativeHomeView.TILE_W - (visible.size - 1) * NativeHomeView.GAP) / 2f + position * (NativeHomeView.TILE_W + NativeHomeView.GAP)
                 val y = NativeHomeView.ROW0_TOP - NativeHomeView.ROWS_SHIFT * scroll + row * (NativeHomeView.DOCK_H + NativeHomeView.ROW_GAP) + 1f + NativeHomeView.PAD_Y
                 val focus = home.glassFocusAmount()
+                val prevFx = focusedCard.translationX
+                val prevFy = focusedCard.translationY
+                val wasHidden = focusedCard.visibility != View.VISIBLE
                 place(focusedCard, RectF(x, y, x + NativeHomeView.TILE_W, y + NativeHomeView.TILE_H), NativeHomeView.TILE_R, focus * dockAlpha)
                 val zoom = 1f + .08f * focus
                 if (focusedCard.scaleX != zoom) { focusedCard.scaleX = zoom; focusedCard.scaleY = zoom }
+                if (wasHidden || Math.abs(focusedCard.translationX - prevFx) > 0.5f || Math.abs(focusedCard.translationY - prevFy) > 0.5f) {
+                    focusedCard.invalidate()
+                }
             } else hide(focusedCard)
         } else hide(focusedCard)
 
