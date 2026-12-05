@@ -56,6 +56,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private var settingsView: TvOsSettingsView? = null
     private var profileView: ProfileSwitcherView? = null
     private var appOptionsView: Ps5AppOptionsView? = null
+    private var folderView: TvOsFolderView? = null
     private var lastOverlayStickDir = 0
     private var lastOverlayStickMs = 0L
     private var storeView: GlassStoreView? = null
@@ -327,6 +328,24 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 handlePs5AppOption(action, pkg, label)
             }
             appOptionsView = appOpts
+            val tvFolder = TvOsFolderView(
+                this,
+                v,
+                onLaunch = { pkg, label -> launchApp(pkg, label) },
+                onRemoveFromFolder = { card, pkg ->
+                    if (v.removeAppFromFolder(card, pkg)) {
+                        if (card.ids.isEmpty()) folderView?.hide() else openFolder(card)
+                        v.showToast("Removed from ${card.name}")
+                    }
+                },
+                onRenameFolder = { card -> showRenameFolderDialog(card) },
+            )
+            folderView = tvFolder
+            v.folderMiniArtProvider = { ids ->
+                ids.take(6).map { pkgId ->
+                    appCatalog.firstOrNull { it.packageName == pkgId }?.let { it.banner ?: it.icon }
+                }
+            }
             v.onOpenAppOptions = { card ->
                 val resolvedPkg = NativeHomeConfig.resolveForLaunch(card, installed) ?: card.id
                 val isFolder = card.action == "folder"
@@ -338,10 +357,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val curId = prefs?.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
                 settingsScreen.beginAerialPreview(curId)
             }
-            v.onHomeTabChanged = { _ -> applyHomePins() }
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
-            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(appOpts, full); root.addView(toastLayer, full)
+            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(tvFolder, full); root.addView(appOpts, full); root.addView(toastLayer, full)
             setContentView(root)
             profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
@@ -1262,8 +1280,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             "move" -> view?.startEditFromOptions()
             "folder" -> {
-                view?.startEditFromOptions()
-                view?.showToast("Move $label onto another tile & press × to create a PS4 Folder")
+                val msg = view?.addFocusedAppToFolder(pkg)
+                if (msg != null) view?.showToast(msg)
             }
             "pin" -> {
                 val app = appCatalog.firstOrNull { it.packageName == pkg }
@@ -1292,33 +1310,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
-        val tab = home.homeTab
-        val appsForTab = when (tab) {
-            1 -> appCatalog.filter {
-                it.category in setOf("Streaming", "Music & Audio") || isStreamingApp(it.packageName, it.label)
-            }
-            2 -> {
-                val recentPkg = recent?.id
-                val sorted = appCatalog.sortedByDescending {
-                    when {
-                        it.packageName == recentPkg -> Long.MAX_VALUE
-                        else -> it.firstInstallTime
-                    }
-                }
-                sorted.take(12)
-            }
-            else -> {
-                val pinned = homePins.toHashSet()
-                appCatalog.filter { it.packageName in pinned }
-            }
-        }
-        val finalList = if (appsForTab.isNotEmpty()) appsForTab else {
-            if (tab == 1) home.showToast("No Streaming apps installed yet — check App Store")
-            else if (tab == 2) home.showToast("Open an app to see it in Recent")
-            val pinned = homePins.toHashSet()
-            appCatalog.filter { it.packageName in pinned }
-        }
-        home.setPinnedApps(finalList)
+        val pinned = homePins.toHashSet()
+        home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
         val config = cfg ?: return
         if (!pm.isShutdown) pm.execute { try { loadCardIcons(config, home) } catch (t: Throwable) { Log.w(TAG, "pinned home icons", t) } }
     }
@@ -1351,17 +1344,31 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun openFolder(folder: NativeHomeConfig.Card) {
-        val drawer = allApps ?: return
-        pm.execute {
-            val source = apps ?: return@execute
-            val members = folder.ids.mapNotNull { id ->
-                val label = installed[id] ?: return@mapNotNull null
-                val icon = source.iconPng(id)?.let { NativeArt.decodeBytes(it, 96, 96) }
-                val (category, firstInstallTime) = installedCatalogMetadata[id] ?: ("Utilities" to 0L)
-                AllAppsView.App(id, label, icon, category = category, firstInstallTime = firstInstallTime)
-            }
-            ui.post { drawer.setApps(members, folder.name); drawer.show(view?.dark ?: true) }
+        val fv = folderView ?: return
+        val members = folder.ids.mapNotNull { id ->
+            val app = appCatalog.firstOrNull { it.packageName == id }
+            val label = app?.label ?: installed[id] ?: return@mapNotNull null
+            TvOsFolderView.Member(id, label, app?.banner, app?.icon)
         }
+        fv.show(folder, members, view?.dark ?: true)
+    }
+
+    private fun showRenameFolderDialog(card: NativeHomeConfig.Card) {
+        val input = android.widget.EditText(this).apply {
+            setText(card.name.ifBlank { "Apps" })
+            setSingleLine(true)
+            selectAll()
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Rename Folder")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim().ifBlank { "Apps" }
+                view?.renameFolder(card, name)
+                folderView?.updateTitle(name)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showStorePicks() {
@@ -1920,6 +1927,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             probe?.onKeyDispatched(e)
             return true
         }
+        val fv = folderView
+        if (fv != null && fv.isOpen() && !volumeKey) {
+            if (e.action == KeyEvent.ACTION_DOWN) fv.onKeyDown(if (e.keyCode == KeyEvent.KEYCODE_BUTTON_B) KeyEvent.KEYCODE_BACK else e.keyCode, e)
+            probe?.onKeyDispatched(e)
+            return true
+        }
         val s = search
         if (s != null && s.isOpen && !volumeKey) {
             // Search owns every key while open; key-ups are swallowed so Back's up never reaches the home view.
@@ -1962,6 +1975,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         val isStick = (ev.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK &&
             ev.action == android.view.MotionEvent.ACTION_MOVE
         val overlayActive = (appOptionsView?.isOpen() == true) ||
+            (folderView?.isOpen() == true) ||
             (search?.isOpen == true) ||
             (profileView?.isOpen() == true) ||
             (settingsView?.isOpen() == true) ||

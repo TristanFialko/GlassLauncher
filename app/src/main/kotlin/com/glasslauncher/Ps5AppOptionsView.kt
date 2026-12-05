@@ -71,7 +71,6 @@ class Ps5AppOptionsView(
             add(Item("move", "Move on Home"))
             if (!folder) {
                 add(Item("folder", "Add to Folder"))
-                add(Item("info", "Information"))
                 add(Item("uninstall", "Delete"))
                 add(Item("pin", "Keep in Home", isToggle = true, dividerBefore = true))
             }

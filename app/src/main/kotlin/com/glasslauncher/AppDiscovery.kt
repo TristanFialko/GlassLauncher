@@ -292,27 +292,65 @@ class AppDiscovery(private val ctx: Context) {
     }
 
     /**
-     * Flood-fills away any uniform opaque square background touching the outer border (e.g. Nuvio's black square)
-     * so EVERY app icon becomes a clean floating transparent glyph with ZERO "icon inside an icon".
+     * Flood-fills away any uniform opaque square OR rounded-square container (e.g. Nuvio's black square
+     * or Plex's white rounded-square badge) so EVERY app icon becomes a clean floating transparent glyph
+     * with ZERO "icon inside an icon".
      */
     private fun stripUniformOuterBox(src: Bitmap): Bitmap {
         val w = src.width; val h = src.height
         if (w < 16 || h < 16) return src
-        val edge = sampleOpaqueEdgeColor(src) ?: return src
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+
+        var edge = sampleOpaqueEdgeColor(src)
+        var minX = 0; var maxX = w - 1; var minY = 0; var maxY = h - 1
+        if (edge == null) {
+            // Rounded-square container (transparent corners, uniform opaque rounded box inside — e.g. Plex)
+            minX = w; maxX = -1; minY = h; maxY = -1
+            for (y in 0 until h) {
+                val row = y * w
+                for (x in 0 until w) {
+                    if (android.graphics.Color.alpha(px[row + x]) > 200) {
+                        if (x < minX) minX = x; if (x > maxX) maxX = x
+                        if (y < minY) minY = y; if (y > maxY) maxY = y
+                    }
+                }
+            }
+            if (maxX - minX < 16 || maxY - minY < 16) return src
+            val mx = (minX + maxX) / 2
+            val my = (minY + maxY) / 2
+            val inset = 4
+            val pts = arrayOf(
+                px[(minY + inset).coerceAtMost(maxY) * w + mx],
+                px[(maxY - inset).coerceAtLeast(minY) * w + mx],
+                px[my * w + (minX + inset).coerceAtMost(maxX)],
+                px[my * w + (maxX - inset).coerceAtLeast(minX)],
+            )
+            if (pts.any { android.graphics.Color.alpha(it) < 235 }) return src
+            val r0 = android.graphics.Color.red(pts[0])
+            val g0 = android.graphics.Color.green(pts[0])
+            val b0 = android.graphics.Color.blue(pts[0])
+            val uniform = pts.all {
+                kotlin.math.abs(android.graphics.Color.red(it) - r0) < 24 &&
+                    kotlin.math.abs(android.graphics.Color.green(it) - g0) < 24 &&
+                    kotlin.math.abs(android.graphics.Color.blue(it) - b0) < 24
+            }
+            if (!uniform) return src
+            edge = android.graphics.Color.rgb(r0, g0, b0)
+        }
+
         val er = android.graphics.Color.red(edge)
         val eg = android.graphics.Color.green(edge)
         val eb = android.graphics.Color.blue(edge)
-        val px = IntArray(w * h)
-        src.getPixels(px, 0, w, 0, 0, w, h)
         val visited = BooleanArray(w * h)
         val queue = IntArray(w * h)
         var head = 0; var tail = 0
         fun matchesBg(col: Int): Boolean {
             val a = android.graphics.Color.alpha(col)
             if (a < 25) return true
-            return kotlin.math.abs(android.graphics.Color.red(col) - er) <= 34 &&
-                kotlin.math.abs(android.graphics.Color.green(col) - eg) <= 34 &&
-                kotlin.math.abs(android.graphics.Color.blue(col) - eb) <= 34
+            return kotlin.math.abs(android.graphics.Color.red(col) - er) <= 36 &&
+                kotlin.math.abs(android.graphics.Color.green(col) - eg) <= 36 &&
+                kotlin.math.abs(android.graphics.Color.blue(col) - eb) <= 36
         }
         fun enqueue(idx: Int) {
             if (!visited[idx] && matchesBg(px[idx])) {
@@ -322,6 +360,10 @@ class AppDiscovery(private val ctx: Context) {
         }
         for (x in 0 until w) { enqueue(x); enqueue((h - 1) * w + x) }
         for (y in 0 until h) { enqueue(y * w); enqueue(y * w + (w - 1)) }
+        if (minX > 0 || minY > 0 || maxX < w - 1 || maxY < h - 1) {
+            for (x in minX..maxX) { enqueue(minY * w + x); enqueue(maxY * w + x) }
+            for (y in minY..maxY) { enqueue(y * w + minX); enqueue(y * w + maxX) }
+        }
         while (head < tail) {
             val cur = queue[head++]
             px[cur] = 0
@@ -331,9 +373,9 @@ class AppDiscovery(private val ctx: Context) {
             if (cy > 0) enqueue(cur - w)
             if (cy + 1 < h) enqueue(cur + w)
         }
-        // Only apply stripped result if meaningful foreground artwork remains (>= 6% of pixels)
+        // Only apply stripped result if meaningful foreground artwork remains (>= 4% of pixels)
         val remaining = px.count { android.graphics.Color.alpha(it) > 80 }
-        if (remaining < (w * h * 0.06f).toInt()) return src
+        if (remaining < (w * h * 0.04f).toInt()) return src
         val clean = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         clean.setPixels(px, 0, w, 0, 0, w, h)
         return clean

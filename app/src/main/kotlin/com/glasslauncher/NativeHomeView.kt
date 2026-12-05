@@ -375,18 +375,12 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (!editMode) enterEdit() else cancelEdit()
                 return true
             }
-            // PS5 L1 / R1: instant Home · Media · Games top-bar switcher
-            if ((code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_BUTTON_R1) && event.repeatCount == 0) {
-                val delta = if (code == KeyEvent.KEYCODE_BUTTON_L1) -1 else 1
-                homeTab = (homeTab + delta + 3) % 3
-                host.playNav()
-                DualSenseController.tickTab(context)
-                onHomeTabChanged?.invoke(homeTab)
-                invalidate()
-                return true
-            }
-            // PS5 Square (□) / MENU: instant frosted right-side App Options Drawer (Pin, Move, PS4 Folder, App Info, Uninstall)
+            // PS5 Square (□) / MENU: in edit mode merges into folder; normally opens Liquid Glass Options popover
             if ((code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_MENU) && event.repeatCount == 0) {
+                if (editMode && (vpos != editSourceRow || col[vpos] != editSourceCol)) {
+                    makeFolder(editSourceRow, editSourceCol, vpos, col[vpos])
+                    return true
+                }
                 val card = focusedCard()
                 if (card != null && onOpenAppOptions != null) {
                     host.playOpen()
@@ -404,7 +398,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 }
                 return true
             }
-            // PS5 L2: 1-tap instant Wallpapers & Dynamic Themes (fixing PS5's #1 missing PS4 feature!)
+            // PS5 L2: 1-tap instant Wallpapers & Dynamic Themes
             if (code == KeyEvent.KEYCODE_BUTTON_L2 && event.repeatCount == 0) {
                 host.playOpen()
                 DualSenseController.tickOverlay(context)
@@ -946,7 +940,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 drawHero(c)
                 drawSidebar(c)
                 if (!profileSwitcherOpen && ccMix < .015f && searchMix < .015f) {
-                    drawPs5ModeTabs(c)
                     drawHead(c)
                 }
                 val rowsAlpha = ((1f - ccMix * 1.5f).coerceIn(0f, 1f) * (1f - .5f * searchMix) * 255f).toInt()
@@ -968,16 +961,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private var heroTrailerActive = false
     private var heroStreamingFocused = true
     var onFocusAppChanged: ((String, String) -> Unit)? = null
-    var onHomeTabChanged: ((Int) -> Unit)? = null
     var onOpenAppOptions: ((NativeHomeConfig.Card) -> Unit)? = null
     var onOpenThemesShortcut: (() -> Unit)? = null
-    var homeTab: Int = 0
-        private set
-
-    fun setHomeTab(tab: Int) {
-        homeTab = tab.coerceIn(0, 2)
-        invalidate()
-    }
+    var folderMiniArtProvider: ((List<String>) -> List<Bitmap?>)? = null
 
     fun startEditFromOptions() {
         if (!editMode && zone == 0) enterEdit()
@@ -985,6 +971,77 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
 
     fun focusedCard(): NativeHomeConfig.Card? =
         if (zone == 0) cfg.rows.getOrNull(vpos)?.cards?.getOrNull(col[vpos]) else null
+
+    /**
+     * 1-click working folder creation / addition from the Options popover:
+     * - If a folder already exists on Home, adds the focused app straight into it and clears the duplicate tile.
+     * - Otherwise converts the focused tile into a real Apple tvOS 27 Liquid Glass folder immediately.
+     */
+    fun addFocusedAppToFolder(resolvedPkg: String): String? {
+        if (zone != 0) return null
+        val sr = vpos
+        val sc = col[sr]
+        val card = cfg.rows.getOrNull(sr)?.cards?.getOrNull(sc) ?: return null
+        if (card.action == "folder" || card.action == "empty_slot" || card.placeholder) return null
+        val pkg = resolvedPkg.ifBlank { card.id }
+        if (pkg.isBlank()) return null
+        val appName = card.name.ifBlank { pkg }
+
+        // Look for an existing folder on Home first
+        var existing: NativeHomeConfig.Card? = null
+        outer@ for (row in cfg.rows) for (c in row.cards) {
+            if (c.action == "folder") { existing = c; break@outer }
+        }
+        if (existing != null) {
+            if (pkg in existing.ids) return "$appName is already in ${existing.name}"
+            existing.ids.add(pkg)
+            card.action = "empty_slot"; card.name = ""; card.id = ""; card.match = ""
+            card.icon = ""; card.dark = ""; card.useAppIcon = false; card.placeholder = true
+            card.ids.clear()
+            artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null; cardBanner[sr][sc] = null
+            cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null; labels[sr][sc] = ""
+            persistLayout()
+            invalidate()
+            return "Added $appName to ${existing.name}"
+        }
+
+        // Create a brand new tvOS Liquid Glass folder right in place!
+        card.action = "folder"
+        card.name = "Apps"
+        card.id = ""
+        card.match = ""
+        card.icon = ""
+        card.dark = ""
+        card.useAppIcon = false
+        card.placeholder = false
+        card.ids.clear()
+        card.ids.add(pkg)
+        artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null; cardBanner[sr][sc] = null
+        cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null; labels[sr][sc] = "Apps"
+        persistLayout()
+        invalidate()
+        return "Created Apps folder with $appName"
+    }
+
+    fun removeAppFromFolder(folderCard: NativeHomeConfig.Card, pkg: String): Boolean {
+        if (!folderCard.ids.remove(pkg)) return false
+        if (folderCard.ids.isEmpty()) {
+            folderCard.action = "empty_slot"; folderCard.name = ""; folderCard.placeholder = true
+        }
+        persistLayout()
+        invalidate()
+        return true
+    }
+
+    fun renameFolder(folderCard: NativeHomeConfig.Card, newName: String) {
+        val clean = newName.trim().ifBlank { "Apps" }
+        folderCard.name = clean
+        for (ri in cfg.rows.indices) for (ci in cfg.rows[ri].cards.indices) {
+            if (cfg.rows[ri].cards[ci] === folderCard) labels[ri][ci] = clean
+        }
+        persistLayout()
+        invalidate()
+    }
     private var aerialPreviewMode = false
     private var psThemeColors: IntArray? = null
     private var psThemeShader: LinearGradient? = null
@@ -1118,42 +1175,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pBmp.alpha = (255 * darkMix).toInt(); c.drawBitmap(wd, null, r, pBmp); pBmp.alpha = 255
         }
         if (if (darkMix < 1f) wl == null else wd == null) c.drawRect(0f, 0f, W, H, pShade)
-    }
-
-    private fun drawPs5ModeTabs(c: Canvas) {
-        val alpha = (1f - scroll * 2.2f).coerceIn(0f, 1f) * (1f - dimMix())
-        if (alpha <= 0.03f) return
-        val tabs = arrayOf("Home", "Streaming", "Recent")
-        val y = 78f
-        var x = 92f
-        c.save()
-        // Subtle L1 shoulder badge
-        PlayStationPrompts.drawButton(c, PlayStationPrompts.Button.L1, x - 28f, y - 8f, 13f, (255 * alpha * 0.88f).toInt())
-        for (i in tabs.indices) {
-            val active = i == homeTab
-            pText.shader = null
-            pText.typeface = if (active) NativeTypography.semibold else NativeTypography.regular
-            pText.textSize = if (active) 28f else 24f
-            pText.textAlign = Paint.Align.LEFT
-            pText.color = Color.WHITE
-            pText.alpha = ((if (active) 255 else 155) * alpha).toInt()
-            pText.setShadowLayer(4f, 0f, 2f, 0x99000000.toInt())
-            c.drawText(tabs[i], x, y, pText)
-            val tw = pText.measureText(tabs[i])
-            if (active) {
-                pFill.shader = null
-                pFill.color = Color.argb((235 * alpha).toInt(), 255, 255, 255)
-                r.set(x, y + 11f, x + tw, y + 14.5f)
-                c.drawRoundRect(r, 2f, 2f, pFill)
-            }
-            x += tw + 34f
-        }
-        // Subtle R1 shoulder badge
-        PlayStationPrompts.drawButton(c, PlayStationPrompts.Button.R1, x - 6f, y - 8f, 13f, (255 * alpha * 0.88f).toInt())
-        pText.clearShadowLayer()
-        pText.alpha = 255
-        pText.typeface = REGULAR
-        c.restore()
     }
 
     private fun drawPs5HomePrompts(c: Canvas) {
@@ -1406,6 +1427,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val banner = cardBanner[ri][ci]
         if (art == null) art = logo ?: cardIcon[ri][ci]
         if (card.placeholder) drawPlaceholder(c, card, x, y)
+        else if (card.action == "folder") drawTvOsFolderCard(c, card, x, y, night, f)
         else if (art != null && !card.useAppIcon) c.drawBitmap(art, x, y, pBmp)
         else if (card.action.isNotEmpty()) drawActionCard(c, card, x, y, night)
         else if (logo != null) drawUnifiedAppCard(c, ri, ci, x, y, night, logo, f)
@@ -1427,6 +1449,80 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pShine.shader = null; pShine.alpha = 255
         }
         c.restore()
+    }
+
+    /** Apple tvOS 26/27 Liquid Glass closed folder tile in the dock: translucent frosted shell + 3x2 miniature app grid. */
+    private fun drawTvOsFolderCard(c: Canvas, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean, f: Float) {
+        val glassDark = GlassMotion.effectiveGlassDark(night)
+        r.set(x, y, x + TILE_W, y + TILE_H)
+        pFill.shader = LinearGradient(
+            x, y, x + TILE_W * 0.5f, y + TILE_H,
+            if (glassDark) Color.argb(138, 62, 74, 96) else Color.argb(198, 244, 248, 255),
+            if (glassDark) Color.argb(168, 24, 30, 44) else Color.argb(212, 220, 228, 242),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = null
+
+        pFill.shader = LinearGradient(
+            x, y, x, y + TILE_H * 0.45f,
+            Color.argb(58, 255, 255, 255),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = null
+
+        pStroke.shader = null; pStroke.strokeWidth = 1.6f
+        pStroke.color = Color.argb(if (glassDark) 130 else 185, 255, 255, 255)
+        c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
+
+        val thumbs = folderMiniArtProvider?.invoke(card.ids) ?: emptyList()
+        val padX = 16f
+        val padY = 14f
+        val gapX = 9f
+        val gapY = 9f
+        val miniW = (TILE_W - padX * 2f - gapX * 2f) / 3f
+        val miniH = (TILE_H - padY * 2f - gapY) / 2f
+        val miniRect = RectF()
+        val clip = Path()
+        for (i in 0 until minOf(6, maxOf(1, thumbs.size))) {
+            val colIdx = i % 3
+            val rowIdx = i / 3
+            val mx = x + padX + colIdx * (miniW + gapX)
+            val my = y + padY + rowIdx * (miniH + gapY)
+            miniRect.set(mx, my, mx + miniW, my + miniH)
+            val bmp = thumbs.getOrNull(i)
+            if (bmp != null && !bmp.isRecycled) {
+                c.save()
+                clip.reset()
+                clip.addRoundRect(miniRect, 9f, 9f, Path.Direction.CW)
+                c.clipPath(clip)
+                c.drawBitmap(bmp, null, miniRect, pBmp)
+                c.restore()
+            } else {
+                pFill.color = Color.argb(46, 255, 255, 255)
+                c.drawRoundRect(miniRect, 9f, 9f, pFill)
+            }
+            pStroke.strokeWidth = 0.8f
+            pStroke.color = Color.argb(72, 255, 255, 255)
+            c.drawRoundRect(miniRect, 9f, 9f, pStroke)
+        }
+
+        if (f > 0.1f) {
+            pText.shader = null
+            pText.typeface = NativeTypography.semibold
+            pText.textSize = NativeTypography.optical(18f).coerceIn(15f, 22f)
+            pText.textAlign = Paint.Align.CENTER
+            pText.color = Color.WHITE
+            pText.alpha = (235 * f).toInt()
+            pText.setShadowLayer(4f, 0f, 2f, 0xAA000000.toInt())
+            c.drawText(card.name.ifBlank { "Apps" }, x + TILE_W / 2f, y + TILE_H + 24f, pText)
+            pText.clearShadowLayer()
+            pText.alpha = 255
+            pText.textAlign = Paint.Align.LEFT
+            pText.typeface = REGULAR
+        }
     }
 
     /** Full-bleed, rounded 16:9 artwork from the installed Android TV app's banner metadata or on-the-fly Apple tvOS generator. */
