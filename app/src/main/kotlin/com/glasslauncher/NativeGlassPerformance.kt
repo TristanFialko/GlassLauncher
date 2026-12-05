@@ -5,8 +5,8 @@ import android.os.Build
 import android.view.View
 import com.example.liquidglass.LiquidGlassView
 
-/** Keep the library's refractive effect available on the VIP7802's classic API 24–32 renderer. */
-internal fun recommendedGlassDownsample(): Int = if (Build.VERSION.SDK_INT >= 33) 3 else 4
+/** Keep the library's refractive effect fast on both API 24–32 VIP7802 and modern TV GPUs (4x downsample = 1.78x fewer blur pixels). */
+internal fun recommendedGlassDownsample(): Int = 4
 
 internal fun LiquidGlassView.enableCompatibleRefraction(
     classicAberration: Float = .32f,
@@ -28,7 +28,7 @@ internal fun LiquidGlassView.enableCompatibleRefraction(
 internal class GlassBackdropThrottler(
     private val view: View,
     private val moving: () -> Boolean,
-    private val intervalMs: Long = 200L,
+    private val intervalMs: Long = 450L,
     private val onRefresh: () -> Unit = { view.invalidate() },
 ) {
     private var lastRefresh = 0L

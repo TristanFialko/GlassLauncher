@@ -105,7 +105,7 @@ class TvOsSettingsView(
     private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(140)
     private val thumbLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val bundledThumbMissing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val thumbPool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    private val thumbPool = GlassExecutors.io
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var liveCardFrame: android.graphics.Bitmap? = null
     private var liveCardFrameId: String? = null

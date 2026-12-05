@@ -36,7 +36,7 @@ object StoreAutoUpdater {
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val ACTION_INSTALL_RESULT = "com.glasslauncher.ACTION_INSTALL_RESULT"
-    private val exec = Executors.newSingleThreadExecutor()
+    private val exec = GlassExecutors.disk
 
     val pendingUpdates = ConcurrentHashMap<String, PendingUpdate>()
 

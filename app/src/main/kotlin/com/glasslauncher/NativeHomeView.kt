@@ -252,6 +252,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     /** The screensaver clock is drawn by a glyph-masked LiquidGlassView over the live Aerial backdrop. */
     var idleClockOverlay: ((String, Boolean, Float) -> Unit)? = null
     private val r = RectF()
+    private val miniRect = RectF()
+    private val tileClip = Path()
+    private val folderDarkGrad = LinearGradient(0f, 0f, TILE_W * 0.5f, TILE_H, Color.argb(138, 62, 74, 96), Color.argb(168, 24, 30, 44), Shader.TileMode.CLAMP)
+    private val folderLightGrad = LinearGradient(0f, 0f, TILE_W * 0.5f, TILE_H, Color.argb(198, 244, 248, 255), Color.argb(212, 220, 228, 242), Shader.TileMode.CLAMP)
+    private val folderSheenGrad = LinearGradient(0f, 0f, 0f, TILE_H * 0.45f, Color.argb(58, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
     private val lm = Matrix()
     private val tiltMatrix = Matrix()
     private val camera = Camera()
@@ -1454,25 +1459,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     /** Apple tvOS 26/27 Liquid Glass closed folder tile in the dock: translucent frosted shell + 3x2 miniature app grid. */
     private fun drawTvOsFolderCard(c: Canvas, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean, f: Float) {
         val glassDark = GlassMotion.effectiveGlassDark(night)
+        c.save()
+        c.translate(x, y)
+        r.set(0f, 0f, TILE_W, TILE_H)
+        pFill.shader = if (glassDark) folderDarkGrad else folderLightGrad
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = folderSheenGrad
+        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
+        pFill.shader = null
+        c.restore()
+
         r.set(x, y, x + TILE_W, y + TILE_H)
-        pFill.shader = LinearGradient(
-            x, y, x + TILE_W * 0.5f, y + TILE_H,
-            if (glassDark) Color.argb(138, 62, 74, 96) else Color.argb(198, 244, 248, 255),
-            if (glassDark) Color.argb(168, 24, 30, 44) else Color.argb(212, 220, 228, 242),
-            Shader.TileMode.CLAMP,
-        )
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        pFill.shader = null
-
-        pFill.shader = LinearGradient(
-            x, y, x, y + TILE_H * 0.45f,
-            Color.argb(58, 255, 255, 255),
-            Color.TRANSPARENT,
-            Shader.TileMode.CLAMP,
-        )
-        c.drawRoundRect(r, TILE_R, TILE_R, pFill)
-        pFill.shader = null
-
         pStroke.shader = null; pStroke.strokeWidth = 1.6f
         pStroke.color = Color.argb(if (glassDark) 130 else 185, 255, 255, 255)
         c.drawRoundRect(r, TILE_R, TILE_R, pStroke)
@@ -1486,8 +1483,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val miniH = miniW * (9f / 16f)
         val gridH = miniH * 2f + gapY
         val startY = y + (TILE_H - gridH) / 2f
-        val miniRect = RectF()
-        val clip = Path()
         for (i in 0 until minOf(6, maxOf(1, thumbs.size))) {
             val colIdx = i % 3
             val rowIdx = i / 3
@@ -1497,9 +1492,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             val bmp = thumbs.getOrNull(i)
             if (bmp != null && !bmp.isRecycled) {
                 c.save()
-                clip.reset()
-                clip.addRoundRect(miniRect, 8f, 8f, Path.Direction.CW)
-                c.clipPath(clip)
+                tileClip.reset()
+                tileClip.addRoundRect(miniRect, 8f, 8f, Path.Direction.CW)
+                c.clipPath(tileClip)
                 c.drawBitmap(bmp, null, miniRect, pBmp)
                 c.restore()
             } else {
@@ -1516,8 +1511,9 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawPackageBanner(c: Canvas, banner: Bitmap, card: NativeHomeConfig.Card, x: Float, y: Float, night: Boolean) {
         r.set(x, y, x + TILE_W, y + TILE_H)
         c.save()
-        val clip = Path().apply { addRoundRect(r, TILE_R, TILE_R, Path.Direction.CW) }
-        c.clipPath(clip)
+        tileClip.reset()
+        tileClip.addRoundRect(r, TILE_R, TILE_R, Path.Direction.CW)
+        c.clipPath(tileClip)
         c.drawBitmap(banner, null, r, pBmp)
         c.restore()
         pStroke.shader = null; pStroke.strokeWidth = 1f
@@ -1580,16 +1576,17 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 val totalW = iconSize + gap + textW
                 val startX = x + (TILE_W - totalW) / 2f + px
                 val iconY = y + (TILE_H - iconSize) / 2f + py
-                val iconRect = RectF(startX, iconY, startX + iconSize, iconY + iconSize)
+                miniRect.set(startX, iconY, startX + iconSize, iconY + iconSize)
                 c.save()
-                val clipP = Path().apply { addRoundRect(iconRect, 14f, 14f, Path.Direction.CW) }
-                c.clipPath(clipP)
-                c.drawBitmap(icon, null, iconRect, pBmp)
+                tileClip.reset()
+                tileClip.addRoundRect(miniRect, 14f, 14f, Path.Direction.CW)
+                c.clipPath(tileClip)
+                c.drawBitmap(icon, null, miniRect, pBmp)
                 c.restore()
 
                 val fm = pText.fontMetrics
                 val baseY = y + TILE_H / 2f - (fm.ascent + fm.descent) / 2f + py * 0.8f
-                c.drawText(shown, iconRect.right + gap, baseY, pText)
+                c.drawText(shown, miniRect.right + gap, baseY, pText)
             }
         }
     }

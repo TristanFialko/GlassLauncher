@@ -23,23 +23,32 @@ internal class NativeGlassSurfaces(
     private val topDock = glassView()
     private val lowerDock = glassView()
     private val focusedCard = glassView().apply { enableDynamicBackground = false }
-    private val ccHeaderBadge = glassView().apply { enableDynamicBackground = false }
-    private val controlTiles = Array(CcLogic.COUNT) { glassView().apply { enableDynamicBackground = false } }
+    private var ccHeaderBadge: LiquidGlassView? = null
+    private var controlTiles: Array<LiquidGlassView>? = null
     private val controlSelected = BooleanArray(CcLogic.COUNT)
     private var ccWasShowing = false
     private var ccSettled = false
-    private val allSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard, ccHeaderBadge) + controlTiles
+    private val coreSurfaces = listOf(status, sidebarCollapsed, sidebarExpanded, topDock, lowerDock, focusedCard)
+    private val allSurfaces: List<LiquidGlassView>
+        get() = buildList {
+            addAll(coreSurfaces)
+            ccHeaderBadge?.let(::add)
+            controlTiles?.let { addAll(it) }
+        }
     private data class Shape(val width: Int, val height: Int, val radius: Int)
     private val shapes = IdentityHashMap<LiquidGlassView, Shape>()
+    private val tmpRect = RectF()
+    private val shapeRect = RectF()
     private var captureSource: View? = null
     private var surfaceScale = 0f
     private var refreshIndex = 0
-    private val movingThrottler = GlassBackdropThrottler(this, movingBackdrop, 200L) {
-        for (step in allSurfaces.indices) {
-            val index = (refreshIndex + step) % allSurfaces.size
-            val surface = allSurfaces[index]
+    private val movingThrottler = GlassBackdropThrottler(this, movingBackdrop, 450L) {
+        val surfaces = allSurfaces
+        for (step in surfaces.indices) {
+            val index = (refreshIndex + step) % surfaces.size
+            val surface = surfaces[index]
             if (surface.visibility == View.VISIBLE) {
-                refreshIndex = (index + 1) % allSurfaces.size
+                refreshIndex = (index + 1) % surfaces.size
                 surface.invalidate()
                 break
             }
@@ -50,8 +59,25 @@ internal class NativeGlassSurfaces(
         clipChildren = false
         clipToPadding = false
         setBackgroundColor(Color.TRANSPARENT)
-        allSurfaces.forEach { addView(it, LayoutParams(1, 1)) }
+        coreSurfaces.forEach { addView(it, LayoutParams(1, 1)) }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun ensureControlCentreSurfaces() {
+        if (controlTiles != null) return
+        val badge = glassView().apply { enableDynamicBackground = false }
+        val tiles = Array(CcLogic.COUNT) { glassView().apply { enableDynamicBackground = false } }
+        ccHeaderBadge = badge
+        controlTiles = tiles
+        captureSource?.let { src ->
+            badge.backdropSource = src
+            tiles.forEach { it.backdropSource = src }
+        }
+        addView(badge, LayoutParams(1, 1))
+        tiles.forEach { addView(it, LayoutParams(1, 1)) }
+        surfaceScale = 0f
+        ensureGeometry()
+        applyGlassIntensity(GlassMotion.glassIntensity)
     }
 
     private fun glassView() = LiquidGlassView(context).apply {
@@ -96,8 +122,8 @@ internal class NativeGlassSurfaces(
             put(topDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(lowerDock, NativeHomeView.DOCK_W to NativeHomeView.DOCK_H)
             put(focusedCard, NativeHomeView.TILE_W to NativeHomeView.TILE_H)
-            put(ccHeaderBadge, 52f to 52f)
-            controlTiles.forEachIndexed { i, v ->
+            ccHeaderBadge?.let { put(it, 52f to 52f) }
+            controlTiles?.forEachIndexed { i, v ->
                 val tw = CcLogic.tileW(i)
                 val th = CcLogic.tileH(i)
                 if (i >= CcLogic.T_CTRL) {
@@ -210,9 +236,12 @@ internal class NativeGlassSurfaces(
         if (!ccShowing) {
             ccWasShowing = false
             ccSettled = false
-            hide(ccHeaderBadge)
-            controlTiles.forEach(::hide)
+            ccHeaderBadge?.let(::hide)
+            controlTiles?.forEach(::hide)
         } else {
+            ensureControlCentreSurfaces()
+            val badge = ccHeaderBadge ?: return
+            val tiles = controlTiles ?: return
             val justOpened = !ccWasShowing
             ccWasShowing = true
             val justSettled = !ccSettled && ccProgress >= 0.96f
@@ -223,10 +252,11 @@ internal class NativeGlassSurfaces(
             val badgeRad = if (home.cc.headerFocus == 1) 30f else 26f
             val badgeX = panelX + NativeControlCentre.PW - 130f - badgeRad
             val badgeY = panelY + 72f - badgeRad
-            place(ccHeaderBadge, RectF(badgeX, badgeY, badgeX + badgeRad * 2f, badgeY + badgeRad * 2f), badgeRad, ccProgress)
-            if (justOpened || justSettled) ccHeaderBadge.invalidate()
+            tmpRect.set(badgeX, badgeY, badgeX + badgeRad * 2f, badgeY + badgeRad * 2f)
+            place(badge, tmpRect, badgeRad, ccProgress)
+            if (justOpened || justSettled) badge.invalidate()
             if (home.cc.profileTabOpen || home.cc.customiseOpen) {
-                controlTiles.forEach(::hide)
+                tiles.forEach(::hide)
             } else for (i in 0 until CcLogic.COUNT) {
                 val rawW = CcLogic.tileW(i); val rawH = CcLogic.tileH(i)
                 val mini = i >= CcLogic.T_CTRL
@@ -237,8 +267,9 @@ internal class NativeGlassSurfaces(
                 val radius = if (i == CcLogic.T_POWER) 56f else tileH / 2f
                 val selected = home.cc.headerFocus == 0 && i == home.cc.sel
                 val focus = if (selected) home.cc.selAmt.coerceIn(.45f, 1f) else .86f
-                val lens = controlTiles[i]
-                place(lens, RectF(tileX, tileY, tileX + tileW, tileY + tileH), radius, ccProgress * focus)
+                val lens = tiles[i]
+                tmpRect.set(tileX, tileY, tileX + tileW, tileY + tileH)
+                place(lens, tmpRect, radius, ccProgress * focus)
                 val lift = if (selected) .024f + .034f * home.cc.selAmt.coerceIn(0f, 1f) else 0f
                 val targetScale = 1f + lift
                 if (lens.scaleX != targetScale) { lens.scaleX = targetScale; lens.scaleY = targetScale }
@@ -266,7 +297,8 @@ internal class NativeGlassSurfaces(
         if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
         val shape = Shape((rect.width() * scale).toInt(), (rect.height() * scale).toInt(), (radius * scale).toInt())
         if (shapes[view] != shape) {
-            view.setPrimaryShape(RectF(0f, 0f, shape.width.toFloat(), shape.height.toFloat()), radius * scale)
+            shapeRect.set(0f, 0f, shape.width.toFloat(), shape.height.toFloat())
+            view.setPrimaryShape(shapeRect, radius * scale)
             shapes[view] = shape
         }
     }

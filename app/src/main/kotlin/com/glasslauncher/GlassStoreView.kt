@@ -68,8 +68,8 @@ class GlassStoreView(
     }
 
     private val ui = Handler(Looper.getMainLooper())
-    private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(16)
-    private val downloadPool = java.util.concurrent.Executors.newFixedThreadPool(2)
+    private val iconPool = GlassExecutors.io
+    private val downloadPool = GlassExecutors.disk
     private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, Item>()
     private var installReceiverRegistered = false
     private val installReceiver = object : android.content.BroadcastReceiver() {
@@ -143,11 +143,18 @@ class GlassStoreView(
         }
     }
     private val rect = RectF()
-    private val iconCache = LruCache<String, Bitmap>(420)
+    private val shotRect = RectF()
+    private val clipPath = android.graphics.Path()
+    private val iconCache = LruCache<String, Bitmap>(180)
     private val iconLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var cachedIconStyle = GlassMotion.iconStyle
-    private val previewCache = LruCache<String, Bitmap>(32)
+    private val previewCache = LruCache<String, Bitmap>(16)
     private val previewLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun trimMemory() {
+        iconCache.trimToSize(36)
+        previewCache.evictAll()
+    }
 
     fun prewarmIcons() {
         worker.execute {
@@ -1171,8 +1178,9 @@ class GlassStoreView(
                 rect.set(x + 26f, y + 34f, x + 158f, y + 166f)
                 if (bmp != null) {
                     canvas.save()
-                    val clipP = android.graphics.Path().apply { addRoundRect(rect, 28f, 28f, android.graphics.Path.Direction.CW) }
-                    canvas.clipPath(clipP)
+                    clipPath.reset()
+                    clipPath.addRoundRect(rect, 28f, 28f, android.graphics.Path.Direction.CW)
+                    canvas.clipPath(clipPath)
                     canvas.drawBitmap(bmp, null, rect, bmpPaint)
                     canvas.restore()
                 } else {
@@ -1206,11 +1214,12 @@ class GlassStoreView(
 
                 val screenshot = previewCache.get(key)
                 if (screenshot != null && !screenshot.isRecycled) {
-                    val shotRect = RectF(x + cardW - 252f, y + 34f, x + cardW - 28f, y + 166f)
+                    shotRect.set(x + cardW - 252f, y + 34f, x + cardW - 28f, y + 166f)
                     rect.set(shotRect)
                     canvas.save()
-                    val clip = android.graphics.Path().apply { addRoundRect(shotRect, 18f, 18f, android.graphics.Path.Direction.CW) }
-                    canvas.clipPath(clip)
+                    clipPath.reset()
+                    clipPath.addRoundRect(shotRect, 18f, 18f, android.graphics.Path.Direction.CW)
+                    canvas.clipPath(clipPath)
                     canvas.drawBitmap(screenshot, null, shotRect, bmpPaint)
                     canvas.restore()
                 }

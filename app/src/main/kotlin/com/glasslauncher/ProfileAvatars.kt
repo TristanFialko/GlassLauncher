@@ -38,7 +38,7 @@ object ProfileAvatars {
         "Animated",
     )
 
-    private val avatarPool = Executors.newFixedThreadPool(12)
+    private val avatarPool = GlassExecutors.io
     private val catalogCache = ConcurrentHashMap<String, List<AvatarOption>>()
     private val subCategoryCache = ConcurrentHashMap<String, List<String>>()
     private val allAvatars = CopyOnWriteArrayList<AvatarOption>()

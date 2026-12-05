@@ -47,8 +47,8 @@ import java.util.concurrent.Executors
  */
 class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
-    private val aerialExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val dashboardLogoExecutor: ExecutorService = Executors.newFixedThreadPool(2)
+    private val aerialExecutor: ExecutorService = GlassExecutors.disk
+    private val dashboardLogoExecutor: ExecutorService = GlassExecutors.io
     private val dashboardLogoLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val ui = Handler(Looper.getMainLooper())
     private var view: NativeHomeView? = null
@@ -80,7 +80,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     @Volatile private var surfaceFramesSinceFirstFrame = 0
     private var themeMediaCache: androidx.media3.datasource.cache.SimpleCache? = null
     private var themeCacheFactory: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
-    private val themePrefetchExec: ExecutorService = Executors.newFixedThreadPool(4)
+    private val themePrefetchExec: ExecutorService = GlassExecutors.io
     private val prefetchedThemeUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var videoGeneration = 0
     private var idleVideoOverride = false
@@ -239,7 +239,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val storeScreen = GlassStoreView(this, v, worker, onLaunch = { pkg, label -> pm.execute { launchPackage(pkg, label) } }, onClose = { closeStore() })
             storeScreen.visibility = View.GONE
             storeView = storeScreen
-            storeScreen.prewarmIcons()
+            ui.postDelayed({ storeScreen.prewarmIcons() }, 1800L)
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
             val homeForeground = object : View(this) {
@@ -295,14 +295,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 addView(v, full); addView(bgVideo, full); addView(heroVideo, full)
             }
             // Pure full-bleed screensaver with zero clock overlay
-            val idleClockGlass = IdleClockGlassView(this, backdropStack).apply { visibility = View.GONE }
             v.idleClockOverlay = null
             val glassBackdropProvider: () -> View = { backdropStack }
             val movingBackdropProvider: () -> Boolean = {
                 v.videoActive || heroVideo.visibility == View.VISIBLE && heroVideo.alpha > .01f
             }
             val overlayOpenProvider: () -> Boolean = {
-                s.isOpen || drawer.isOpen() || settingsScreen.isOpen() || profileScreen.isOpen() || storeScreen.isOpen()
+                s.isOpen || drawer.isOpen() || settingsScreen.isOpen() || profileScreen.isOpen() || storeScreen.isOpen() ||
+                    folderView?.isOpen() == true || glassKeyboard?.isOpen() == true
             }
             val glassSurfaceLayer = NativeGlassSurfaces(this, v, glassBackdropProvider, movingBackdropProvider, overlayOpenProvider)
             glassSurfaces = glassSurfaceLayer
@@ -365,7 +365,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             glassKeyboard = kb
             val root = android.widget.FrameLayout(this)
             root.setBackgroundColor(0xFF0B0B14.toInt())
-            root.addView(homeScene, full); root.addView(idleClockGlass, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(tvFolder, full); root.addView(appOpts, full); root.addView(kb, full); root.addView(toastLayer, full)
+            root.addView(homeScene, full); root.addView(drawer, full); root.addView(s, full); root.addView(settingsScreen, full); root.addView(profileScreen, full); root.addView(storeScreen, full); root.addView(tvFolder, full); root.addView(appOpts, full); root.addView(kb, full); root.addView(toastLayer, full)
             setContentView(root)
             profileScreen.bindBackdrop(glassBackdropProvider, movingBackdropProvider)
             drawer.bindBackdrop(overlayBackdropProvider, movingBackdropProvider)
@@ -380,25 +380,29 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             if (probe == null) {
                 AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).videoUrl?.let { startAerialVideo(it) }
             }
-            if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) loadTmdbHero()
-            aerialExecutor.execute {
-                val store = prefs ?: return@execute
-                val selectedId = store.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
-                AerialCatalog.restoreCached(store)
-                ui.post {
-                    settingsView?.setAerialItems(selectedId)
-                    if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
+            if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) ui.postDelayed({ loadTmdbHero() }, 900L)
+            ui.postDelayed({
+                aerialExecutor.execute {
+                    val store = prefs ?: return@execute
+                    val selectedId = store.getString("glass.bgId", AerialCatalog.ITEMS.first().id)
+                    AerialCatalog.restoreCached(store)
+                    ui.post {
+                        settingsView?.setAerialItems(selectedId)
+                        if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
+                    }
+                    val loaded = AerialCatalog.refreshLatest(store) { previewAerialId ?: selectedId }
+                    Log.i(TAG, "Apple Aerial catalog refresh=$loaded items=${AerialCatalog.ITEMS.size}")
+                    ui.post {
+                        settingsView?.setAerialItems(selectedId)
+                        if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
+                    }
                 }
-                val loaded = AerialCatalog.refreshLatest(store) { previewAerialId ?: selectedId }
-                Log.i(TAG, "Apple Aerial catalog refresh=$loaded items=${AerialCatalog.ITEMS.size}")
-                ui.post {
-                    settingsView?.setAerialItems(selectedId)
-                    if (settingsView?.isAerialPreview() != true) syncAerialPlayback(selectedId)
-                }
-            }
-            initSounds(c)
-            ProfileAvatars.init(assets, cacheDir)
-            ProfileAvatars.prewarmAll()
+            }, 3000L)
+            ui.postDelayed({ initSounds(c) }, 250L)
+            ui.postDelayed({
+                ProfileAvatars.init(assets, cacheDir)
+                ProfileAvatars.prewarmAll()
+            }, 3500L)
             ui.postDelayed({ StoreAutoUpdater.scheduleCheck(this, onToast = { msg -> ui.post { view?.showToast(msg) } }) }, 15_000L)
             val dark0 = v.dark
             wallLoading[if (dark0) 1 else 0] = true   // the first wallpaper is on its way
@@ -1319,8 +1323,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             "icon_style", "icon_style:prev" -> {
                 val styleLabel = GlassMotion.cycleAppIconStyle(pkg, reverse = action.endsWith(":prev"))
                 prefs?.edit()?.putString("glass.appIconStyles", GlassMotion.saveAppIconStylesJson())?.apply()
-                val c = cfg; val h = view
-                if (c != null && h != null) pm.execute { loadInstalled(); loadCardIcons(c, h) }
+                refreshSingleAppIcon(pkg, label)
                 storeView?.refreshIconStyle()
                 view?.showToast("$label Icon: $styleLabel")
             }
@@ -1344,6 +1347,38 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 } catch (_: Throwable) { view?.showToast("Cannot uninstall system app") }
+            }
+        }
+    }
+
+    private fun refreshSingleAppIcon(pkg: String, label: String) {
+        val home = view ?: return
+        val config = cfg ?: return
+        GlassExecutors.io.execute {
+            val pkgStyle = GlassMotion.iconStyleFor(pkg)
+            val forceStyled = pkgStyle == "dark" || pkgStyle == "light" || GlassMotion.hasAppIconStyleOverride(pkg)
+            val nativeBanner = if (!forceStyled) loadTvBanner(pkg, 512, 288, NativeHomeView.TILE_R) else null
+            val logo = if (nativeBanner == null) {
+                apps?.dashboardLogoPng(label, darkBackground = (pkgStyle != "light"))?.let { NativeArt.decodeBytes(it, 256, 256) }
+            } else null
+            val newBanner = nativeBanner ?: apps?.buildAppleTvBanner(pkg, label, 512, 288, logo)
+            logo?.recycle()
+            if (newBanner != null) {
+                ui.post {
+                    for (ri in config.rows.indices) for (ci in config.rows[ri].cards.indices) {
+                        val card = config.rows[ri].cards[ci]
+                        if (card.action.isEmpty() && card.id == pkg) {
+                            home.cardBanner[ri][ci] = newBanner
+                            home.cardLogoDark[ri][ci] = null
+                            home.cardLogoLight[ri][ci] = null
+                        }
+                    }
+                    appCatalog = appCatalog.map { cur ->
+                        if (cur.packageName == pkg) cur.copy(banner = newBanner) else cur
+                    }
+                    allApps?.setApps(appCatalog)
+                    home.invalidate()
+                }
             }
         }
     }
@@ -1580,7 +1615,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     private fun ensureThemeCacheFactory(): androidx.media3.datasource.cache.CacheDataSource.Factory {
         themeCacheFactory?.let { return it }
         val cacheDirFile = java.io.File(cacheDir, "exo_theme_cache").apply { mkdirs() }
-        val evictor = androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(160L * 1024L * 1024L)
+        val evictor = androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(80L * 1024L * 1024L)
         val db = androidx.media3.database.StandaloneDatabaseProvider(this)
         val cache = androidx.media3.datasource.cache.SimpleCache(cacheDirFile, evictor, db)
         themeMediaCache = cache
@@ -2123,6 +2158,13 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         view?.let { out.putIntArray(STATE_FOCUS, it.focusState()) }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            storeView?.trimMemory()
+        }
+    }
+
     override fun onDestroy() {
         ui.removeCallbacks(confirmHealthy)
         probe?.detach()
@@ -2130,11 +2172,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         ui.removeCallbacks(packageRefresh)
         if (receiverOn) { receiverOn = false; try { unregisterReceiver(packageReceiver) } catch (e: IllegalArgumentException) { Log.w(TAG, "receiver", e) } }
         searchExec.shutdownNow()
-        aerialExecutor.shutdownNow()
-        themePrefetchExec.shutdownNow()
         try { themeMediaCache?.release() } catch (_: Throwable) {}
         themeMediaCache = null
-        dashboardLogoExecutor.shutdownNow()
         worker.shutdownNow()
         pm.shutdownNow()
         heroSlides.forEach { try { it.poster.recycle(); it.backdrop.recycle() } catch (_: Throwable) {} }

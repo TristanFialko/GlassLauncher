@@ -52,6 +52,10 @@ class Ps5AppOptionsView(
     private val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold }
     private val rect = RectF()
     private val rowRect = RectF()
+    private var cachedMenuH = -1f
+    private var cachedDark = true
+    private var cachedBgGrad: LinearGradient? = null
+    private val sheenGrad = LinearGradient(0f, 0f, 0f, 120f, Color.argb(38, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
 
     init {
         visibility = GONE
@@ -179,26 +183,29 @@ class Ps5AppOptionsView(
         val sc = 0.95f + 0.05f * p
         canvas.scale(sc, sc, mx + MENU_W / 2f, my + menuH / 2f)
 
-        // Liquid Glass translucent frosted card body
+        // Liquid Glass translucent frosted card body (cached gradient — zero per-frame shader allocations)
+        if (cachedBgGrad == null || cachedMenuH != menuH || cachedDark != glassDark) {
+            cachedMenuH = menuH
+            cachedDark = glassDark
+            cachedBgGrad = LinearGradient(
+                0f, 0f, MENU_W * 0.65f, menuH,
+                if (glassDark) Color.argb(212, 36, 44, 58) else Color.argb(226, 242, 246, 252),
+                if (glassDark) Color.argb(224, 20, 25, 36) else Color.argb(232, 224, 232, 244),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.save()
+        canvas.translate(mx, my)
+        rect.set(0f, 0f, MENU_W, menuH)
+        fill.shader = cachedBgGrad
+        fill.alpha = (255 * p).toInt()
+        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
+        fill.shader = sheenGrad
+        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
+        fill.shader = null
+        fill.alpha = 255
+        canvas.restore()
         rect.set(mx, my, mx + MENU_W, my + menuH)
-        fill.shader = LinearGradient(
-            mx, my, mx + MENU_W * 0.65f, my + menuH,
-            if (glassDark) Color.argb((212 * p).toInt(), 36, 44, 58) else Color.argb((226 * p).toInt(), 242, 246, 252),
-            if (glassDark) Color.argb((224 * p).toInt(), 20, 25, 36) else Color.argb((232 * p).toInt(), 224, 232, 244),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
-        fill.shader = null
-
-        // Subtle Liquid Glass top specular sheen
-        fill.shader = LinearGradient(
-            mx, my, mx, my + 120f,
-            Color.argb((38 * p).toInt(), 255, 255, 255),
-            Color.TRANSPARENT,
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
-        fill.shader = null
 
         // Crisp refractive outer rim
         stroke.strokeWidth = 1.8f
