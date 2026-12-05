@@ -46,7 +46,7 @@ class TvOsSettingsView(
                 "TMDB API Key",
                 "Hero Trailer Previews",
             ),
-            arrayOf("Choose Aerials, PS & Xbox Themes", "Giant Liquid Glass Clock", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),
+            arrayOf("Choose Aerials, PS & Xbox Themes", "Screensaver Timeout", "Choose Local Screensaver Video", "Reset Screensaver to Aerial"),
             arrayOf("Choose Sound Pack", "UI Sound Volume", "Android Sound Settings"),
             arrayOf("Who's Watching?", "Add New Profile", "Manage Profiles & Avatars"),
             arrayOf("OS-Wide DS4 / DualSense Service", "Controller Shortcuts Guide"),

@@ -938,7 +938,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 c.restore()
                 return
             }
-            if (idleMix > .005f && giantIdleClockEnabled) drawIdleClock(c)
+            // Screensaver is pure full-bleed live video with zero clock overlay
             val uiFade = 1f - idleMix
             if (uiFade > 0.01f) {
                 val layer = uiFade < 1f
@@ -1123,7 +1123,7 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawPs5ModeTabs(c: Canvas) {
         val alpha = (1f - scroll * 2.2f).coerceIn(0f, 1f) * (1f - dimMix())
         if (alpha <= 0.03f) return
-        val tabs = arrayOf("Home", "Media", "Games")
+        val tabs = arrayOf("Home", "Streaming", "Recent")
         val y = 78f
         var x = 92f
         c.save()
@@ -1187,23 +1187,23 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawHead(c: Canvas) {
         if (ccMix > .01f || profileSwitcherOpen) return
         val selected = zone == 2
-        // PS5-style DualSense / DualShock 4 connected battery pill to the left of the clock
+        // Compact controller battery pill ONLY when a real controller is connected (0 px when none)
         val ctrl = DualSenseController.activeController(context)
         if (ctrl != null) {
-            val label = if (ctrl.batteryPct >= 0) "${ctrl.name} · ${ctrl.batteryPct}%" else ctrl.name
-            pText.shader = null; pText.typeface = NativeTypography.medium; pText.textSize = 20f; pText.textAlign = Paint.Align.RIGHT
+            val label = if (ctrl.batteryPct >= 0) "${ctrl.name} ${ctrl.batteryPct}%" else ctrl.name
+            pText.shader = null; pText.typeface = NativeTypography.medium; pText.textSize = NativeTypography.optical(17f).coerceIn(15f, 20f); pText.textAlign = Paint.Align.RIGHT
             val tw = pText.measureText(label)
-            val pillRight = 1662f
-            val pillLeft = pillRight - tw - 44f
-            r.set(pillLeft, 50f, pillRight, 98f)
-            pFill.shader = null; pFill.color = Color.argb(120, 18, 24, 36)
-            c.drawRoundRect(r, 24f, 24f, pFill)
-            pStroke.shader = null; pStroke.strokeWidth = 1.2f; pStroke.color = Color.argb(95, 255, 255, 255)
-            c.drawRoundRect(r, 24f, 24f, pStroke)
+            val pillRight = 1666f
+            val pillLeft = pillRight - tw - 34f
+            r.set(pillLeft, 56f, pillRight, 92f)
+            pFill.shader = null; pFill.color = Color.argb(115, 18, 24, 36)
+            c.drawRoundRect(r, 18f, 18f, pFill)
+            pStroke.shader = null; pStroke.strokeWidth = 1.1f; pStroke.color = Color.argb(85, 255, 255, 255)
+            c.drawRoundRect(r, 18f, 18f, pStroke)
             pFill.color = if (ctrl.batteryPct in 0..20) 0xFFFF453A.toInt() else 0xFF34D364.toInt()
-            c.drawCircle(pillLeft + 20f, 74f, 5.5f, pFill)
+            c.drawCircle(pillLeft + 15f, 74f, 4.5f, pFill)
             pText.color = Color.WHITE
-            c.drawText(label, pillRight - 18f, 81f, pText)
+            c.drawText(label, pillRight - 14f, 80f, pText)
             pText.typeface = REGULAR
         }
         c.save()

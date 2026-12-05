@@ -29,11 +29,15 @@ object DualSenseController {
         for (id in im.inputDeviceIds) {
             val dev = im.getInputDevice(id) ?: continue
             val src = dev.sources
-            val isGamepad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            if (!isGamepad || dev.isVirtual) continue
             val rawName = dev.name ?: "Controller"
             val low = rawName.lowercase()
+            val isKnownVendor = dev.vendorId == 0x054C || dev.vendorId == 0x045E || dev.vendorId == 0x057E || dev.vendorId == 0x2DC8
+            val isNamedGamepad = "dualsense" in low || "dualshock" in low || "wireless controller" in low ||
+                "xbox" in low || "gamepad" in low || "pro controller" in low || "8bitdo" in low
+            val isGamepad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+                isKnownVendor || isNamedGamepad
+            if (!isGamepad || dev.isVirtual) continue
             val isPs = "dualsense" in low || "dualshock" in low || "wireless controller" in low ||
                 "playstation" in low || "sony" in low || dev.vendorId == 0x054C
             val friendly = when {

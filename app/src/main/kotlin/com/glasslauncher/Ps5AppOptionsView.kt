@@ -4,14 +4,16 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.KeyEvent
 import android.view.View
 
 /**
- * PS5-style frosted right-hand App Options Sheet triggered by pressing Square (□) on any Home app card.
- * Combines PS5's quick per-app context menu with PS4's beloved Home folder & organization actions.
+ * Compact PS5-style Liquid Glass context options popover (matching PS5's floating card with
+ * subtle rounded Liquid Glass refraction, crisp white focus border, divider, and "Keep in Home" toggle).
  */
 class Ps5AppOptionsView(
     context: Context,
@@ -21,10 +23,13 @@ class Ps5AppOptionsView(
     companion object {
         private const val W = 1920f
         private const val H = 1080f
-        private const val PANEL_W = 540f
+        private const val MENU_W = 472f
+        private const val ROW_H = 66f
+        private const val PAD = 18f
+        private const val RADIUS = 26f
     }
 
-    private data class Item(val id: String, val label: String, val detail: String)
+    private data class Item(val id: String, val label: String, val isToggle: Boolean = false, val dividerBefore: Boolean = false)
 
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
@@ -38,21 +43,16 @@ class Ps5AppOptionsView(
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 34f }
-    private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 20f }
-    private val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold; textSize = 24f }
-    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.regular; textSize = 17f }
+    private val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = NativeTypography.semibold }
     private val rect = RectF()
+    private val rowRect = RectF()
 
     init {
         visibility = GONE
         isFocusable = true
         isFocusableInTouchMode = true
         NativeTypography.addListener {
-            titlePaint.typeface = NativeTypography.semibold
-            subPaint.typeface = NativeTypography.regular
             rowPaint.typeface = NativeTypography.semibold
-            detailPaint.typeface = NativeTypography.regular
             postInvalidate()
         }
     }
@@ -67,13 +67,13 @@ class Ps5AppOptionsView(
         dark = darkTheme
         sel = 0
         items = buildList {
-            add(Item("open", if (folder) "Open Folder" else "Open $label", "Launch immediately"))
-            add(Item("move", "Move / Reorder on Home", "Reposition tile on dock"))
+            add(Item("open", if (folder) "Open Folder" else "Open"))
+            add(Item("move", "Move on Home"))
             if (!folder) {
-                add(Item("folder", "Add to Home Folder", "PS4-style custom folder grouping"))
-                add(Item("pin", if (pinned) "Unpin from Home" else "Pin to Home", if (pinned) "Remove from Home dock" else "Keep on Home dock"))
-                add(Item("info", "App Info & Storage", "Force stop, cache & permissions"))
-                add(Item("uninstall", "Uninstall App", "Remove from Android TV"))
+                add(Item("folder", "Add to Folder"))
+                add(Item("info", "Information"))
+                add(Item("uninstall", "Delete"))
+                add(Item("pin", "Keep in Home", isToggle = true, dividerBefore = true))
             }
         }
         visibility = VISIBLE
@@ -81,7 +81,7 @@ class Ps5AppOptionsView(
         DualSenseController.tickOverlay(context)
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(openAmt, 1f).apply {
-            duration = GlassMotion.dur(220L)
+            duration = GlassMotion.dur(190L)
             interpolator = NativeHomeView.EASE
             addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
             start()
@@ -92,7 +92,7 @@ class Ps5AppOptionsView(
         if (visibility != VISIBLE) return
         openAnim?.cancel()
         openAnim = ValueAnimator.ofFloat(openAmt, 0f).apply {
-            duration = GlassMotion.dur(170L)
+            duration = GlassMotion.dur(150L)
             interpolator = NativeHomeView.EASE
             addUpdateListener {
                 openAmt = it.animatedValue as Float
@@ -125,8 +125,14 @@ class Ps5AppOptionsView(
                     val chosen = items[sel]
                     home.host.playClick()
                     DualSenseController.tickConfirm(context)
-                    hide()
-                    onAction(chosen.id, pkg, appLabel)
+                    if (chosen.isToggle) {
+                        isPinned = !isPinned
+                        onAction(chosen.id, pkg, appLabel)
+                        invalidate()
+                    } else {
+                        hide()
+                        onAction(chosen.id, pkg, appLabel)
+                    }
                 }
                 return true
             }
@@ -136,72 +142,99 @@ class Ps5AppOptionsView(
 
     override fun onDraw(canvas: Canvas) {
         val p = openAmt.coerceIn(0f, 1f)
-        if (p <= 0.01f) return
+        if (p <= 0.01f || items.isEmpty()) return
         val scale = width / W
         canvas.save()
         canvas.scale(scale, scale)
 
-        // Subtle backdrop dim
+        // Subtle dim behind the floating popover
         fill.shader = null
-        fill.color = Color.argb((125 * p).toInt(), 6, 10, 18)
+        fill.color = Color.argb((76 * p).toInt(), 4, 8, 16)
         canvas.drawRect(0f, 0f, W, H, fill)
 
-        // Right-hand frosted PS5 Liquid Glass sheet
-        val px = W - PANEL_W - 44f + (1f - p) * 90f
-        val py = 72f
-        val ph = H - 144f
-        rect.set(px, py, px + PANEL_W, py + ph)
-        fill.color = if (dark) Color.argb((232 * p).toInt(), 18, 24, 36) else Color.argb((238 * p).toInt(), 240, 244, 250)
-        canvas.drawRoundRect(rect, 44f, 44f, fill)
-        stroke.strokeWidth = 2f
-        stroke.color = if (dark) Color.argb((95 * p).toInt(), 255, 255, 255) else Color.argb((120 * p).toInt(), 255, 255, 255)
-        canvas.drawRoundRect(rect, 44f, 44f, stroke)
+        val extraDiv = if (items.any { it.dividerBefore }) 22f else 0f
+        val menuH = PAD * 2f + items.size * ROW_H + extraDiv
+        val mx = (W - MENU_W) / 2f
+        val my = (H - menuH) / 2f - 48f + (1f - p) * 24f
 
-        val ink = if (dark) Color.WHITE else 0xFF151C28.toInt()
-        val muted = if (dark) Color.argb((180 * p).toInt(), 200, 212, 230) else Color.argb((185 * p).toInt(), 70, 84, 104)
+        val glassDark = GlassMotion.effectiveGlassDark(dark)
+        val sc = 0.95f + 0.05f * p
+        canvas.scale(sc, sc, mx + MENU_W / 2f, my + menuH / 2f)
 
-        titlePaint.color = ink
-        val clippedTitle = if (appLabel.length > 22) appLabel.take(21) + "…" else appLabel
-        canvas.drawText(clippedTitle, px + 40f, py + 76f, titlePaint)
-        subPaint.color = muted
-        canvas.drawText("OPTIONS", px + 40f, py + 112f, subPaint)
+        // Liquid Glass translucent frosted card body
+        rect.set(mx, my, mx + MENU_W, my + menuH)
+        fill.shader = LinearGradient(
+            mx, my, mx + MENU_W * 0.65f, my + menuH,
+            if (glassDark) Color.argb((212 * p).toInt(), 36, 44, 58) else Color.argb((226 * p).toInt(), 242, 246, 252),
+            if (glassDark) Color.argb((224 * p).toInt(), 20, 25, 36) else Color.argb((232 * p).toInt(), 224, 232, 244),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
+        fill.shader = null
 
-        var ry = py + 152f
-        val rowH = 92f
-        val rowGap = 16f
+        // Subtle Liquid Glass top specular sheen
+        fill.shader = LinearGradient(
+            mx, my, mx, my + 120f,
+            Color.argb((38 * p).toInt(), 255, 255, 255),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(rect, RADIUS, RADIUS, fill)
+        fill.shader = null
+
+        // Crisp refractive outer rim
+        stroke.strokeWidth = 1.8f
+        stroke.color = if (glassDark) Color.argb((125 * p).toInt(), 255, 255, 255) else Color.argb((160 * p).toInt(), 255, 255, 255)
+        canvas.drawRoundRect(rect, RADIUS, RADIUS, stroke)
+
+        val ink = if (glassDark) Color.WHITE else 0xFF141B26.toInt()
+        rowPaint.typeface = NativeTypography.semibold
+        rowPaint.textSize = NativeTypography.sp(25f).coerceIn(21f, 31f)
+        val fm = rowPaint.fontMetrics
+
+        var ry = my + PAD
         for (i in items.indices) {
             val item = items[i]
-            val focused = i == sel
-            rect.set(px + 28f, ry, px + PANEL_W - 28f, ry + rowH)
-            fill.color = when {
-                focused -> Color.WHITE
-                dark -> Color.argb((34 * p).toInt(), 255, 255, 255)
-                else -> Color.argb((190 * p).toInt(), 255, 255, 255)
+            if (item.dividerBefore) {
+                ry += 10f
+                fill.color = if (glassDark) Color.argb((60 * p).toInt(), 255, 255, 255) else Color.argb((45 * p).toInt(), 0, 0, 0)
+                canvas.drawRect(mx + 26f, ry, mx + MENU_W - 26f, ry + 1.5f, fill)
+                ry += 12f
             }
-            canvas.drawRoundRect(rect, 30f, 30f, fill)
-            stroke.strokeWidth = if (focused) 2.2f else 1.2f
-            stroke.color = if (focused) Color.WHITE else Color.argb((55 * p).toInt(), 255, 255, 255)
-            canvas.drawRoundRect(rect, 30f, 30f, stroke)
 
-            rowPaint.color = if (focused) 0xFF141822.toInt() else ink
-            canvas.drawText(item.label, px + 54f, ry + 42f, rowPaint)
-            detailPaint.color = if (focused) 0xFF4C5A6E.toInt() else muted
-            canvas.drawText(item.detail, px + 54f, ry + 70f, detailPaint)
-            ry += rowH + rowGap
+            val focused = i == sel
+            rowRect.set(mx + 12f, ry + 3f, mx + MENU_W - 12f, ry + ROW_H - 3f)
+            if (focused) {
+                // PS5 crisp glowing white border + subtle glass lift (matching IMG_3619.HEIC)
+                fill.color = if (glassDark) Color.argb((44 * p).toInt(), 255, 255, 255) else Color.argb((130 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rowRect, 14f, 14f, fill)
+                stroke.strokeWidth = 2.6f
+                stroke.color = if (glassDark) Color.argb((245 * p).toInt(), 255, 255, 255) else 0xFF0A84FF.toInt()
+                canvas.drawRoundRect(rowRect, 14f, 14f, stroke)
+            }
+
+            rowPaint.color = if (focused) ink else Color.argb((215 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+            val baseline = ry + ROW_H / 2f - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(item.label, mx + 34f, baseline, rowPaint)
+
+            if (item.isToggle) {
+                // Sleek pill toggle switch on the right ("Keep in Home" — matching IMG_3619.HEIC)
+                val swW = 62f
+                val swH = 34f
+                val swRight = mx + MENU_W - 34f
+                val swLeft = swRight - swW
+                val swCy = ry + ROW_H / 2f
+                rowRect.set(swLeft, swCy - swH / 2f, swRight, swCy + swH / 2f)
+                fill.color = if (isPinned) Color.argb((235 * p).toInt(), 255, 255, 255) else Color.argb((70 * p).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rowRect, swH / 2f, swH / 2f, fill)
+                val knobR = 13f
+                val knobCx = if (isPinned) swRight - swH / 2f else swLeft + swH / 2f
+                fill.color = if (isPinned) 0xFF1A2230.toInt() else Color.argb((215 * p).toInt(), 255, 255, 255)
+                canvas.drawCircle(knobCx, swCy, knobR, fill)
+            }
+            ry += ROW_H
         }
 
-        PlayStationPrompts.drawCenteredBar(
-            canvas,
-            listOf(
-                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "SELECT"),
-                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "CLOSE"),
-            ),
-            px + PANEL_W / 2f,
-            py + ph - 44f,
-            textSize = 18f,
-            alpha = p * 0.94f,
-            gap = 28f,
-        )
         canvas.restore()
     }
 }

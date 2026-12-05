@@ -205,13 +205,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 10 -> "Configured"
                     cat == 0 && opt == 11 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
-                    cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
-                    cat == 1 && opt == 2 -> {
+                    cat == 1 && opt == 1 -> {
                         val mins = prefs?.getInt("glass.idleMins", 2) ?: 2
                         if (mins <= 0) "Never" else "$mins min"
                     }
-                    cat == 1 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
-                    cat == 1 && opt == 4 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already Aerial" else "Reset to Aerial"
+                    cat == 1 && opt == 2 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Aerial wallpaper" else "Custom video"
+                    cat == 1 && opt == 3 -> if (prefs?.getString(PREF_IDLE_VIDEO, null).isNullOrBlank()) "Already Aerial" else "Reset to Aerial"
                     cat == 2 && opt == 0 -> SoundPackSynthesizer.byId(prefs?.getString("glass.soundPack", "ps5")).label
                     cat == 2 && opt == 1 -> "${((prefs?.getFloat("glass.soundVolume", 0.85f) ?: 0.85f) * 100).toInt()}%"
                     cat == 3 && opt == 0 -> activeProfile
@@ -291,10 +290,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 setBackgroundColor(0xFF0B0B14.toInt())
                 addView(v, full); addView(bgVideo, full); addView(heroVideo, full)
             }
-            // Capture the same composed live scene as the Home lenses; capturing TextureView alone can produce an
-            // empty fallback bitmap on Android's Surface-backed video path, leaving the clock as opaque gray glass.
-            val idleClockGlass = IdleClockGlassView(this, backdropStack)
-            v.idleClockOverlay = { time, dark, alpha -> idleClockGlass.showClock(time, dark, alpha) }
+            // Pure full-bleed screensaver with zero clock overlay
+            val idleClockGlass = IdleClockGlassView(this, backdropStack).apply { visibility = View.GONE }
+            v.idleClockOverlay = null
             val glassBackdropProvider: () -> View = { backdropStack }
             val movingBackdropProvider: () -> Boolean = {
                 v.videoActive || heroVideo.visibility == View.VISIBLE && heroVideo.alpha > .01f
@@ -1299,13 +1297,15 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             1 -> appCatalog.filter {
                 it.category in setOf("Streaming", "Music & Audio") || isStreamingApp(it.packageName, it.label)
             }
-            2 -> appCatalog.filter {
-                it.category == "Games" ||
-                    it.packageName.contains("game", true) ||
-                    it.packageName.contains("retro", true) ||
-                    it.packageName.contains("artemis", true) ||
-                    it.packageName.contains("moonlight", true) ||
-                    it.packageName.contains("steam", true)
+            2 -> {
+                val recentPkg = recent?.id
+                val sorted = appCatalog.sortedByDescending {
+                    when {
+                        it.packageName == recentPkg -> Long.MAX_VALUE
+                        else -> it.firstInstallTime
+                    }
+                }
+                sorted.take(12)
             }
             else -> {
                 val pinned = homePins.toHashSet()
@@ -1313,8 +1313,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
         }
         val finalList = if (appsForTab.isNotEmpty()) appsForTab else {
-            if (tab == 1) home.showToast("No Media apps installed yet")
-            else if (tab == 2) home.showToast("No Games installed yet — check App Store")
+            if (tab == 1) home.showToast("No Streaming apps installed yet — check App Store")
+            else if (tab == 2) home.showToast("Open an app to see it in Recent")
             val pinned = homePins.toHashSet()
             appCatalog.filter { it.packageName in pinned }
         }
