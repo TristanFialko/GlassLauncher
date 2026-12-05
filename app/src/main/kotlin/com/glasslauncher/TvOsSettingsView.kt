@@ -37,6 +37,8 @@ class TvOsSettingsView(
                 "Glass Style",
                 "Icon Style",
                 "System Font",
+                "Text Size",
+                "Bold Text",
                 "Liquid Glass Intensity",
                 "Animation Speed",
                 "Reduce Transparency",
@@ -53,7 +55,7 @@ class TvOsSettingsView(
             arrayOf("About Glass OS", "Device Information", "Date & Time"),
         )
         private val SECTION_HEADERS: Array<Map<Int, String>> = arrayOf(
-            mapOf(0 to "APPEARANCE", 4 to "GLASS & MOTION", 7 to "TOP SHELF HERO"),
+            mapOf(0 to "APPEARANCE", 3 to "TEXT & TYPOGRAPHY", 6 to "GLASS & MOTION", 9 to "TOP SHELF HERO"),
             mapOf(0 to "BACKGROUNDS", 1 to "SCREENSAVER"),
             mapOf(0 to "SOUND PACKS", 2 to "SYSTEM AUDIO"),
             mapOf(0 to "PROFILES"),
@@ -237,6 +239,8 @@ class TvOsSettingsView(
     private var soundPackCat = 0
     private var soundPackSel = 0
     private var soundPackFocusInCats = false
+    private var fontSel = 0
+    private val fontPreviewPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val soundPackCats = arrayOf("All", "PlayStation", "Xbox", "Nintendo", "Games", "Modern OS", "PC / Handheld", "System")
 
     private fun filteredSoundPacks(): List<SoundPackSynthesizer.Pack> {
@@ -471,6 +475,59 @@ class TvOsSettingsView(
             }
             return true
         }
+        if (subPage == "fonts") {
+            val fonts = NativeTypography.FONTS
+            if (fonts.isNotEmpty()) fontSel = fontSel.coerceIn(0, fonts.lastIndex) else fontSel = 0
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> {
+                    home.host.playBack(); subPage = null; invalidate()
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (fontSel >= 2) { fontSel -= 2; home.host.playNav(); invalidate() }
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (fontSel + 2 <= fonts.lastIndex) { fontSel += 2; home.host.playNav(); invalidate() }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (fontSel % 2 == 1) { fontSel--; home.host.playNav(); invalidate() }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (fontSel % 2 == 0 && fontSel + 1 <= fonts.lastIndex) { fontSel++; home.host.playNav(); invalidate() }
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (event.repeatCount == 0 && fontSel in fonts.indices) {
+                        val chosen = fonts[fontSel]
+                        home.host.playClick()
+                        onAction("Appearance & Glass", "SetFont:${chosen.id}")
+                        invalidate()
+                    }
+                }
+            }
+            return true
+        }
+        if (subPage == "textsize") {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                    home.host.playBack(); subPage = null; invalidate()
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (NativeTypography.textSizeStep > 0) {
+                        home.host.playNav()
+                        onAction("Appearance & Glass", "SetTextSize:${NativeTypography.textSizeStep - 1}")
+                        invalidate()
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (NativeTypography.textSizeStep < NativeTypography.TEXT_SIZE_SCALES.lastIndex) {
+                        home.host.playNav()
+                        onAction("Appearance & Glass", "SetTextSize:${NativeTypography.textSizeStep + 1}")
+                        invalidate()
+                    }
+                }
+            }
+            return true
+        }
         if (subPage == "shortcuts") {
             if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BUTTON_B ||
                 keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A) {
@@ -596,6 +653,16 @@ class TvOsSettingsView(
                     else {
                         val optName = OPTIONS[category][option]
                         when (optName) {
+                            "System Font" -> {
+                                val fonts = NativeTypography.FONTS
+                                fontSel = fonts.indexOfFirst { it.id == NativeTypography.activeId }.coerceAtLeast(0)
+                                subPage = "fonts"
+                                home.host.playOpen()
+                            }
+                            "Text Size" -> {
+                                subPage = "textsize"
+                                home.host.playOpen()
+                            }
                             "Choose Sound Pack" -> {
                                 resetSoundPackSelection()
                                 subPage = "soundpacks"
@@ -623,6 +690,16 @@ class TvOsSettingsView(
 
         if (aerialPreview) {
             drawAerialChooserGrid(canvas, p)
+            canvas.restore()
+            return
+        }
+        if (subPage == "fonts") {
+            drawFontsSubPage(canvas, p)
+            canvas.restore()
+            return
+        }
+        if (subPage == "textsize") {
+            drawTextSizeSubPage(canvas, p)
             canvas.restore()
             return
         }
@@ -658,7 +735,9 @@ class TvOsSettingsView(
         val ink = if (glassDark) Color.WHITE else 0xFF17202B.toInt()
         val subInk = if (glassDark) 0x99D8E0EC.toInt() else 0xFF637080.toInt()
         title.color = Color.argb((220 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
-        title.textSize = 42f
+        title.textSize = NativeTypography.sp(42f).coerceAtMost(50f)
+        body.textSize = NativeTypography.sp(25f).coerceIn(20f, 32f)
+        hint.textSize = NativeTypography.sp(20f).coerceIn(16f, 26f)
         canvas.drawText(if (pane == 0) "Settings" else CATEGORIES[category], W / 2f, 102f, title)
 
         // Left: Properly proportioned Apple tvOS rounded squircle emblem (matches reference)
@@ -928,6 +1007,169 @@ class TvOsSettingsView(
         "Space" -> intArrayOf(0xFF060714.toInt(), 0xFF1A1B41.toInt(), 0xFF4B3F72.toInt())
         else -> if (seed % 2 == 0) intArrayOf(0xFF1D3557.toInt(), 0xFF457B9D.toInt(), 0xFFA8DADC.toInt())
             else intArrayOf(0xFF2B4162.toInt(), 0xFF567568.toInt(), 0xFFD4A373.toInt())
+    }
+
+    private fun drawFontsSubPage(canvas: Canvas, p: Float) {
+        val glassDark = GlassMotion.effectiveGlassDark(dark)
+        fill.alpha = 255
+        fill.color = if (glassDark) Color.argb((255 * p).toInt(), 13, 17, 26) else Color.argb((255 * p).toInt(), 234, 239, 246)
+        canvas.drawRect(0f, 0f, W, H, fill)
+        val ink = if (glassDark) Color.WHITE else 0xFF17202B.toInt()
+        title.color = ink; title.textSize = NativeTypography.sp(44f).coerceAtMost(52f)
+        canvas.drawText("System Font", W / 2f, 88f, title)
+        subTitle.color = if (glassDark) Color.argb((190 * p).toInt(), 205, 218, 235) else 0xFF536071.toInt()
+        subTitle.textSize = NativeTypography.sp(20f).coerceIn(17f, 24f)
+        canvas.drawText("26 built-in fonts · Drop any custom .ttf/.otf into /sdcard/Download/GlassFonts/", W / 2f, 128f, subTitle)
+
+        val fonts = NativeTypography.FONTS
+        val activeId = NativeTypography.activeId
+        val cols = 2
+        val visibleRows = 6
+        if (fonts.isNotEmpty()) fontSel = fontSel.coerceIn(0, fonts.lastIndex) else fontSel = 0
+        val cardW = 740f
+        val cardH = 92f
+        val gapX = 48f
+        val gapY = 22f
+        val startX = (W - (cols * cardW + gapX)) / 2f
+        val startY = 172f
+        val totalRows = (fonts.size + cols - 1) / cols
+        val maxScrollRow = (totalRows - visibleRows).coerceAtLeast(0)
+        val selRow = fontSel / cols
+        val scrollRow = (selRow - (visibleRows - 2)).coerceIn(0, maxScrollRow)
+        val firstIdx = scrollRow * cols
+        val lastIdx = minOf(fonts.size, firstIdx + visibleRows * cols)
+
+        for (i in firstIdx until lastIdx) {
+            val font = fonts[i]
+            val local = i - firstIdx
+            val col = local % cols
+            val row = local / cols
+            val x = startX + col * (cardW + gapX)
+            val y = startY + row * (cardH + gapY)
+            val focused = i == fontSel
+            val active = font.id == activeId
+            rect.set(x, y, x + cardW, y + cardH)
+            fill.color = if (focused) Color.WHITE else if (glassDark) Color.argb((36 * p).toInt(), 255, 255, 255) else Color.argb((220 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 46f, 46f, fill)
+            stroke.strokeWidth = if (focused) 2.5f else 1.5f
+            stroke.color = if (focused) Color.WHITE else if (active) 0xCC30D158.toInt() else Color.argb((54 * p).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(rect, 46f, 46f, stroke)
+
+            // Preview each font in its OWN real typeface at optically normalized size!
+            fontPreviewPaint.typeface = NativeTypography.previewTypeface(context.assets, font)
+            fontPreviewPaint.textSize = (26f * font.opticalScale).coerceIn(22f, 34f)
+            fontPreviewPaint.color = if (focused) 0xFF171B24.toInt() else ink
+            canvas.drawText(font.label, x + 38f, y + 55f, fontPreviewPaint)
+
+            hint.textAlign = Paint.Align.RIGHT
+            hint.textSize = NativeTypography.optical(18f).coerceIn(16f, 22f)
+            hint.color = if (active) (if (focused) 0xFF138A36.toInt() else 0xFF34D364.toInt())
+            else if (focused) 0xFF536071.toInt() else Color.argb((170 * p).toInt(), 200, 212, 228)
+            canvas.drawText(if (active) "✓ ACTIVE · ${font.category.uppercase()}" else font.category.uppercase(), x + cardW - 36f, y + 54f, hint)
+            hint.textAlign = Paint.Align.LEFT
+        }
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "APPLY FONT"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+            ),
+            W / 2f,
+            988f,
+            textSize = 20f,
+            alpha = p * 0.94f,
+            gap = 38f,
+        )
+    }
+
+    /** 1:1 Apple tvOS "Text Size" sub-page with live Dynamic Type preview & 9-stop A ——⚪—— A slider. */
+    private fun drawTextSizeSubPage(canvas: Canvas, p: Float) {
+        val glassDark = GlassMotion.effectiveGlassDark(dark)
+        fill.alpha = 255
+        fill.color = if (glassDark) Color.argb((255 * p).toInt(), 24, 28, 30) else Color.argb((255 * p).toInt(), 234, 239, 246)
+        canvas.drawRect(0f, 0f, W, H, fill)
+        val ink = if (glassDark) Color.WHITE else 0xFF17202B.toInt()
+        val subInk = if (glassDark) Color.argb((195 * p).toInt(), 216, 224, 232) else 0xFF536071.toInt()
+
+        val step = NativeTypography.textSizeStep
+        val scaleMul = NativeTypography.TEXT_SIZE_SCALES[step]
+        val optMul = NativeTypography.activeFont().opticalScale
+
+        // Centered bold "Text Size" title that scales live as you slide!
+        title.color = ink
+        title.textSize = (64f * optMul * scaleMul).coerceIn(48f, 92f)
+        canvas.drawText("Text Size", W / 2f, 320f, title)
+
+        // Exact Apple tvOS 2-line Dynamic Type preview copy scaling live!
+        subTitle.color = subInk
+        subTitle.textSize = (30f * optMul * scaleMul).coerceIn(22f, 44f)
+        val lineGap = subTitle.textSize * 1.38f
+        canvas.drawText("Apps that support Dynamic Type will adjust to your", W / 2f, 396f, subTitle)
+        canvas.drawText("preferred reading size below.", W / 2f, 396f + lineGap, subTitle)
+
+        // Apple tvOS A ——⚪—— A horizontal slider with 9 tick dots underneath
+        val trackLeft = 460f
+        val trackRight = W - 460f
+        val trackY = 580f
+        val trackH = 14f
+
+        // Left small "A" and right large "A"
+        body.textAlign = Paint.Align.CENTER
+        body.color = subInk
+        body.textSize = 24f * optMul
+        canvas.drawText("A", trackLeft - 72f, trackY + 8f, body)
+        body.textSize = 54f * optMul
+        canvas.drawText("A", trackRight + 78f, trackY + 18f, body)
+        body.textAlign = Paint.Align.LEFT
+
+        // Full track background
+        rect.set(trackLeft, trackY - trackH / 2f, trackRight, trackY + trackH / 2f)
+        fill.color = if (glassDark) Color.argb((68 * p).toInt(), 255, 255, 255) else Color.argb((54 * p).toInt(), 0, 0, 0)
+        canvas.drawRoundRect(rect, trackH / 2f, trackH / 2f, fill)
+
+        // Active filled track
+        val steps = NativeTypography.TEXT_SIZE_SCALES.size
+        val frac = step.toFloat() / (steps - 1).toFloat()
+        val thumbCx = trackLeft + (trackRight - trackLeft) * frac
+        rect.set(trackLeft, trackY - trackH / 2f, thumbCx, trackY + trackH / 2f)
+        fill.color = if (glassDark) Color.argb((170 * p).toInt(), 255, 255, 255) else 0xFF0A84FF.toInt()
+        canvas.drawRoundRect(rect, trackH / 2f, trackH / 2f, fill)
+
+        // 9 tick dots beneath track (matching Apple tvOS reference)
+        val dotY = trackY + 46f
+        for (i in 0 until steps) {
+            val dx = trackLeft + (trackRight - trackLeft) * (i.toFloat() / (steps - 1).toFloat())
+            fill.color = if (i == step) Color.WHITE else Color.argb((115 * p).toInt(), 220, 228, 236)
+            canvas.drawCircle(dx, dotY, if (i == step) 4.5f else 3f, fill)
+        }
+
+        // Apple tvOS glowing white pill thumb
+        val thumbW = 86f
+        val thumbH = 48f
+        rect.set(thumbCx - thumbW / 2f, trackY - thumbH / 2f, thumbCx + thumbW / 2f, trackY + thumbH / 2f)
+        fill.color = Color.WHITE
+        canvas.drawRoundRect(rect, thumbH / 2f, thumbH / 2f, fill)
+
+        // Current size label under dots
+        hint.textAlign = Paint.Align.CENTER
+        hint.color = subInk
+        hint.textSize = NativeTypography.optical(22f)
+        canvas.drawText("${NativeTypography.textSizeLabel()} (${(scaleMul * 100).toInt()}%)", W / 2f, dotY + 66f, hint)
+        hint.textAlign = Paint.Align.LEFT
+
+        PlayStationPrompts.drawCenteredBar(
+            canvas,
+            listOf(
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "DONE"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "BACK"),
+            ),
+            W / 2f,
+            960f,
+            textSize = 20f,
+            alpha = p * 0.94f,
+            gap = 38f,
+        )
     }
 
     private fun drawSoundPacksSubPage(canvas: Canvas, p: Float) {

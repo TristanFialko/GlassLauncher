@@ -1662,13 +1662,20 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
     private fun drawToast(c: Canvas) {
         val t = toast
         if (t == null || toastMix <= 0f) return
-        pText.textAlign = Paint.Align.CENTER; pText.textSize = 22f; pText.color = Color.WHITE
+        pText.typeface = NativeTypography.semibold
+        pText.textAlign = Paint.Align.CENTER
+        pText.textSize = NativeTypography.optical(22f).coerceIn(19f, 26f)
+        pText.color = Color.WHITE
         val tw = pText.measureText(t)
-        r.set(W / 2f - tw / 2f - 36, H / 2f - 31, W / 2f + tw / 2f + 36, H / 2f + 31)
-        pFill.shader = null; pFill.color = Color.argb((209 * toastMix).toInt(), 24, 27, 36)
-        c.drawRoundRect(r, 28f, 28f, pFill)
+        val cy = 54f
+        r.set(W / 2f - tw / 2f - 36f, cy - 26f, W / 2f + tw / 2f + 36f, cy + 26f)
+        pFill.shader = null; pFill.color = Color.argb((220 * toastMix).toInt(), 20, 24, 34)
+        c.drawRoundRect(r, 30f, 30f, pFill)
+        pStroke.shader = null; pStroke.strokeWidth = 1.4f; pStroke.color = Color.argb((95 * toastMix).toInt(), 255, 255, 255)
+        c.drawRoundRect(r, 30f, 30f, pStroke)
         pText.alpha = (255 * toastMix).toInt()
-        c.drawText(t, W / 2f, H / 2f + 8, pText)
+        c.drawText(t, W / 2f, cy + 8f, pText)
+        pText.typeface = REGULAR
     }
 
     /** Focused card index for tests: row, column (or -1, header index when the header has focus). */

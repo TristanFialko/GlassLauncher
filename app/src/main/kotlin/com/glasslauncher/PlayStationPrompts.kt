@@ -33,7 +33,7 @@ object PlayStationPrompts {
 
     fun measureBar(items: List<Item>, textSize: Float = 20f, gap: Float = 36f): Float {
         labelPaint.typeface = NativeTypography.semibold
-        labelPaint.textSize = textSize
+        labelPaint.textSize = NativeTypography.optical(textSize)
         val btnD = textSize * 1.48f
         var total = 0f
         for (i in items.indices) {
@@ -69,7 +69,7 @@ object PlayStationPrompts {
         if (a <= 2) return
         glyphText.typeface = NativeTypography.bold
         labelPaint.typeface = NativeTypography.semibold
-        labelPaint.textSize = textSize
+        labelPaint.textSize = NativeTypography.optical(textSize)
         labelPaint.color = Color.argb(a, 245, 247, 252)
         val fm = labelPaint.fontMetrics
         val baseline = centerY - (fm.ascent + fm.descent) / 2f

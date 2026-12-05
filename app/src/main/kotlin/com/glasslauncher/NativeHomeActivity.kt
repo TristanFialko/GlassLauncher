@@ -128,7 +128,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         try {
             super.onCreate(b)
             SvgIcons.loadOfficialSymbols(assets)
-            val bootFontId = getSharedPreferences("glass_native_home", MODE_PRIVATE).getString("glass.fontId", "gta6_vice") ?: "gta6_vice"
+            val bootPrefs = getSharedPreferences("glass_native_home", MODE_PRIVATE)
+            NativeTypography.setBoldText(bootPrefs.getBoolean("glass.boldText", false))
+            NativeTypography.setTextSizeStep(bootPrefs.getInt("glass.textSizeStep", 3))
+            val bootFontId = bootPrefs.getString("glass.fontId", "gta6_vice") ?: "gta6_vice"
             NativeTypography.load(assets, bootFontId)
             installCrashHandler(applicationContext)
             asHome = isHomeLaunch(intent)
@@ -193,12 +196,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                     cat == 0 && opt == 1 -> GlassMotion.glassStyleLabel()
                     cat == 0 && opt == 2 -> GlassMotion.iconStyleLabel()
                     cat == 0 && opt == 3 -> NativeTypography.activeLabel()
-                    cat == 0 && opt == 4 -> GlassMotion.intensityLabel()
-                    cat == 0 && opt == 5 -> GlassMotion.speedLabel()
-                    cat == 0 && opt == 6 -> if (GlassMotion.reduceTransparency) "On" else "Off"
-                    cat == 0 && opt == 7 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
-                    cat == 0 && opt == 8 -> "Configured"
-                    cat == 0 && opt == 9 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 4 -> NativeTypography.textSizeLabel()
+                    cat == 0 && opt == 5 -> if (NativeTypography.boldText) "On" else "Off"
+                    cat == 0 && opt == 6 -> GlassMotion.intensityLabel()
+                    cat == 0 && opt == 7 -> GlassMotion.speedLabel()
+                    cat == 0 && opt == 8 -> if (GlassMotion.reduceTransparency) "On" else "Off"
+                    cat == 0 && opt == 9 -> if (prefs?.getBoolean("glass.tmdbEnabled", true) == true) "On" else "Off"
+                    cat == 0 && opt == 10 -> "Configured"
+                    cat == 0 && opt == 11 -> if (prefs?.getBoolean("glass.heroTrailersEnabled", true) == true) "On" else "Off"
                     cat == 1 && opt == 0 -> AerialCatalog.byId(prefs?.getString("glass.bgId", "aerial_cali")).title
                     cat == 1 && opt == 1 -> if (prefs?.getBoolean(PREF_GIANT_CLOCK, true) == true) "On" else "Off"
                     cat == 1 && opt == 2 -> {
@@ -909,16 +914,40 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 settingsView?.invalidate()
                 view?.showToast("Glass Style: ${GlassMotion.glassStyleLabel()}")
             }
-            option == "System Font" -> {
-                val next = NativeTypography.cycle(assets)
-                prefs?.edit()?.putString("glass.fontId", next.id)?.apply()
+            option.startsWith("SetFont:") -> {
+                val fid = option.removePrefix("SetFont:")
+                NativeTypography.load(assets, fid)
+                prefs?.edit()?.putString("glass.fontId", NativeTypography.activeId)?.apply()
                 view?.invalidate()
                 settingsView?.invalidate()
                 allApps?.invalidate()
                 storeView?.invalidate()
                 profileView?.invalidate()
                 appOptionsView?.invalidate()
-                view?.showToast("System Font: ${next.label}")
+                view?.showToast("Font: ${NativeTypography.activeLabel()}")
+            }
+            option.startsWith("SetTextSize:") -> {
+                val step = option.removePrefix("SetTextSize:").toIntOrNull() ?: 3
+                NativeTypography.setTextSizeStep(step)
+                prefs?.edit()?.putInt("glass.textSizeStep", NativeTypography.textSizeStep)?.apply()
+                view?.invalidate()
+                settingsView?.invalidate()
+                allApps?.invalidate()
+                storeView?.invalidate()
+                profileView?.invalidate()
+                appOptionsView?.invalidate()
+            }
+            option == "Bold Text" -> {
+                val next = !NativeTypography.boldText
+                NativeTypography.setBoldText(next)
+                prefs?.edit()?.putBoolean("glass.boldText", next)?.apply()
+                view?.invalidate()
+                settingsView?.invalidate()
+                allApps?.invalidate()
+                storeView?.invalidate()
+                profileView?.invalidate()
+                appOptionsView?.invalidate()
+                view?.showToast("Bold Text: ${if (next) "On" else "Off"}")
             }
             option == "Icon Style" -> {
                 val next = when (GlassMotion.iconStyle) {
