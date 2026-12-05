@@ -145,8 +145,17 @@ class GlassStoreView(
     private val rect = RectF()
     private val iconCache = LruCache<String, Bitmap>(256)
     private val iconLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var cachedIconStyle = GlassMotion.iconStyle
     private val previewCache = LruCache<String, Bitmap>(32)
     private val previewLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun refreshIconStyle() {
+        cachedIconStyle = GlassMotion.iconStyle
+        iconCache.evictAll()
+        iconLoading.clear()
+        requestVisibleIcons()
+        invalidate()
+    }
 
     private var allItems: List<Item> = emptyList()
     private var searchItems: List<Item> = emptyList()
@@ -347,9 +356,18 @@ class GlassStoreView(
     private fun requestItemIcon(item: Item) {
         val key = item.packageId.ifEmpty { item.name }
         if (iconCache.get(key) != null || !iconLoading.add(key)) return
+        val styleSnapshot = GlassMotion.iconStyle
         iconPool.execute {
             var bmp: Bitmap? = null
-            if (item.installed && item.packageId.isNotEmpty()) {
+            var fromDashboard = false
+            // Tier 1: homarr-labs/dashboard-icons transparent mark (matches Dock & All Apps exactly)
+            try {
+                AppDiscovery.resolveDashboardIconPng(item.name, styleSnapshot != "light", context.cacheDir)?.let {
+                    bmp = decodeIconBytes(it)
+                    if (bmp != null) fromDashboard = true
+                }
+            } catch (_: Throwable) {}
+            if (bmp == null && item.installed && item.packageId.isNotEmpty()) {
                 try {
                     val dr = context.packageManager.getApplicationIcon(item.packageId)
                     val out = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
@@ -374,14 +392,6 @@ class GlassStoreView(
                         bmp = decodeIconBytes(c.inputStream.use { it.readBytes() })
                     }
                     c.disconnect()
-                } catch (_: Throwable) {}
-            }
-            // Tier 3: homarr-labs/dashboard-icons on-the-fly resolver
-            if (bmp == null) {
-                try {
-                    AppDiscovery.resolveDashboardIconPng(item.name, dark, context.cacheDir)?.let {
-                        bmp = decodeIconBytes(it)
-                    }
                 } catch (_: Throwable) {}
             }
             // Tier 4: Google Play og:image by packageId
@@ -431,13 +441,19 @@ class GlassStoreView(
                     c.disconnect()
                 } catch (_: Throwable) {}
             }
-            val finalBmp = bmp
-            if (finalBmp != null && !diskFile.exists()) {
-                try { diskFile.outputStream().use { finalBmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
+            val rawBmp = bmp
+            if (rawBmp != null && !fromDashboard && !diskFile.exists()) {
+                try { diskFile.outputStream().use { rawBmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
             }
+            val styledBmp = if (rawBmp != null) {
+                AppDiscovery.styleSquareIcon(rawBmp, 160).also { if (it !== rawBmp) rawBmp.recycle() }
+            } else null
             ui.post {
                 iconLoading.remove(key)
-                if (finalBmp != null) { iconCache.put(key, finalBmp); invalidate() }
+                if (styledBmp != null && GlassMotion.iconStyle == styleSnapshot) {
+                    iconCache.put(key, styledBmp)
+                    invalidate()
+                }
             }
         }
     }
@@ -1031,6 +1047,12 @@ class GlassStoreView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (cachedIconStyle != GlassMotion.iconStyle) {
+            cachedIconStyle = GlassMotion.iconStyle
+            iconCache.evictAll()
+            iconLoading.clear()
+            requestVisibleIcons()
+        }
         updateBackdropSource()
         val scale = width / W
         val p = openAmt.coerceIn(0f, 1f)
@@ -1118,8 +1140,6 @@ class GlassStoreView(
                 val key = item.packageId.ifEmpty { item.name }
                 val bmp = iconCache.get(key)
                 rect.set(x + 26f, y + 34f, x + 158f, y + 166f)
-                fill.color = item.accent
-                canvas.drawRoundRect(rect, 28f, 28f, fill)
                 if (bmp != null) {
                     canvas.save()
                     val clipP = android.graphics.Path().apply { addRoundRect(rect, 28f, 28f, android.graphics.Path.Direction.CW) }
@@ -1127,9 +1147,18 @@ class GlassStoreView(
                     canvas.drawBitmap(bmp, null, rect, bmpPaint)
                     canvas.restore()
                 } else {
-                    iconLetter.color = Color.WHITE
+                    fill.color = when (GlassMotion.iconStyle) {
+                        "light" -> 0xFFE8EEF7.toInt()
+                        "dark" -> 0xFF161B26.toInt()
+                        else -> item.accent
+                    }
+                    canvas.drawRoundRect(rect, 28f, 28f, fill)
+                    iconLetter.color = if (GlassMotion.iconStyle == "light") 0xFF1A202E.toInt() else Color.WHITE
                     canvas.drawText(item.name.take(2).uppercase(), x + 92f, y + 114f, iconLetter)
                 }
+                stroke.strokeWidth = 1.2f
+                stroke.color = if (GlassMotion.iconStyle == "light") 0x26000000 else 0x33FFFFFF
+                canvas.drawRoundRect(rect, 28f, 28f, stroke)
 
                 val cx = x + 184f
                 cardTitle.color = ink

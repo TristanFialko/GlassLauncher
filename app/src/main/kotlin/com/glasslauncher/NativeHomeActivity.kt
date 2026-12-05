@@ -336,6 +336,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 onRemoveFromFolder = { card, pkg ->
                     if (v.removeAppFromFolder(card, pkg)) {
                         if (card.ids.isEmpty()) folderView?.hide() else openFolder(card)
+                        allApps?.setPinnedIds(allDockPinnedIds())
                         v.showToast("Removed from ${card.name}")
                     }
                 },
@@ -350,7 +351,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             v.onOpenAppOptions = { card ->
                 val resolvedPkg = NativeHomeConfig.resolveForLaunch(card, installed) ?: card.id
                 val isFolder = card.action == "folder"
-                val isPinned = resolvedPkg in homePins
+                val isPinned = resolvedPkg in allDockPinnedIds()
                 appOpts.show(resolvedPkg, card.name.ifBlank { resolvedPkg }, isPinned, isFolder, v.dark)
             }
             v.onOpenThemesShortcut = {
@@ -638,10 +639,9 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 pkg.takeIf { it.isNotBlank() && it in drawerPackages }
             }
             homePins = resolveHomePins(m, userInstalledApps)
-            val currentPins = homePins
             ui.post {
                 allApps?.setApps(drawerApps)
-                allApps?.setPinnedIds(currentPins)
+                allApps?.setPinnedIds(allDockPinnedIds())
                 applyHomePins()
             }
             warmAllDashboardBanners(drawerApps)
@@ -831,10 +831,11 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         prefs?.edit()?.putString(layoutKey(activeProfile), json)?.apply()
         if (loaded) {
             val config = try { NativeHomeConfig.parse(json) } catch (_: Exception) { null } ?: return
-            val order = config.rows.flatMap { row -> row.cards.filter { it.action.isEmpty() && !it.placeholder && it.id.isNotBlank() }.map { it.id } }
+            val inFolders = config.rows.flatMap { row -> row.cards.filter { it.action == "folder" }.flatMap { it.ids } }.toHashSet()
+            val order = config.rows.flatMap { row -> row.cards.filter { it.action.isEmpty() && !it.placeholder && it.id.isNotBlank() && it.id !in inFolders }.map { it.id } }
             homePins = HomePins.normalize(order, installed.keys, view?.homeAppSlotCount() ?: order.size)
             prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
-            allApps?.setPinnedIds(homePins)
+            allApps?.setPinnedIds(homePins + inFolders)
         }
     }
 
@@ -1016,6 +1017,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 prefs?.edit()?.putString("glass.iconStyle", next)?.apply()
                 val c = cfg; val h = view
                 if (c != null && h != null) pm.execute { loadInstalled(); loadCardIcons(c, h) }
+                storeView?.refreshIconStyle()
                 settingsView?.invalidate()
                 view?.showToast("Icon Style: ${GlassMotion.iconStyleLabel()}")
             }
@@ -1332,16 +1334,47 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
     }
 
+    private fun folderMemberIds(): Set<String> {
+        val c = cfg ?: return emptySet()
+        val out = HashSet<String>()
+        for (row in c.rows) for (card in row.cards) {
+            if (card.action == "folder") out.addAll(card.ids)
+        }
+        return out
+    }
+
+    private fun allDockPinnedIds(): Set<String> = homePins.toHashSet().apply { addAll(folderMemberIds()) }
+
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
-        val pinned = homePins.toHashSet()
+        val inFolders = folderMemberIds()
+        if (inFolders.isNotEmpty() && homePins.any { it in inFolders }) {
+            homePins = homePins.filterNot { it in inFolders }
+            prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
+        }
+        val pinned = homePins.filterNotTo(HashSet()) { it in inFolders }
         home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
+        allApps?.setPinnedIds(allDockPinnedIds())
         val config = cfg ?: return
         if (!pm.isShutdown) pm.execute { try { loadCardIcons(config, home) } catch (t: Throwable) { Log.w(TAG, "pinned home icons", t) } }
     }
 
     private fun toggleHomePin(app: AllAppsView.App): Boolean {
+        val folderCard = cfg?.rows?.asSequence()
+            ?.flatMap { it.cards.asSequence() }
+            ?.firstOrNull { it.action == "folder" && app.packageName in it.ids }
+        if (folderCard != null) {
+            view?.removeAppFromFolder(folderCard, app.packageName)
+            if (app.packageName in homePins) {
+                homePins = homePins.filterNot { it == app.packageName }
+                prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
+            }
+            allApps?.setPinnedIds(allDockPinnedIds())
+            applyHomePins()
+            view?.showToast("${app.label} removed from Home")
+            return false
+        }
         val current = homePins
         val next = HomePins.toggle(current, app.packageName, installed.keys, view?.homeAppSlotCount() ?: 0)
         if (next == null) {
@@ -1350,7 +1383,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         }
         homePins = next
         prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(next).toString())?.apply()
-        allApps?.setPinnedIds(next)
+        allApps?.setPinnedIds(allDockPinnedIds())
         applyHomePins()
         view?.showToast(if (app.packageName in next) "${app.label} pinned to Home" else "${app.label} removed from Home")
         return app.packageName in next

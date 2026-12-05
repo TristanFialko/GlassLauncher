@@ -41,11 +41,11 @@ class AllAppsView(
         const val DESIGN_W = 1920f
         const val DESIGN_H = 1080f
         const val LEFT = 104f
-        const val TOP = 224f
+        const val TOP = 216f
         const val CARD_W = 320f
-        const val CARD_H = 164f
+        const val CARD_H = 180f
         const val GAP_X = 28f
-        const val GAP_Y = 24f
+        const val GAP_Y = 18f
         const val ROW_STRIDE = CARD_H + GAP_Y
         const val CATEGORY_TOP = 172f
         const val CATEGORY_BOTTOM = 212f
@@ -102,6 +102,7 @@ class AllAppsView(
     }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val card = RectF()
+    private val cardClip = android.graphics.Path()
     private val icon = RectF()
     private var selected = 0
     private var firstRow = 0
@@ -155,15 +156,19 @@ class AllAppsView(
     fun setPinnedIds(ids: Collection<String>) { pinnedIds.clear(); pinnedIds.addAll(ids); invalidate() }
 
     fun setApps(apps: List<App>, title: String = "All apps") {
+        val sameHeader = (title == headerTitle && items.isNotEmpty())
+        val prevPkg = if (sameHeader) items.getOrNull(selected)?.app?.packageName else null
         headerTitle = title
         allApps = apps
-        categoryIndex = 0
-        categoryMode = false
-        rebuildItems()
+        if (!sameHeader) {
+            categoryIndex = 0
+            categoryMode = false
+        }
+        rebuildItems(preservePkg = prevPkg)
         invalidate()
     }
 
-    private fun rebuildItems() {
+    private fun rebuildItems(preservePkg: String? = null) {
         val category = CATEGORIES[categoryIndex]
         val filtered = when (category) {
             "All", "A–Z", "Recently Added" -> allApps
@@ -183,8 +188,13 @@ class AllAppsView(
         val pageCount = (items.size + COLUMNS - 1) / COLUMNS
         countLabel = "$pageCount rows · ${items.size} apps"
         pageLabels = Array(pageCount) { page -> "${page + 1} / $pageCount" }
-        selected = 0
-        firstRow = 0
+        if (preservePkg != null) {
+            val idx = items.indexOfFirst { it.app.packageName == preservePkg }
+            selected = if (idx >= 0) idx else selected.coerceIn(0, maxOf(0, items.lastIndex))
+        } else {
+            selected = 0
+            firstRow = 0
+        }
         ensureVisible()
     }
 
@@ -395,11 +405,16 @@ class AllAppsView(
         if (focused) canvas.scale(1.04f, 1.04f, x + CARD_W / 2f, y + CARD_H / 2f)
         card.set(x, y, x + CARD_W, y + CARD_H)
         if (app.banner != null) {
+            canvas.save()
+            cardClip.reset()
+            cardClip.addRoundRect(card, 26f, 26f, android.graphics.Path.Direction.CW)
+            canvas.clipPath(cardClip)
             canvas.drawBitmap(app.banner, null, card, iconPaint)
             if (focused) {
                 fill.color = 0x22FFFFFF
-                canvas.drawRoundRect(card, 24f, 24f, fill)
+                canvas.drawRect(card, fill)
             }
+            canvas.restore()
         } else {
             val baseBg = if (dark) 0xFF151923.toInt() else 0xFFFFFFFF.toInt()
             fill.color = baseBg
