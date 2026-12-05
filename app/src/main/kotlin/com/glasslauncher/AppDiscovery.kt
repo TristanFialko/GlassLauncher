@@ -130,9 +130,9 @@ class AppDiscovery(private val ctx: Context) {
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
             val rawDrawable = try { ctx.packageManager.getApplicationIcon(pkg) } catch (_: Throwable) { null }
 
-            // 1. Obtain the cleanest pure floating logo mark (ZERO square box around it)
+            // 1. Obtain the cleanest pure floating logo mark (ZERO square or rounded-square box around it)
             val mark: Bitmap? = when {
-                dashboardLogo != null && !dashboardLogo.isRecycled -> dashboardLogo
+                dashboardLogo != null && !dashboardLogo.isRecycled -> stripUniformOuterBox(dashboardLogo)
                 android.os.Build.VERSION.SDK_INT >= 26 && rawDrawable is android.graphics.drawable.AdaptiveIconDrawable -> {
                     renderAdaptiveForeground(rawDrawable, 224)?.let { stripUniformOuterBox(it) }
                 }

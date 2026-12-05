@@ -68,9 +68,9 @@ class Ps5AppOptionsView(
         sel = 0
         items = buildList {
             add(Item("open", if (folder) "Open Folder" else "Open"))
-            add(Item("move", "Move on Home"))
+            add(Item("move", "Move / Drop into Folder"))
             if (!folder) {
-                add(Item("folder", "Add to Folder"))
+                add(Item("folder", "New Folder"))
                 add(Item("uninstall", "Delete"))
                 add(Item("pin", "Keep in Home", isToggle = true, dividerBefore = true))
             }

@@ -1,6 +1,5 @@
 package com.glasslauncher
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -12,6 +11,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.KeyEvent
 import android.view.View
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 
 /**
  * Apple tvOS 26/27 Liquid Glass Open Folder overlay:
@@ -42,7 +44,11 @@ class TvOsFolderView(
     )
 
     private var openAmt = 0f
-    private var openAnim: ValueAnimator? = null
+    private val openHolder = FloatValueHolder(0f)
+    private var openSpring: SpringAnimation? = null
+    private var focusAmt = 1f
+    private val focusHolder = FloatValueHolder(1f)
+    private var focusSpring: SpringAnimation? = null
     private var dark = true
     private var folderCard: NativeHomeConfig.Card? = null
     private var folderTitle = "Folder"
@@ -80,12 +86,34 @@ class TvOsFolderView(
         visibility = VISIBLE
         requestFocus()
         DualSenseController.tickOverlay(context)
-        openAnim?.cancel()
-        openAnim = ValueAnimator.ofFloat(openAmt, 1f).apply {
-            duration = GlassMotion.dur(240L)
-            interpolator = NativeHomeView.EASE
-            addUpdateListener { openAmt = it.animatedValue as Float; invalidate() }
-            start()
+        openSpring?.cancel()
+        openHolder.value = openAmt
+        openSpring = SpringAnimation(openHolder).apply {
+            spring = SpringForce(1f)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setDampingRatio(0.76f)
+            addUpdateListener { _, value, _ ->
+                openAmt = value.coerceIn(0f, 1.06f)
+                invalidate()
+            }
+            animateToFinalPosition(1f)
+        }
+        pulseFocus()
+    }
+
+    private fun pulseFocus() {
+        focusSpring?.cancel()
+        focusAmt = 0.25f
+        focusHolder.value = focusAmt
+        focusSpring = SpringAnimation(focusHolder).apply {
+            spring = SpringForce(1f)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setDampingRatio(0.72f)
+            addUpdateListener { _, value, _ ->
+                focusAmt = value.coerceIn(0f, 1.08f)
+                invalidate()
+            }
+            animateToFinalPosition(1f)
         }
     }
 
@@ -96,16 +124,21 @@ class TvOsFolderView(
 
     fun hide() {
         if (visibility != VISIBLE) return
-        openAnim?.cancel()
-        openAnim = ValueAnimator.ofFloat(openAmt, 0f).apply {
-            duration = GlassMotion.dur(170L)
-            interpolator = NativeHomeView.EASE
-            addUpdateListener {
-                openAmt = it.animatedValue as Float
-                if (openAmt <= 0.01f) visibility = GONE
+        openSpring?.cancel()
+        openHolder.value = openAmt
+        openSpring = SpringAnimation(openHolder).apply {
+            spring = SpringForce(0f)
+                .setStiffness(SpringForce.STIFFNESS_MEDIUM)
+                .setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY)
+            addUpdateListener { _, value, _ ->
+                openAmt = value.coerceAtLeast(0f)
+                if (openAmt <= 0.015f) {
+                    openAmt = 0f
+                    visibility = GONE
+                }
                 invalidate()
             }
-            start()
+            animateToFinalPosition(0f)
         }
         home.requestFocus()
     }
@@ -119,19 +152,19 @@ class TvOsFolderView(
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (sel % COLS > 0) { sel--; home.host.playNav(); invalidate() }
+                if (sel % COLS > 0) { sel--; home.host.playNav(); pulseFocus(); invalidate() }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (sel % COLS < COLS - 1 && sel + 1 < members.size) { sel++; home.host.playNav(); invalidate() }
+                if (sel % COLS < COLS - 1 && sel + 1 < members.size) { sel++; home.host.playNav(); pulseFocus(); invalidate() }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                if (sel >= COLS) { sel -= COLS; home.host.playNav(); invalidate() }
+                if (sel >= COLS) { sel -= COLS; home.host.playNav(); pulseFocus(); invalidate() }
                 return true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (sel + COLS < members.size) { sel += COLS; home.host.playNav(); invalidate() }
+                if (sel + COLS < members.size) { sel += COLS; home.host.playNav(); pulseFocus(); invalidate() }
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_Y -> {
@@ -179,8 +212,10 @@ class TvOsFolderView(
         fill.color = if (glassDark) Color.argb((168 * p).toInt(), 8, 12, 22) else Color.argb((148 * p).toInt(), 210, 220, 236)
         canvas.drawRect(0f, 0f, W, H, fill)
 
-        // Fluid tvOS morph scale-in
-        val sc = 0.88f + 0.12f * p
+        // Fluid Apple tvOS spring morph-in (scales cleanly from dock area upward with gentle overshoot)
+        val sc = 0.80f + 0.20f * openAmt
+        val shiftY = (1f - p) * 140f
+        canvas.translate(0f, shiftY)
         canvas.scale(sc, sc, W / 2f, H / 2f)
 
         // Centered tvOS Folder Title above the Liquid Glass sheet
@@ -258,7 +293,7 @@ class TvOsFolderView(
                 val focused = i == sel
 
                 canvas.save()
-                if (focused) canvas.scale(1.07f, 1.07f, cx + cardW / 2f, cy + cardH / 2f)
+                if (focused) canvas.scale(1f + 0.075f * focusAmt, 1f + 0.075f * focusAmt, cx + cardW / 2f, cy + cardH / 2f)
                 cardRect.set(cx, cy, cx + cardW, cy + cardH)
                 clipPath.reset()
                 clipPath.addRoundRect(cardRect, 26f, 26f, Path.Direction.CW)

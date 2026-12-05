@@ -506,6 +506,10 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                         view.cardBanner[row][column] = tvBanner
                         view.cardLogoDark[row][column] = null
                         view.cardLogoLight[row][column] = null
+                        // Keep appCatalog banner 100% identical so icons match inside folders & on the dock!
+                        appCatalog = appCatalog.map { app ->
+                            if (app.packageName == packageId) app.copy(banner = tvBanner) else app
+                        }
                         view.invalidate()
                     } else {
                         tvBanner?.recycle()
@@ -1280,7 +1284,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             }
             "move" -> view?.startEditFromOptions()
             "folder" -> {
-                val msg = view?.addFocusedAppToFolder(pkg)
+                val msg = view?.createNewFolderForFocusedApp(pkg)
                 if (msg != null) view?.showToast(msg)
             }
             "pin" -> {

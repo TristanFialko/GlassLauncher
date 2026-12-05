@@ -458,7 +458,14 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
                 if (editMode) {
                     if (e.repeatCount > 0) return true
                     if (vpos == editSourceRow && col[vpos] == editSourceCol) { cancelEdit(); return true }
-                    reorder(editSourceRow, editSourceCol, vpos, col[vpos])
+                    val target = cfg.rows[vpos].cards[col[vpos]]
+                    val source = cfg.rows[editSourceRow].cards[editSourceCol]
+                    // Dropping an app directly onto an existing folder puts it straight inside that folder!
+                    if (target.action == "folder" && source.action != "folder") {
+                        makeFolder(editSourceRow, editSourceCol, vpos, col[vpos])
+                    } else {
+                        reorder(editSourceRow, editSourceCol, vpos, col[vpos])
+                    }
                     return true
                 }
                 if (e.repeatCount > 0) return true                  // main.js: held OK never repeats outside Search
@@ -973,11 +980,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (zone == 0) cfg.rows.getOrNull(vpos)?.cards?.getOrNull(col[vpos]) else null
 
     /**
-     * 1-click working folder creation / addition from the Options popover:
-     * - If a folder already exists on Home, adds the focused app straight into it and clears the duplicate tile.
-     * - Otherwise converts the focused tile into a real Apple tvOS 27 Liquid Glass folder immediately.
+     * Always creates a brand-new Apple tvOS 27 Liquid Glass folder right in place so users can have
+     * unlimited folders on Home (and drop more apps directly into any folder via Move mode).
      */
-    fun addFocusedAppToFolder(resolvedPkg: String): String? {
+    fun createNewFolderForFocusedApp(resolvedPkg: String): String? {
         if (zone != 0) return null
         val sr = vpos
         val sc = col[sr]
@@ -986,28 +992,11 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         val pkg = resolvedPkg.ifBlank { card.id }
         if (pkg.isBlank()) return null
         val appName = card.name.ifBlank { pkg }
+        val existingCount = cfg.rows.sumOf { row -> row.cards.count { it.action == "folder" } }
+        val folderName = if (existingCount == 0) "Folder" else "Folder ${existingCount + 1}"
 
-        // Look for an existing folder on Home first
-        var existing: NativeHomeConfig.Card? = null
-        outer@ for (row in cfg.rows) for (c in row.cards) {
-            if (c.action == "folder") { existing = c; break@outer }
-        }
-        if (existing != null) {
-            if (pkg in existing.ids) return "$appName is already in ${existing.name}"
-            existing.ids.add(pkg)
-            card.action = "empty_slot"; card.name = ""; card.id = ""; card.match = ""
-            card.icon = ""; card.dark = ""; card.useAppIcon = false; card.placeholder = true
-            card.ids.clear()
-            artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null; cardBanner[sr][sc] = null
-            cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null; labels[sr][sc] = ""
-            persistLayout()
-            invalidate()
-            return "Added $appName to ${existing.name}"
-        }
-
-        // Create a brand new tvOS Liquid Glass folder right in place!
         card.action = "folder"
-        card.name = "Apps"
+        card.name = folderName
         card.id = ""
         card.match = ""
         card.icon = ""
@@ -1017,10 +1006,10 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         card.ids.clear()
         card.ids.add(pkg)
         artLight[sr][sc] = null; artDark[sr][sc] = null; cardIcon[sr][sc] = null; cardBanner[sr][sc] = null
-        cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null; labels[sr][sc] = "Apps"
+        cardLogoLight[sr][sc] = null; cardLogoDark[sr][sc] = null; labels[sr][sc] = folderName
         persistLayout()
         invalidate()
-        return "Created Apps folder with $appName"
+        return "Created $folderName — Move any app onto it to drop inside"
     }
 
     fun removeAppFromFolder(folderCard: NativeHomeConfig.Card, pkg: String): Boolean {
@@ -1182,7 +1171,8 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
         if (alpha <= 0.04f) return
         val items = if (editMode) {
             listOf(
-                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "PLACE / CREATE FOLDER"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.CROSS, "DROP INTO FOLDER / SWAP"),
+                PlayStationPrompts.Item(PlayStationPrompts.Button.SQUARE, "NEW FOLDER"),
                 PlayStationPrompts.Item(PlayStationPrompts.Button.CIRCLE, "DONE"),
             )
         } else {
@@ -1507,21 +1497,6 @@ class NativeHomeView(ctx: Context, @JvmField val cfg: NativeHomeConfig, @JvmFiel
             pStroke.strokeWidth = 0.8f
             pStroke.color = Color.argb(72, 255, 255, 255)
             c.drawRoundRect(miniRect, 9f, 9f, pStroke)
-        }
-
-        if (f > 0.1f) {
-            pText.shader = null
-            pText.typeface = NativeTypography.semibold
-            pText.textSize = NativeTypography.optical(18f).coerceIn(15f, 22f)
-            pText.textAlign = Paint.Align.CENTER
-            pText.color = Color.WHITE
-            pText.alpha = (235 * f).toInt()
-            pText.setShadowLayer(4f, 0f, 2f, 0xAA000000.toInt())
-            c.drawText(card.name.ifBlank { "Apps" }, x + TILE_W / 2f, y + TILE_H + 24f, pText)
-            pText.clearShadowLayer()
-            pText.alpha = 255
-            pText.textAlign = Paint.Align.LEFT
-            pText.typeface = REGULAR
         }
     }
 
