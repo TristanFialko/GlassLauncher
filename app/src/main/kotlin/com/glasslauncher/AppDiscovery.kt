@@ -161,9 +161,10 @@ class AppDiscovery(private val ctx: Context) {
             }
             if (fullIconForColor != null && fullIconForColor !== mark) fullIconForColor.recycle()
 
+            val effectiveStyle = GlassMotion.iconStyleFor(pkg)
             val topCol: Int
             val botCol: Int
-            when (GlassMotion.iconStyle) {
+            when (effectiveStyle) {
                 "light" -> {
                     topCol = 0xFFF7F9FC.toInt()
                     botCol = 0xFFE3EAF4.toInt()
@@ -200,8 +201,8 @@ class AppDiscovery(private val ctx: Context) {
                 }
                 val left = (w - drawW) / 2f
                 val top = (h - drawH) / 2f
-                val lightTile = GlassMotion.iconStyle == "light"
-                val darkTile = GlassMotion.iconStyle == "dark"
+                val lightTile = effectiveStyle == "light"
+                val darkTile = effectiveStyle == "dark"
                 if (lightTile && isMostlyWhiteMark(mark)) {
                     val darkTintPaint = android.graphics.Paint(paint).apply {
                         colorFilter = android.graphics.PorterDuffColorFilter(0xFF1A202E.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)
@@ -441,18 +442,19 @@ class AppDiscovery(private val ctx: Context) {
          * onto a square tile for the App Store and search results.
          */
         @JvmStatic
-        fun styleSquareIcon(src: Bitmap, size: Int = 160): Bitmap {
+        fun styleSquareIcon(src: Bitmap, size: Int = 160, styleOverride: String? = null): Bitmap {
             return try {
+                val effectiveStyle = styleOverride ?: GlassMotion.iconStyle
                 val domColor = glassOsDominantStatic(src)
                 val stripped = stripUniformOuterBoxStatic(src)
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val c = Canvas(out)
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
 
-                // 1. Background gradient matching GlassMotion.iconStyle
+                // 1. Background gradient matching effective icon style
                 val topCol: Int
                 val botCol: Int
-                when (GlassMotion.iconStyle) {
+                when (effectiveStyle) {
                     "light" -> {
                         topCol = 0xFFF5F7FB.toInt()
                         botCol = 0xFFDFE6F2.toInt()
@@ -511,8 +513,8 @@ class AppDiscovery(private val ctx: Context) {
                 val top = (size - drawH) / 2f
                 val dstRect = android.graphics.RectF(left, top, left + drawW, top + drawH)
 
-                val lightTile = GlassMotion.iconStyle == "light"
-                val darkTile = GlassMotion.iconStyle == "dark"
+                val lightTile = effectiveStyle == "light"
+                val darkTile = effectiveStyle == "dark"
                 if (lightTile && isMostlyWhiteMarkStatic(stripped)) {
                     val darkTintPaint = android.graphics.Paint(paint).apply {
                         colorFilter = android.graphics.PorterDuffColorFilter(0xFF1A202E.toInt(), android.graphics.PorterDuff.Mode.SRC_IN)

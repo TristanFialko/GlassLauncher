@@ -64,6 +64,41 @@ object GlassMotion {
     @Volatile var glassStyle: String = "auto"   // "auto", "dark", "light"
     @Volatile var iconStyle: String = "auto"    // "auto", "vibrant", "dark", "light"
     @Volatile var reduceTransparency: Boolean = false
+    private val appIconStyles = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun iconStyleFor(pkg: String?): String = if (pkg.isNullOrBlank()) iconStyle else (appIconStyles[pkg] ?: iconStyle)
+    fun hasAppIconStyleOverride(pkg: String?): Boolean = !pkg.isNullOrBlank() && appIconStyles.containsKey(pkg)
+    fun appIconStyleLabel(pkg: String?): String = when (if (pkg.isNullOrBlank()) null else appIconStyles[pkg]) {
+        "vibrant" -> "Vibrant"
+        "light" -> "Light"
+        "dark" -> "Dark"
+        else -> "Default"
+    }
+    fun cycleAppIconStyle(pkg: String, reverse: Boolean = false): String {
+        val order = arrayOf<String?>(null, "vibrant", "light", "dark")
+        val curIdx = order.indexOf(appIconStyles[pkg]).coerceAtLeast(0)
+        val next = order[(curIdx + if (reverse) order.size - 1 else 1) % order.size]
+        if (next == null) appIconStyles.remove(pkg) else appIconStyles[pkg] = next
+        return appIconStyleLabel(pkg)
+    }
+    fun loadAppIconStyles(json: String?) {
+        appIconStyles.clear()
+        if (json.isNullOrBlank()) return
+        try {
+            val obj = org.json.JSONObject(json)
+            val it = obj.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val v = obj.optString(k)
+                if (v == "vibrant" || v == "light" || v == "dark") appIconStyles[k] = v
+            }
+        } catch (_: Throwable) {}
+    }
+    fun saveAppIconStylesJson(): String {
+        val obj = org.json.JSONObject()
+        for ((k, v) in appIconStyles) obj.put(k, v)
+        return obj.toString()
+    }
 
     fun dur(baseMs: Long): Long = (baseMs * speedScale).toLong().coerceAtLeast(60L)
     fun stiffness(base: Float): Float = (base / (speedScale * speedScale)).coerceIn(60f, 1800f)

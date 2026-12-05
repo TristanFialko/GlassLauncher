@@ -191,6 +191,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             settingsScreen.activeSoundPackProvider = { prefs?.getString("glass.soundPack", "ps5") ?: "ps5" }
             GlassMotion.glassStyle = prefs?.getString("glass.glassStyle", "auto") ?: "auto"
             GlassMotion.iconStyle = prefs?.getString("glass.iconStyle", "auto") ?: "auto"
+            GlassMotion.loadAppIconStyles(prefs?.getString("glass.appIconStyles", null))
             GlassMotion.reduceTransparency = prefs?.getBoolean("glass.reduceTransparency", false) ?: false
             settingsScreen.statusProvider = { cat, opt ->
                 when {
@@ -238,6 +239,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             val storeScreen = GlassStoreView(this, v, worker, onLaunch = { pkg, label -> pm.execute { launchPackage(pkg, label) } }, onClose = { closeStore() })
             storeScreen.visibility = View.GONE
             storeView = storeScreen
+            storeScreen.prewarmIcons()
             val toastLayer = object : View(this) { override fun onDraw(c: android.graphics.Canvas) { v.drawToastLayer(c) } }
             v.toastLayer = toastLayer
             val homeForeground = object : View(this) {
@@ -480,7 +482,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 }
                 else -> null
             }
-            val forceStyledBanner = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
+            val pkgStyle = GlassMotion.iconStyleFor(pkg)
+            val forceStyledBanner = pkgStyle == "dark" || pkgStyle == "light" || GlassMotion.hasAppIconStyleOverride(pkg)
             val nativeBanner = if (!forceStyledBanner && pkg != null && pkg in snap && k.useAppIcon) loadTvBanner(pkg, w, h, NativeHomeView.TILE_R) else null
             val generatedBanner = if (nativeBanner == null && pkg != null && pkg in snap && k.useAppIcon) {
                 apps?.buildAppleTvBanner(pkg, k.name, 512, 288, null)
@@ -497,15 +500,16 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
 
     /** Resolves homarr-labs/dashboard-icons logos for every installed app so All Apps & Folders match the Dock 1:1. */
     private fun warmAllDashboardBanners(drawerApps: List<AllAppsView.App>) {
-        val forceStyled = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
         for (app in drawerApps) {
+            val pkgStyle = GlassMotion.iconStyleFor(app.packageName)
+            val forceStyled = pkgStyle == "dark" || pkgStyle == "light" || GlassMotion.hasAppIconStyleOverride(app.packageName)
             if (!forceStyled && loadTvBanner(app.packageName, 480, 270, 24f) != null) continue
-            val key = "${app.packageName}:catalog:${GlassMotion.iconStyle}"
+            val key = "${app.packageName}:catalog:$pkgStyle"
             if (!dashboardLogoLoading.add(key)) continue
             try {
                 dashboardLogoExecutor.execute {
                     try {
-                        val logo = apps?.dashboardLogoPng(app.label, darkBackground = (GlassMotion.iconStyle != "light"))
+                        val logo = apps?.dashboardLogoPng(app.label, darkBackground = (pkgStyle != "light"))
                             ?.let { NativeArt.decodeBytes(it, 256, 256) }
                         val tvBanner = if (logo != null) apps?.buildAppleTvBanner(app.packageName, app.label, 512, 288, logo) else null
                         logo?.recycle()
@@ -527,11 +531,12 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     }
 
     private fun requestDashboardLogos(view: NativeHomeView, row: Int, column: Int, packageId: String, label: String) {
-        val requestKey = "$packageId:appletv"
+        val pkgStyle = GlassMotion.iconStyleFor(packageId)
+        val requestKey = "$packageId:appletv:$pkgStyle"
         if (!dashboardLogoLoading.add(requestKey)) return
         try {
             dashboardLogoExecutor.execute {
-                val logo = apps?.dashboardLogoPng(label, darkBackground = (GlassMotion.iconStyle != "light"))?.let { NativeArt.decodeBytes(it, 256, 256) }
+                val logo = apps?.dashboardLogoPng(label, darkBackground = (pkgStyle != "light"))?.let { NativeArt.decodeBytes(it, 256, 256) }
                 val tvBanner = if (logo != null) apps?.buildAppleTvBanner(packageId, label, 512, 288, logo) else null
                 ui.post {
                     dashboardLogoLoading.remove(requestKey)
@@ -625,7 +630,8 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 if (!o.optBoolean("show", true) || pkg.isEmpty() || name.isEmpty() || pkg in HIDDEN_HOME_PACKAGES || pkg == packageName) continue
                 val bitmap = apps?.iconPng(pkg)?.let { NativeArt.decodeBytes(it, 96, 96) }
                 val accent = if (bitmap != null) dominantAccent(bitmap, 0xFF547096.toInt()) else 0xFF547096.toInt()
-                val forceStyled = GlassMotion.iconStyle == "dark" || GlassMotion.iconStyle == "light"
+                val pkgStyle = GlassMotion.iconStyleFor(pkg)
+                val forceStyled = pkgStyle == "dark" || pkgStyle == "light" || GlassMotion.hasAppIconStyleOverride(pkg)
                 val banner = (if (!forceStyled) loadTvBanner(pkg, AllAppsView.CARD_W.toInt(), AllAppsView.CARD_H.toInt(), 24f) else null)
                     ?: apps?.buildAppleTvBanner(pkg, name, 480, 270, null)
                 val (category, firstInstallTime) = metadata[pkg] ?: ("Utilities" to 0L)
@@ -1310,6 +1316,14 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
                 val msg = view?.createNewFolderForFocusedApp(pkg)
                 if (msg != null) view?.showToast(msg)
             }
+            "icon_style", "icon_style:prev" -> {
+                val styleLabel = GlassMotion.cycleAppIconStyle(pkg, reverse = action.endsWith(":prev"))
+                prefs?.edit()?.putString("glass.appIconStyles", GlassMotion.saveAppIconStylesJson())?.apply()
+                val c = cfg; val h = view
+                if (c != null && h != null) pm.execute { loadInstalled(); loadCardIcons(c, h) }
+                storeView?.refreshIconStyle()
+                view?.showToast("$label Icon: $styleLabel")
+            }
             "pin" -> {
                 val app = appCatalog.firstOrNull { it.packageName == pkg }
                 if (app != null) toggleHomePin(app)
@@ -1343,20 +1357,43 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         return out
     }
 
-    private fun allDockPinnedIds(): Set<String> = homePins.toHashSet().apply { addAll(folderMemberIds()) }
+    private fun allDockPinnedIds(): Set<String> {
+        val c = cfg ?: return emptySet()
+        val out = HashSet<String>()
+        for (row in c.rows) for (card in row.cards) {
+            if (card.action == "folder") out.addAll(card.ids)
+            else if (card.action.isEmpty() && !card.placeholder && card.id.isNotBlank()) out.add(card.id)
+        }
+        return out
+    }
+
+    private fun standaloneDockIds(): List<String> {
+        val c = cfg ?: return emptyList()
+        val out = ArrayList<String>()
+        val inFolders = folderMemberIds()
+        for (row in c.rows) for (card in row.cards) {
+            if (card.action.isEmpty() && !card.placeholder && card.id.isNotBlank() && card.id !in inFolders) {
+                out.add(card.id)
+            }
+        }
+        return out
+    }
 
     private fun applyHomePins() {
         if (!homeArtworkReady) return
         val home = view ?: return
-        val inFolders = folderMemberIds()
-        if (inFolders.isNotEmpty() && homePins.any { it in inFolders }) {
-            homePins = homePins.filterNot { it in inFolders }
-            prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
-        }
-        val pinned = homePins.filterNotTo(HashSet()) { it in inFolders }
-        home.setPinnedApps(appCatalog.filter { it.packageName in pinned })
-        allApps?.setPinnedIds(allDockPinnedIds())
         val config = cfg ?: return
+        val inFolders = folderMemberIds()
+        val byPkg = appCatalog.associateBy { it.packageName }
+        val ordered = homePins.filter { it !in inFolders }.mapNotNull { byPkg[it] }
+        home.setPinnedApps(ordered)
+        val actualStandalone = standaloneDockIds()
+        homePins = actualStandalone
+        prefs?.edit()
+            ?.putString(pinsKey(activeProfile), JSONArray(actualStandalone).toString())
+            ?.putString(layoutKey(activeProfile), NativeHomeConfig.encode(config))
+            ?.apply()
+        allApps?.setPinnedIds(allDockPinnedIds())
         if (!pm.isShutdown) pm.execute { try { loadCardIcons(config, home) } catch (t: Throwable) { Log.w(TAG, "pinned home icons", t) } }
     }
 
@@ -1366,27 +1403,28 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
             ?.firstOrNull { it.action == "folder" && app.packageName in it.ids }
         if (folderCard != null) {
             view?.removeAppFromFolder(folderCard, app.packageName)
-            if (app.packageName in homePins) {
-                homePins = homePins.filterNot { it == app.packageName }
-                prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
-            }
+            homePins = standaloneDockIds().filterNot { it == app.packageName }
+            prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(homePins).toString())?.apply()
             allApps?.setPinnedIds(allDockPinnedIds())
             applyHomePins()
             view?.showToast("${app.label} removed from Home")
             return false
         }
-        val current = homePins
+        val current = standaloneDockIds()
         val next = HomePins.toggle(current, app.packageName, installed.keys, view?.homeAppSlotCount() ?: 0)
         if (next == null) {
             if (app.packageName !in current) view?.showToast("Home is full. Unpin an app first.")
-            return app.packageName in current
+            val pinnedNow = app.packageName in allDockPinnedIds()
+            allApps?.setPinnedIds(allDockPinnedIds())
+            return pinnedNow
         }
         homePins = next
         prefs?.edit()?.putString(pinsKey(activeProfile), JSONArray(next).toString())?.apply()
-        allApps?.setPinnedIds(allDockPinnedIds())
         applyHomePins()
-        view?.showToast(if (app.packageName in next) "${app.label} pinned to Home" else "${app.label} removed from Home")
-        return app.packageName in next
+        val pinnedNow = app.packageName in allDockPinnedIds()
+        allApps?.setPinnedIds(allDockPinnedIds())
+        view?.showToast(if (pinnedNow) "${app.label} pinned to Home" else "${app.label} removed from Home")
+        return pinnedNow
     }
 
     private fun normalizeHomeConfig(config: NativeHomeConfig) {
@@ -1832,6 +1870,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
         profileView?.visibility = View.GONE
         storeView?.visibility = View.GONE
         if (home.cc.isOpen) home.closeControlCentre()
+        drawer.setPinnedIds(allDockPinnedIds())
         drawer.show(home.dark)
         home.invalidate()
     }
@@ -2070,6 +2109,7 @@ class NativeHomeActivity : Activity(), NativeHomeView.Host {
     /** Back from a launched app (or any pause): the clock/theme catch up, in-flight focus animations settle, focus stays where it was. */
     override fun onResume() {
         super.onResume(); view?.settle(); ui.post(ticker); cc?.onResume(); resetIdleTimer()
+        allApps?.setPinnedIds(allDockPinnedIds())
         if (probe == null && mediaPlayer == null) currentVideoUrl?.let { startAerialVideo(it) }
         if (heroSlides.isNotEmpty() && prefs?.getBoolean("glass.tmdbEnabled", true) == true) showHeroSlide(heroSlideIndex)
     }

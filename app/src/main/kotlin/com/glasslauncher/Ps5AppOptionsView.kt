@@ -29,7 +29,13 @@ class Ps5AppOptionsView(
         private const val RADIUS = 26f
     }
 
-    private data class Item(val id: String, val label: String, val isToggle: Boolean = false, val dividerBefore: Boolean = false)
+    private data class Item(
+        val id: String,
+        val label: String,
+        val isToggle: Boolean = false,
+        val dividerBefore: Boolean = false,
+        val valueProvider: (() -> String)? = null,
+    )
 
     private var openAmt = 0f
     private var openAnim: ValueAnimator? = null
@@ -71,6 +77,7 @@ class Ps5AppOptionsView(
             add(Item("move", "Move / Drop into Folder"))
             if (!folder) {
                 add(Item("folder", "New Folder"))
+                add(Item("icon_style", "Icon Style", valueProvider = { GlassMotion.appIconStyleLabel(pkg) }))
                 add(Item("uninstall", "Delete"))
                 add(Item("pin", "Keep in Home", isToggle = true, dividerBefore = true))
             }
@@ -119,6 +126,15 @@ class Ps5AppOptionsView(
                 if (sel < items.lastIndex) { sel++; home.host.playNav(); invalidate() }
                 return true
             }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (sel in items.indices && items[sel].valueProvider != null) {
+                    home.host.playClick()
+                    DualSenseController.tickConfirm(context)
+                    onAction(if (code == KeyEvent.KEYCODE_DPAD_LEFT) "${items[sel].id}:prev" else items[sel].id, pkg, appLabel)
+                    invalidate()
+                }
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount == 0 && sel in items.indices) {
                     val chosen = items[sel]
@@ -126,6 +142,9 @@ class Ps5AppOptionsView(
                     DualSenseController.tickConfirm(context)
                     if (chosen.isToggle) {
                         isPinned = !isPinned
+                        onAction(chosen.id, pkg, appLabel)
+                        invalidate()
+                    } else if (chosen.valueProvider != null) {
                         onAction(chosen.id, pkg, appLabel)
                         invalidate()
                     } else {
@@ -216,6 +235,17 @@ class Ps5AppOptionsView(
             val baseline = ry + ROW_H / 2f - (fm.ascent + fm.descent) / 2f
             canvas.drawText(item.label, mx + 34f, baseline, rowPaint)
 
+            if (item.valueProvider != null) {
+                val valText = item.valueProvider.invoke()
+                val prevAlign = rowPaint.textAlign
+                val prevSize = rowPaint.textSize
+                rowPaint.textAlign = Paint.Align.RIGHT
+                rowPaint.textSize = NativeTypography.sp(21f).coerceIn(18f, 26f)
+                rowPaint.color = if (focused) ink else Color.argb((175 * p).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+                canvas.drawText(valText, mx + MENU_W - 34f, baseline, rowPaint)
+                rowPaint.textAlign = prevAlign
+                rowPaint.textSize = prevSize
+            }
             if (item.isToggle) {
                 // Sleek pill toggle switch on the right ("Keep in Home" — matching IMG_3619.HEIC)
                 val swW = 62f

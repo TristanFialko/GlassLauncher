@@ -68,7 +68,7 @@ class GlassStoreView(
     }
 
     private val ui = Handler(Looper.getMainLooper())
-    private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(12)
+    private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(16)
     private val downloadPool = java.util.concurrent.Executors.newFixedThreadPool(2)
     private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, Item>()
     private var installReceiverRegistered = false
@@ -143,11 +143,19 @@ class GlassStoreView(
         }
     }
     private val rect = RectF()
-    private val iconCache = LruCache<String, Bitmap>(256)
+    private val iconCache = LruCache<String, Bitmap>(420)
     private val iconLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var cachedIconStyle = GlassMotion.iconStyle
     private val previewCache = LruCache<String, Bitmap>(32)
     private val previewLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun prewarmIcons() {
+        worker.execute {
+            if (allItems.isEmpty()) loadCatalog(installedPkgs)
+            val top = allItems.take(48)
+            for (item in top) requestItemIcon(item)
+        }
+    }
 
     fun refreshIconStyle() {
         cachedIconStyle = GlassMotion.iconStyle
@@ -339,7 +347,7 @@ class GlassStoreView(
 
     private fun requestVisibleIcons() {
         val start = (scrollRow * COLS).coerceAtLeast(0)
-        val end = minOf(visibleItems.size, start + COLS * 6)
+        val end = minOf(visibleItems.size, start + COLS * 12)
         for (i in start until end) {
             requestItemIcon(visibleItems[i])
         }
@@ -356,8 +364,26 @@ class GlassStoreView(
     private fun requestItemIcon(item: Item) {
         val key = item.packageId.ifEmpty { item.name }
         if (iconCache.get(key) != null || !iconLoading.add(key)) return
-        val styleSnapshot = GlassMotion.iconStyle
+        val styleSnapshot = GlassMotion.iconStyleFor(item.packageId)
+        val globalStyleSnapshot = GlassMotion.iconStyle
         iconPool.execute {
+            val hash = key.hashCode().toUInt().toString(16)
+            val styledDir = java.io.File(context.cacheDir, "store_icons_styled/$styleSnapshot").apply { mkdirs() }
+            val styledFile = java.io.File(styledDir, "$hash.png")
+            // Tier 0: pre-styled disk cache — instant (<1ms), zero network or CPU styling
+            if (styledFile.exists() && styledFile.length() > 300L) {
+                val cached = try { BitmapFactory.decodeFile(styledFile.absolutePath) } catch (_: Throwable) { null }
+                if (cached != null) {
+                    ui.post {
+                        iconLoading.remove(key)
+                        if (GlassMotion.iconStyle == globalStyleSnapshot && GlassMotion.iconStyleFor(item.packageId) == styleSnapshot) {
+                            iconCache.put(key, cached)
+                            invalidate()
+                        }
+                    }
+                    return@execute
+                }
+            }
             var bmp: Bitmap? = null
             var fromDashboard = false
             // Tier 1: homarr-labs/dashboard-icons transparent mark (matches Dock & All Apps exactly)
@@ -378,7 +404,7 @@ class GlassStoreView(
                 } catch (_: Throwable) {}
             }
             val diskDir = java.io.File(context.cacheDir, "store_icons").apply { mkdirs() }
-            val diskFile = java.io.File(diskDir, "${key.hashCode().toUInt().toString(16)}.png")
+            val diskFile = java.io.File(diskDir, "$hash.png")
             if (bmp == null && diskFile.exists() && diskFile.length() > 300L) {
                 try { bmp = BitmapFactory.decodeFile(diskFile.absolutePath) } catch (_: Throwable) {}
             }
@@ -446,11 +472,14 @@ class GlassStoreView(
                 try { diskFile.outputStream().use { rawBmp.compress(Bitmap.CompressFormat.PNG, 90, it) } } catch (_: Throwable) {}
             }
             val styledBmp = if (rawBmp != null) {
-                AppDiscovery.styleSquareIcon(rawBmp, 160).also { if (it !== rawBmp) rawBmp.recycle() }
+                AppDiscovery.styleSquareIcon(rawBmp, 160, styleSnapshot).also {
+                    if (it !== rawBmp) rawBmp.recycle()
+                    try { styledFile.outputStream().use { out -> it.compress(Bitmap.CompressFormat.PNG, 90, out) } } catch (_: Throwable) {}
+                }
             } else null
             ui.post {
                 iconLoading.remove(key)
-                if (styledBmp != null && GlassMotion.iconStyle == styleSnapshot) {
+                if (styledBmp != null && GlassMotion.iconStyle == globalStyleSnapshot && GlassMotion.iconStyleFor(item.packageId) == styleSnapshot) {
                     iconCache.put(key, styledBmp)
                     invalidate()
                 }
